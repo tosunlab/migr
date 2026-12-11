@@ -116,6 +116,43 @@ func TestARetriedRunStillCountsEveryStatementItRan(t *testing.T) {
 	}
 }
 
+func TestARetryInOneMigrationSkipsNothingInTheNextOne(t *testing.T) {
+	conn := busyOn(t, false, "c2", 1)
+	opts, _ := retrying(t, &waits{}, "abcd", "efg")
+
+	result, err := Apply(t.Context(), conn, opts)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	for _, sql := range []string{"e0", "f1", "g2"} {
+		if got := execs(conn, sql); got != 1 {
+			t.Errorf("%s was sent %d times, want 1: the retry's skip belongs to the migration that waited", sql, got)
+		}
+	}
+
+	if len(result.Runs) != 2 || result.Runs[1].Statements != 3 {
+		t.Errorf("runs %+v, want the second to report all 3 of its statements", result.Runs)
+	}
+}
+
+func TestARetryInOneUndoSkipsNothingInTheNextOne(t *testing.T) {
+	conn := busyOn(t, false, "f1", 1)
+	carried(t, conn, 0, 1)
+
+	opts, _ := retrying(t, &waits{}, "abcd", "efg")
+
+	if _, err := Rollback(t.Context(), conn, opts); err != nil {
+		t.Fatalf("Rollback: %v", err)
+	}
+
+	for _, sql := range []string{"d3", "c2", "b1", "a0"} {
+		if got := execs(conn, sql); got != 1 {
+			t.Errorf("%s was sent %d times, want 1: the retry's skip belongs to the undo that waited", sql, got)
+		}
+	}
+}
+
 func TestALockWaitThatOutlastsEveryRetryFailsNamingHowLongItWasTried(t *testing.T) {
 	w := &waits{}
 	conn := busyOn(t, true, "b1", 10)
