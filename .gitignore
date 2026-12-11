@@ -49,6 +49,7 @@ node_modules/
 # and must stay under version control.
 *.md
 !README.md
+!CLAUDE.md
 !CHANGELOG.md
 !docs/**/*.md
 !examples/**/*.md
