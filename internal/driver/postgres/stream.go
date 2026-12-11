@@ -219,7 +219,7 @@ func (s *slotStream) Start() capture.Position {
 	return capture.Position(s.start.String())
 }
 
-// Next returns the changes committed since the last call, up to where the WAL ended as it began.
+// Next returns the changes committed since the last call, up to where the WAL was flushed as it began.
 func (s *slotStream) Next(ctx context.Context) (capture.Batch, error) {
 	if s.gone {
 		return capture.Batch{}, fmt.Errorf("the replication slot %s no longer exists, so the WAL since this "+
@@ -233,7 +233,7 @@ func (s *slotStream) Next(ctx context.Context) (capture.Batch, error) {
 		end  string
 	)
 
-	if err := s.conn.QueryRow(ctx, "SELECT pg_current_wal_lsn()::text, clock_timestamp()").Scan(&end, &now); err != nil {
+	if err := s.conn.QueryRow(ctx, "SELECT pg_current_wal_flush_lsn()::text, clock_timestamp()").Scan(&end, &now); err != nil {
 		return capture.Batch{}, fmt.Errorf("reading where the WAL ends for %s: %w", s.name, err)
 	}
 
