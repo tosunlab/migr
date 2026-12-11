@@ -114,6 +114,8 @@ type binlogStream struct {
 	next string
 	// pending are the changes of the transaction being read, handed over only once it commits.
 	pending []capture.Change
+	// savepoints are the open transaction's savepoints, oldest first, which a ROLLBACK TO cuts pending back to.
+	savepoints []savepoint
 	// stamp is the server's timestamp on the last commit read, which how far behind is measured from.
 	stamp uint32
 	// seen is the server's timestamp on the last event read.

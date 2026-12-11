@@ -263,6 +263,119 @@ func joined(row []*string) string {
 	return strings.Join(parts, ",")
 }
 
+// statement builds a statement event at an offset.
+func statement(at uint32, sql string) *replication.BinlogEvent {
+	return event(replication.QUERY_EVENT, at, &replication.QueryEvent{Schema: []byte("migr"), Query: []byte(sql)})
+}
+
+// person builds a row event inserting one person.
+func person(at uint32, id int32, name string) *replication.BinlogEvent {
+	return event(replication.WRITE_ROWS_EVENTv2, at, rowsOf("people", []any{id, name, int32(0)}))
+}
+
+func TestASavepointInsideATransactionIsNotACommit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		inside []*replication.BinlogEvent
+		want   []string
+	}{
+		"a savepoint": {
+			inside: []*replication.BinlogEvent{person(200, 1, "ada"), statement(250, "SAVEPOINT `s1`"), person(300, 2, "grace")},
+			want:   []string{"1,ada", "2,grace"},
+		},
+		"a rollback to a savepoint the server logged": {
+			inside: []*replication.BinlogEvent{person(200, 1, "ada"), statement(250, "SAVEPOINT `s1`"),
+				person(300, 2, "grace"), statement(350, "ROLLBACK TO `s1`"), person(375, 3, "edsger")},
+			want: []string{"1,ada", "3,edsger"},
+		},
+		"a rollback past a later savepoint, spelled in full": {
+			inside: []*replication.BinlogEvent{statement(200, "savepoint a"), person(225, 1, "ada"),
+				statement(250, "SAVEPOINT b"), person(275, 2, "grace"),
+				statement(300, "ROLLBACK WORK TO SAVEPOINT A"), statement(325, "ROLLBACK TO b"), person(350, 3, "edsger")},
+			want: []string{"3,edsger"},
+		},
+		"a savepoint set again under its name": {
+			inside: []*replication.BinlogEvent{statement(200, "SAVEPOINT a"), person(225, 1, "ada"),
+				statement(250, "SAVEPOINT a"), person(275, 2, "grace"), statement(300, "ROLLBACK TO a")},
+			want: []string{"1,ada"},
+		},
+		"a released savepoint": {
+			inside: []*replication.BinlogEvent{statement(200, "SAVEPOINT a"), person(225, 1, "ada"),
+				statement(250, "RELEASE SAVEPOINT a"), statement(275, "ROLLBACK TO a")},
+			want: []string{"1,ada"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := streamOver()
+
+			for _, e := range append([]*replication.BinlogEvent{statement(150, "BEGIN")}, tc.inside...) {
+				committed, err := s.consume(e)
+				if err != nil || len(committed) != 0 {
+					t.Fatalf("an event inside the transaction handed over %v, %v", committed, err)
+				}
+
+				if s.through() != "file:binlog.000002:100" {
+					t.Fatalf("the position moved to %s inside a transaction", s.through())
+				}
+			}
+
+			committed, err := s.consume(event(replication.XID_EVENT, 400, &replication.XIDEvent{}))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var got []string
+			for _, c := range committed {
+				got = append(got, joined(c.Row))
+			}
+
+			if !slices.Equal(got, tc.want) || s.through() != "file:binlog.000002:400" {
+				t.Errorf("committed %q through %s, want %q through file:binlog.000002:400", got, s.through(), tc.want)
+			}
+		})
+	}
+}
+
+func TestATransactionEndingInARollbackHandsOverNothing(t *testing.T) {
+	s := streamOver()
+
+	for _, e := range []*replication.BinlogEvent{statement(150, "BEGIN"), person(200, 1, "ada")} {
+		if _, err := s.consume(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	committed, err := s.consume(statement(250, "ROLLBACK"))
+	if err != nil || len(committed) != 0 || s.through() != "file:binlog.000002:250" {
+		t.Errorf("the rollback handed over %v (%v) through %s, want nothing through file:binlog.000002:250",
+			committed, err, s.through())
+	}
+}
+
+func TestAGTIDIsNotCountedCommittedAtASavepoint(t *testing.T) {
+	start, err := gomysql.ParseMysqlGTIDSet("4ba4da4e-ccba-11f1-8f15-d23d22d3c78b:1-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := streamOver()
+	s.gtid, s.committed = true, start.Clone()
+
+	sid := []byte{0x4b, 0xa4, 0xda, 0x4e, 0xcc, 0xba, 0x11, 0xf1, 0x8f, 0x15, 0xd2, 0x3d, 0x22, 0xd3, 0xc7, 0x8b}
+
+	for _, e := range []*replication.BinlogEvent{
+		event(replication.GTID_EVENT, 150, &replication.GTIDEvent{SID: sid, GNO: 16}),
+		statement(175, "BEGIN"), person(200, 1, "ada"), statement(250, "SAVEPOINT `s1`"),
+	} {
+		if _, err := s.consume(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if s.through() != "gtid:4ba4da4e-ccba-11f1-8f15-d23d22d3c78b:1-15" {
+		t.Errorf("the position is %s at a savepoint, want the set before the transaction", s.through())
+	}
+}
+
 func TestAPositionMovesPastEventsOutsideAnyTransactionButNotPastAHeartbeat(t *testing.T) {
 	s := streamOver()
 
