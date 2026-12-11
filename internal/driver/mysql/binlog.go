@@ -27,6 +27,11 @@ import (
 // ends. The annotate, checkpoint and GTID-list events MariaDB adds carry no change, and move only the
 // offset.
 
+// A SAVEPOINT, ROLLBACK TO or RELEASE SAVEPOINT inside a transaction is not a commit: a SAVEPOINT marks
+// how many changes the transaction holds, and a ROLLBACK TO drops every change read after its mark,
+// since the server logs the rows a rollback undid whenever the transaction also wrote a table that
+// cannot roll back. A ROLLBACK ends the transaction with none of its changes.
+
 // heartbeats are the event types a server sends an idle reader, which carry no place in the log.
 var heartbeats = []replication.EventType{replication.HEARTBEAT_EVENT, replication.HEARTBEAT_LOG_EVENT_V2}
 
@@ -118,7 +123,7 @@ func (s *binlogStream) beginMariaDBGTID(e *replication.MariadbGTIDEvent) {
 	}
 }
 
-// query handles a statement event: a transaction's BEGIN or COMMIT, or a statement that commits itself.
+// query handles a statement event: a transaction's BEGIN, COMMIT, ROLLBACK or savepoint, or a statement that commits itself.
 func (s *binlogStream) query(e *replication.QueryEvent) ([]capture.Change, error) {
 	statement := strings.TrimSpace(string(e.Query))
 
@@ -129,6 +134,14 @@ func (s *binlogStream) query(e *replication.QueryEvent) ([]capture.Change, error
 		return nil, nil
 	case "COMMIT":
 		return s.commit(), nil
+	case "ROLLBACK":
+		s.pending = nil
+
+		return s.commit(), nil
+	}
+
+	if s.savepointed(tokens(statement)) {
+		return nil, nil
 	}
 
 	if touched := s.changesTable(string(e.Schema), statement); touched {
@@ -148,9 +161,73 @@ func (s *binlogStream) commit() []capture.Change {
 
 	s.stamp = s.seen
 	changes := s.pending
-	s.pending, s.next, s.open, s.boundary = nil, "", false, s.at
+	s.pending, s.next, s.open, s.boundary, s.savepoints = nil, "", false, s.at, nil
 
 	return changes
+}
+
+// savepoint is a point an open transaction can roll back to.
+type savepoint struct {
+	// name is the savepoint's name, unquoted.
+	name string
+	// at is how many changes the transaction held when the savepoint was set.
+	at int
+}
+
+// savepointed folds a savepoint statement into the open transaction, reporting whether the statement was one.
+func (s *binlogStream) savepointed(words []string) bool {
+	if len(words) < 2 {
+		return false
+	}
+
+	name, verb := unbackquote(words[len(words)-1]), words[:len(words)-1]
+
+	switch {
+	case reads(verb, "SAVEPOINT"):
+		s.setSavepoint(name)
+	case reads(verb, "ROLLBACK", "TO"), reads(verb, "ROLLBACK", "TO", "SAVEPOINT"),
+		reads(verb, "ROLLBACK", "WORK", "TO"), reads(verb, "ROLLBACK", "WORK", "TO", "SAVEPOINT"):
+		s.rollbackTo(name)
+	case reads(verb, "RELEASE", "SAVEPOINT"):
+		s.savepoints = s.savepoints[:s.savepointAt(name)]
+	default:
+		return false
+	}
+
+	return true
+}
+
+// setSavepoint marks the changes held now, replacing a savepoint of the same name as the server does.
+func (s *binlogStream) setSavepoint(name string) {
+	s.savepoints = slices.DeleteFunc(s.savepoints, func(sp savepoint) bool { return strings.EqualFold(sp.name, name) })
+	s.savepoints = append(s.savepoints, savepoint{name: name, at: len(s.pending)})
+}
+
+// rollbackTo drops every change read after a savepoint was set, and every savepoint set after it.
+func (s *binlogStream) rollbackTo(name string) {
+	i := s.savepointAt(name)
+	if i == len(s.savepoints) {
+		return
+	}
+
+	s.pending = s.pending[:s.savepoints[i].at]
+	s.savepoints = s.savepoints[:i+1]
+}
+
+// savepointAt returns the index of a savepoint by name, ignoring case as the server does, or len(savepoints) for none.
+func (s *binlogStream) savepointAt(name string) int {
+	for i, sp := range s.savepoints {
+		if strings.EqualFold(sp.name, name) {
+			return i
+		}
+	}
+
+	return len(s.savepoints)
+}
+
+// reads reports whether a statement's words are exactly a sequence, ignoring case.
+func reads(words []string, head ...string) bool {
+	return len(words) == len(head) && leads(words, head)
 }
 
 // payload folds the events a compressed transaction carries, in order.
@@ -449,7 +526,7 @@ func tokens(statement string) []string {
 func splitQualified(name string) (string, string) {
 	parts := splitOutsideQuotes(name)
 	for i, part := range parts {
-		parts[i] = strings.ReplaceAll(strings.Trim(part, "`"), "``", "`")
+		parts[i] = unbackquote(part)
 	}
 
 	if len(parts) == 2 {
@@ -457,6 +534,11 @@ func splitQualified(name string) (string, string) {
 	}
 
 	return "", parts[len(parts)-1]
+}
+
+// unbackquote reads a possibly backquoted name as the name it spells.
+func unbackquote(name string) string {
+	return strings.ReplaceAll(strings.Trim(name, "`"), "``", "`")
 }
 
 // splitOutsideQuotes splits a name at every dot that is not inside backquotes.
