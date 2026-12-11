@@ -200,6 +200,8 @@ func (e *executor) compileFor(_ context.Context, item queued, dir ir.Direction,
 
 // perform runs one prepared migration, recording it inside the transaction it runs in.
 func (e *executor) perform(ctx context.Context, ready prepared) (Run, error) {
+	defer e.clearSkip()
+
 	if ready.compiled.Direction == ir.Up && e.shadows(ready.item.migration) {
 		return e.performShadow(ctx, ready, nil)
 	}
@@ -292,6 +294,11 @@ func (e *executor) rewind(ready *prepared, original []plan.Step, survived int32)
 	if e.conn.Capabilities().TransactionalDDL() {
 		ready.compiled.Steps = restoredAfter(ready.compiled.Steps, original, survived)
 	}
+}
+
+// clearSkip ends a migration's skip with its run, so the next migration in the queue starts at its first statement.
+func (e *executor) clearSkip() {
+	e.from = 0
 }
 
 // restoredAfter keeps every step whose statements all survived and puts the rest back as they were compiled.
