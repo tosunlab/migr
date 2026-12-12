@@ -18,7 +18,7 @@ const (
 
 	childQuery = `SELECT m.name, f."on_delete" FROM sqlite_schema m ` +
 		`JOIN pragma_foreign_key_list(m.name) f ` +
-		`WHERE m.type = 'table' AND f."table" = ? ORDER BY m.name`
+		`WHERE m.type = 'table' AND f."table" = ? COLLATE NOCASE ORDER BY m.name`
 )
 
 // mutatingActions are the referential actions that change a child's rows when a parent row goes.

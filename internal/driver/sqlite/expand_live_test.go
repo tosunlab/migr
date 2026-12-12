@@ -261,6 +261,20 @@ func TestARebuildIsRefusedWhereItWouldTakeAnotherTablesRowsWithIt(t *testing.T) 
 	t.Log("it refuses, and a key that only checks is fine because deferral covers exactly that.")
 }
 
+func TestARebuildIsRefusedWhereAChildSpellsTheTableInAnotherCase(t *testing.T) {
+	c := openFile(t)
+	exec(t, c, `CREATE TABLE "Users" ("id" integer PRIMARY KEY, "email" text)`)
+	exec(t, c, `CREATE TABLE "orders" ("id" integer PRIMARY KEY,
+		"uid" integer REFERENCES users("id") ON DELETE CASCADE)`)
+
+	_, err := c.Expand(t.Context(), ir.AddCheck{Table: "Users", Name: "ck", Expression: `length("email") > 0`})
+	if !errors.Is(err, ErrRebuild) || !strings.Contains(err.Error(), "orders") {
+		t.Fatalf("a cascading child spelling the table users gave %v, want a refusal naming orders", err)
+	}
+
+	t.Log("SQLite resolves a foreign key's table ignoring case, and fires its cascade the same way.")
+}
+
 func TestARebuildIsRefusedWhenItCannotProceedSafely(t *testing.T) {
 	c := openFile(t)
 	exec(t, c, `CREATE TABLE "users" ("id" integer PRIMARY KEY)`)
