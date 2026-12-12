@@ -39,8 +39,12 @@
 // # What the stamp covers, and what it does not
 //
 // The digest is over the generated runner, every file in the migrations directory,
-// go.mod and go.sum, the toolchain's own identity, and migr's version. A hit skips
-// go build entirely.
+// go.mod and go.sum, go.work and go.work.sum when the toolchain builds under a
+// workspace, the toolchain's own identity, and migr's version. A hit skips go build
+// entirely.
+//
+// Inside a workspace go list -m names every module the go.work uses, so the runner
+// is built in the innermost one whose directory holds the migrations directory.
 //
 // It does not cover a package the migrations import from elsewhere in the module.
 // Editing one of those does not force a rebuild, and the runner keeps whatever

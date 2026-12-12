@@ -32,6 +32,8 @@ type toolchain struct {
 	goos string
 	// goarch is the architecture the binary is built for.
 	goarch string
+	// work is the go.work file the toolchain builds under, and empty outside a workspace.
+	work string
 }
 
 // find resolves the go binary without running anything, which is all Discover is allowed to do.
@@ -52,35 +54,84 @@ func identify(ctx context.Context, root string) (toolchain, error) {
 		return toolchain{}, err
 	}
 
-	reported, err := run(ctx, path, root, "env", "GOVERSION", "GOOS", "GOARCH")
+	reported, err := run(ctx, path, root, "env", "GOWORK", "GOVERSION", "GOOS", "GOARCH")
 	if err != nil {
 		return toolchain{}, err
 	}
 
 	fields := strings.Split(reported, "\n")
-	if len(fields) < 3 {
-		return toolchain{}, fmt.Errorf("go env reported %q, which is not three lines", reported)
+	if len(fields) != 4 {
+		return toolchain{}, fmt.Errorf("go env reported %q, which is not four lines", reported)
 	}
 
 	return toolchain{
-		path: path, version: fields[0], goos: fields[1], goarch: fields[2],
+		path: path, version: fields[1], goos: fields[2], goarch: fields[3], work: workspace(fields[0]),
 	}, nil
 }
 
-// locate reports the module a project root sits in, which is where a runner can be built.
-func (t toolchain) locate(ctx context.Context, root string) (module, error) {
+// workspace reads GOWORK as the go.work file in use, which is none when it is empty or off.
+func workspace(gowork string) string {
+	if gowork == "off" {
+		return ""
+	}
+
+	return gowork
+}
+
+// locate reports the module holding the migrations directory, which is where a runner can be built.
+func (t toolchain) locate(ctx context.Context, root, dir string) (module, error) {
 	reported, err := run(ctx, t.path, root, "list", "-m", "-f", "{{.Path}}\n{{.Dir}}")
 	if err != nil {
 		return module{}, remedy.With(fmt.Errorf("%w: %w", ErrNoModule, err), noModule)
 	}
 
-	path, dir, found := strings.Cut(reported, "\n")
-	if !found || strings.TrimSpace(path) == "" || strings.TrimSpace(dir) == "" {
-		return module{}, remedy.With(fmt.Errorf("%w: go list -m reported %q", ErrNoModule, reported),
-			noModule)
+	modules, err := modulesIn(reported)
+	if err != nil {
+		return module{}, err
 	}
 
-	return module{path: strings.TrimSpace(path), dir: strings.TrimSpace(dir)}, nil
+	return owner(modules, dir), nil
+}
+
+// modulesIn reads go list -m's output, a module path and its directory per pair of lines, one pair per module a workspace uses.
+func modulesIn(reported string) ([]module, error) {
+	lines := strings.Split(reported, "\n")
+	if len(lines)%2 != 0 {
+		return nil, remedy.With(fmt.Errorf("%w: go list -m reported %q", ErrNoModule, reported), noModule)
+	}
+
+	modules := make([]module, 0, len(lines)/2)
+
+	for i := 0; i < len(lines); i += 2 {
+		path, dir := strings.TrimSpace(lines[i]), strings.TrimSpace(lines[i+1])
+		if path == "" || dir == "" {
+			return nil, remedy.With(fmt.Errorf("%w: go list -m reported %q", ErrNoModule, reported), noModule)
+		}
+
+		modules = append(modules, module{path: path, dir: dir})
+	}
+
+	return modules, nil
+}
+
+// owner returns the innermost module whose directory holds dir, or the first listed when none does, which importPath then refuses by name.
+func owner(modules []module, dir string) module {
+	found, held := modules[0], false
+
+	for _, m := range modules {
+		if m.holds(dir) && (!held || len(m.dir) > len(found.dir)) {
+			found, held = m, true
+		}
+	}
+
+	return found
+}
+
+// holds reports whether a directory is the module's own or lies beneath it.
+func (m module) holds(dir string) bool {
+	relative, err := filepath.Rel(m.dir, dir)
+
+	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 // importPath returns the path the generated runner imports the migrations directory under.
@@ -91,7 +142,7 @@ func (m module) importPath(dir string) (string, error) {
 			outsideModule)
 	}
 
-	if relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+	if !m.holds(dir) {
 		return "", remedy.With(fmt.Errorf("%w: %s is not under %s, so module %s cannot import it",
 			ErrOutsideModule, dir, m.dir, m.path), outsideModule)
 	}
