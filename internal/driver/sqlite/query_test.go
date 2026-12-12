@@ -74,6 +74,52 @@ func TestAWriteSentThroughTheReadPathIsRefusedByTheEngine(t *testing.T) {
 	t.Log("what the data-modifying CTE is for PostgreSQL, an engine SQLite has no CTE for.")
 }
 
+func TestAReadHoldingASecondStatementRunsNoneOfIt(t *testing.T) {
+	for name, statement := range map[string]string{
+		"query_only turned off first": `PRAGMA query_only = 0; DELETE FROM users; SELECT 1`,
+		"a write after a read":        `SELECT 1; DELETE FROM users`,
+		"no space and a semicolon":    `SELECT 1;DELETE FROM users;`,
+		"behind a comment":            `SELECT 1; /* note */ PRAGMA query_only = 0; DELETE FROM users`,
+		"a session setting":           `SELECT 1; PRAGMA foreign_keys = 0`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := openMemory(t)
+			exec(t, c, `CREATE TABLE users (id INTEGER PRIMARY KEY)`)
+			exec(t, c, `INSERT INTO users (id) VALUES (1), (2)`)
+
+			_, err := c.Query(t.Context(), driver.Query{SQL: statement})
+			if !errors.Is(err, ErrQuery) || !strings.Contains(err.Error(), "more than one statement") {
+				t.Fatalf("Query(%s) returned %v, want a refusal naming the second statement", statement, err)
+			}
+
+			if got := value(t, read(t, c, `SELECT count(*) AS n FROM users`)); got != "2" {
+				t.Errorf("the refused read left %s rows, want 2", got)
+			}
+
+			if got := pragma(t, c, pragmaForeignKeys); got != pragmaOn {
+				t.Errorf("foreign_keys is %q after the refused read, want %q", got, pragmaOn)
+			}
+		})
+	}
+}
+
+func TestAReadOfOneStatementIsReadHoweverItEnds(t *testing.T) {
+	for _, statement := range []string{
+		`SELECT 'a;b' AS v`,
+		`SELECT 'a;b' AS v;`,
+		`SELECT 'a;b' AS v; -- done`,
+		`SELECT 'a;b' AS v; /* done */ ;`,
+		`SELECT 'a;b' AS v -- a; DELETE FROM users`,
+		`SELECT "a;b" AS v FROM (SELECT 'a;b' AS "a;b")`,
+	} {
+		c := openMemory(t)
+
+		if got := value(t, read(t, c, statement)); got != "a;b" {
+			t.Errorf("Query(%s) read %q, want a;b", statement, got)
+		}
+	}
+}
+
 func TestTheSessionCanWriteAgainAfterARead(t *testing.T) {
 	c := openMemory(t)
 	exec(t, c, `CREATE TABLE users (id INTEGER PRIMARY KEY)`)

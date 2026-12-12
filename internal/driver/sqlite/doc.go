@@ -90,6 +90,12 @@
 // fixture does not port; its own equivalent is PRAGMA user_version = 5, which begins with PRAGMA,
 // passes any check on the leading keyword, and writes the database header.
 //
+// query_only holds only while it is on, and SQLite runs every statement one string holds, so
+// "PRAGMA query_only = 0; DELETE ..." would turn it off and write. A read is therefore one statement,
+// split where sqlite3_complete -- SQLite's own tokenizer, the one its shell splits input with -- ends
+// the first; anything past it but whitespace, comments and empty statements is refused before the
+// read runs.
+//
 // Perform runs a migration's own statement outside every transaction and reports what it changed.
 // Arguments are bound as text, positionally, and SQLite's placeholder is ?, not $1 -- which is what
 // database.driver in the initialize handshake is for. Because SQLite is dynamically typed, a text
