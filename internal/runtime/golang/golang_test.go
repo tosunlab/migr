@@ -123,6 +123,64 @@ func TestEditingTheModuleManifestRebuilds(t *testing.T) {
 	}
 }
 
+// inWorkspace puts a fixture in a go.work beside a second module, which is how a monorepo holds it.
+func inWorkspace(t *testing.T, p runtime.Project) string {
+	t.Helper()
+
+	parent := filepath.Dir(p.Root)
+	other := filepath.Join(parent, "other")
+
+	if err := os.MkdirAll(other, 0o750); err != nil {
+		t.Fatalf("making %s: %v", other, err)
+	}
+
+	for path, content := range map[string]string{
+		filepath.Join(other, "go.mod"):   "module example.com/other\n\ngo 1.26\n",
+		filepath.Join(parent, "go.work"): "go 1.26\n\nuse (\n\t./" + filepath.Base(p.Root) + "\n\t./other\n)\n",
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatalf("writing %s: %v", path, err)
+		}
+	}
+
+	t.Setenv("GOWORK", "")
+
+	return filepath.Join(parent, "go.work")
+}
+
+func TestAProjectInAWorkspaceOfSeveralModulesBuildsItsOwn(t *testing.T) {
+	p := fixture(t)
+	inWorkspace(t, p)
+
+	if loaded := discovered(t, commandFor(t, p)); !slices.Equal(loaded, []string{"20260727T153000"}) {
+		t.Fatalf("the runner built inside a workspace loaded %v, want the fixture's migration", loaded)
+	}
+
+	t.Log("go list -m names every module a go.work uses, one path and directory each, so the")
+	t.Log("module the runner is built in is the one whose directory holds the migrations.")
+}
+
+func TestEditingTheWorkspaceRebuilds(t *testing.T) {
+	p := fixture(t)
+	work := inWorkspace(t, p)
+	built := commandFor(t, p)
+
+	spoil(t, built)
+
+	content, err := os.ReadFile(work)
+	if err != nil {
+		t.Fatalf("reading go.work: %v", err)
+	}
+
+	if err := os.WriteFile(work, append(content, "\n// a module joined\n"...), 0o600); err != nil {
+		t.Fatalf("writing go.work: %v", err)
+	}
+
+	if again := commandFor(t, p); spoiled(t, again) {
+		t.Fatal("go.work changed and the cached runner was handed back anyway")
+	}
+}
+
 func TestAPackageOutsideTheMigrationsDirectoryIsNotInTheStamp(t *testing.T) {
 	p := fixture(t)
 	built := commandFor(t, p)

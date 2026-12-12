@@ -56,7 +56,7 @@ func (a *Adapter) prepare(ctx context.Context, p runtime.Project) (string, error
 		return "", err
 	}
 
-	mod, err := chain.locate(ctx, p.Root)
+	mod, err := chain.locate(ctx, p.Root, p.Dir)
 	if err != nil {
 		return "", err
 	}

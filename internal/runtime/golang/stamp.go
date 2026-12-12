@@ -18,9 +18,6 @@ import (
 // scheme versions the stamp itself, so widening what it covers invalidates every cached binary.
 const scheme = "migrgo1"
 
-// manifests are the module files a build depends on, whose contents pin every dependency version.
-var manifests = []string{"go.mod", "go.sum"}
-
 // stamp digests everything this adapter can see that would change the binary it builds.
 func stamp(t toolchain, m module, migrations, source string, runner []byte) (string, error) {
 	sum := sha256.New()
@@ -33,7 +30,7 @@ func stamp(t toolchain, m module, migrations, source string, runner []byte) (str
 
 	write(sum, "runner", runner)
 
-	if err := digestManifests(sum, m.dir); err != nil {
+	if err := digestManifests(sum, manifestsOf(t, m)); err != nil {
 		return "", err
 	}
 
@@ -44,15 +41,25 @@ func stamp(t toolchain, m module, migrations, source string, runner []byte) (str
 	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
-// digestManifests folds in go.mod and go.sum, which is where every dependency version is pinned.
-func digestManifests(sum hash.Hash, dir string) error {
-	for _, name := range manifests {
-		content, err := os.ReadFile(filepath.Join(dir, name))
+// manifestsOf lists the files pinning every dependency version: go.mod and go.sum, and go.work and go.work.sum under a workspace.
+func manifestsOf(t toolchain, m module) []string {
+	files := []string{filepath.Join(m.dir, "go.mod"), filepath.Join(m.dir, "go.sum")}
+	if t.work != "" {
+		files = append(files, t.work, t.work+".sum")
+	}
+
+	return files
+}
+
+// digestManifests folds in each manifest under its base name, one that is not there as empty.
+func digestManifests(sum hash.Hash, files []string) error {
+	for _, file := range files {
+		content, err := os.ReadFile(file)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("reading %s: %w", name, err)
+			return fmt.Errorf("reading %s: %w", file, err)
 		}
 
-		write(sum, name, content)
+		write(sum, filepath.Base(file), content)
 	}
 
 	return nil
