@@ -588,7 +588,7 @@ jobs:
         image: postgres:17                # the engine and major version production runs
         env: { POSTGRES_PASSWORD: postgres }
         ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+        options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 2s --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

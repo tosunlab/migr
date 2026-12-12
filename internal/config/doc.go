@@ -95,10 +95,18 @@
 // therefore safe by default, and obtaining the usable value requires a
 // deliberate call to Reveal.
 //
-// Redaction checks for "://" before treating a DSN as a URL. That test is not
-// redundant: url.Parse reads a driver-native DSN such as "user:pass@tcp(host)/db"
-// as scheme "user" with an opaque remainder, so the URL branch would find no
-// credentials and return the password intact.
+// Redaction reads three forms. A DSN holding "://" is a URL: its userinfo password and any
+// password, passwd, pwd or sslpassword query parameter are masked, and one url.Parse refuses is
+// masked as the third form after its scheme. A DSN opening with a keyword and "=" is libpq's
+// keyword/value form, whose credential values are masked whether bare or quoted, and everything
+// from a part it cannot read is masked too. Anything else is go-sql-driver/mysql's user:pass@ form,
+// split as that driver splits it -- the last @ before the last /, then the first colon -- so a
+// password holding @, / or : is masked whole. The "://" test comes first because url.Parse reads
+// "user:pass@tcp(host)/db" as scheme "user" with an opaque remainder and finds no credentials.
+//
+// A variable can expand into any field, not only a dsn, and a field's own decode error may quote its
+// value. So a decode error has every quoted value a variable produced put back as the ${NAME} the
+// file wrote, and never prints what the variable held.
 //
 // # Replicas are secrets too
 //
