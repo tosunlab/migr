@@ -2,26 +2,43 @@ package config
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/goccy/go-yaml/ast"
 )
 
-// expandEnv substitutes ${VAR} references in every string scalar of the tree.
-func expandEnv(file *ast.File, lookup func(string) (string, bool)) error {
-	v := &expander{lookup: lookup}
+// expandEnv substitutes ${VAR} references in every string scalar of the tree, returning what each changed value was written as.
+func expandEnv(file *ast.File, lookup func(string) (string, bool)) (written, error) {
+	v := &expander{lookup: lookup, written: written{}}
 
 	for _, doc := range file.Docs {
 		ast.Walk(v, doc.Body)
 	}
 
-	return v.err
+	return v.written, v.err
+}
+
+// written maps each value a variable produced to the text the file wrote it as.
+type written map[string]string
+
+// scrub puts back the written text of every expanded value a message quotes, so an error never prints what a variable held.
+func (w written) scrub(message string) string {
+	for _, value := range slices.Sorted(maps.Keys(w)) {
+		message = strings.ReplaceAll(message, strconv.Quote(value), strconv.Quote(w[value]))
+	}
+
+	return message
 }
 
 // expander is an ast.Visitor that rewrites string scalars in place.
 type expander struct {
 	lookup func(string) (string, bool)
-	err    error
+	// written records what each value it changed was written as.
+	written written
+	err     error
 }
 
 // Visit expands a string node, recording the first failure and stopping.
@@ -40,6 +57,10 @@ func (e *expander) Visit(node ast.Node) ast.Visitor {
 		e.err = fmt.Errorf("%s: %w", yamlPath(node), err)
 
 		return nil
+	}
+
+	if expanded != s.Value {
+		e.written[expanded] = s.Value
 	}
 
 	s.Value = expanded

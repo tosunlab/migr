@@ -62,14 +62,15 @@ func parse(src []byte, source string, lookup func(string) (string, bool)) (*Conf
 			fmt.Sprintf("fix the YAML at the line shown in %s", source))
 	}
 
-	if err := expandEnv(file, lookup); err != nil {
+	written, err := expandEnv(file, lookup)
+	if err != nil {
 		return nil, remedy.Fallback(fmt.Errorf("expanding variables in %s: %w", source, err),
 			fmt.Sprintf("set the variable named, or give it a fallback in %s as ${NAME:-value}", source))
 	}
 
 	cfg := &Config{}
 	if err := decode(file, cfg); err != nil {
-		return nil, remedy.With(fmt.Errorf("loading %s:\n%s", source, yaml.FormatError(err, false, true)),
+		return nil, remedy.With(fmt.Errorf("loading %s:\n%s", source, written.scrub(yaml.FormatError(err, false, true))),
 			fmt.Sprintf("fix the value named above in %s; migr config prints the file as resolved once "+
 				"it loads", source))
 	}

@@ -43,6 +43,61 @@ func TestSecretRedaction(t *testing.T) {
 			want: "postgres://user@localhost/db",
 		},
 		{name: "empty", dsn: "", want: ""},
+		{
+			name: "keyword/value",
+			dsn:  "host=db user=app password=hunter2 dbname=app",
+			want: "host=db user=app password=*** dbname=app",
+		},
+		{
+			name: "keyword/value with a quoted password and an escaped quote",
+			dsn:  `host=db password='it\'s a secret' dbname=app`,
+			want: "host=db password=*** dbname=app",
+		},
+		{
+			name: "keyword/value with spaces around the equals sign",
+			dsn:  "host = db password = hunter2",
+			want: "host = db password = ***",
+		},
+		{
+			name: "keyword/value client key password",
+			dsn:  "host=db sslpassword=hunter2 sslmode=verify-full",
+			want: "host=db sslpassword=*** sslmode=verify-full",
+		},
+		{
+			name: "keyword/value it cannot read past",
+			dsn:  "host=db password hunter2",
+			want: "host=db ***",
+		},
+		{
+			name: "url client key password",
+			dsn:  "postgres://u@h/db?sslpassword=hunter2",
+			want: "postgres://u@h/db?sslpassword=***",
+		},
+		{
+			name: "url that does not parse",
+			dsn:  "postgres://u:hun/ter2@h/db",
+			want: "postgres://u:***@h/db",
+		},
+		{
+			name: "mysql password holding @, / and :",
+			dsn:  "app:p@ss/w:rd@tcp(127.0.0.1:3306)/db",
+			want: "app:***@tcp(127.0.0.1:3306)/db",
+		},
+		{
+			name: "mysql password holding a slash",
+			dsn:  "app:s3/cret@tcp(db:3306)/app",
+			want: "app:***@tcp(db:3306)/app",
+		},
+		{
+			name: "mysql with a slash in a parameter",
+			dsn:  "app:hunter2@tcp(db:3306)/app?loc=Europe/Paris",
+			want: "app:***@tcp(db:3306)/app?loc=Europe/Paris",
+		},
+		{
+			name: "mysql without a password",
+			dsn:  "app@tcp(db:3306)/app",
+			want: "app@tcp(db:3306)/app",
+		},
 	}
 
 	for _, tt := range tests {
@@ -104,5 +159,24 @@ func TestSecretRevealReturnsTheUsableValue(t *testing.T) {
 
 	if got := Secret(dsn).Reveal(); got != dsn {
 		t.Errorf("Reveal() = %q, want the unredacted value", got)
+	}
+}
+
+func TestADecodeErrorNeverPrintsWhatAVariableHeld(t *testing.T) {
+	const password = "hunter2"
+
+	lookup := func(name string) (string, bool) {
+		return map[string]string{"PGDSN": "postgres://app:" + password + "@db/app"}[name], name == "PGDSN"
+	}
+
+	src := "version: 1\ndatabases:\n  default:\n    driver: postgres\n    dsn: x\nlock:\n  timeout: ${PGDSN}\n"
+
+	_, err := parse([]byte(src), "migr.yaml", lookup)
+	if err == nil {
+		t.Fatal("a dsn in a duration field loaded")
+	}
+
+	if strings.Contains(err.Error(), password) || !strings.Contains(err.Error(), `"${PGDSN}"`) {
+		t.Errorf("the error printed the variable's value, or not the reference the file wrote: %v", err)
 	}
 }
