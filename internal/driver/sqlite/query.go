@@ -23,6 +23,10 @@ func (c *sqliteConn) Query(ctx context.Context, q driver.Query) (out driver.Rows
 		return driver.Rows{}, err
 	}
 
+	if err := checkOneStatement(q.SQL); err != nil {
+		return driver.Rows{}, err
+	}
+
 	if err := pinPragma(ctx, c, pragmaQueryOnly, pragmaOn); err != nil {
 		return driver.Rows{}, fmt.Errorf("%w: %w", ErrQuery, err)
 	}
