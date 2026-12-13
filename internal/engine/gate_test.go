@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/emrebdr/migr/internal/history"
 	"github.com/emrebdr/migr/internal/ir"
@@ -168,6 +169,101 @@ func TestAReleaseIsRecordedOncePerBatchWithItsFirstAppliedRow(t *testing.T) {
 	if idx := indexOf(conn.calls, "release r1"); idx < 0 || idx > indexOf(conn.calls, "record "+versionAt(0)) ||
 		indexOf(conn.calls, "commit") < idx {
 		t.Errorf("the release was not written inside the first record's transaction: %v", conn.calls)
+	}
+}
+
+func TestACommitRetriedAfterALockWaitStillRecordsTheRelease(t *testing.T) {
+	opts, conn := phased(t, "r1")
+	opts.Gates = nil
+	opts.Backoff = Exponential{Base: 100 * time.Millisecond, Cap: time.Second, Retries: 3}
+	opts.Sleep = (&waits{}).sleep
+	conn.commitBusy = 1
+
+	if _, err := Apply(t.Context(), conn, opts); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	if len(conn.store.releases) != 1 || conn.store.releases[0].Name != "r1" || conn.store.releases[0].Batch != 1 {
+		t.Errorf("the batch recorded %+v, want r1 for batch 1", conn.store.releases)
+	}
+
+	t.Log("The release is written in the transaction of the batch's first applied row. When that")
+	t.Log("commit waits out its lock and rolls back, the release goes with it, so the retry writes it")
+	t.Log("again -- without it the batch reads as an earlier release and the next step runs at once.")
+}
+
+// phasedStopped stages a swap step stopped partway under a release on an engine whose DDL commits as it goes.
+func phasedStopped(t *testing.T, release string) (Options, *recorder) {
+	t.Helper()
+
+	conn := stopping(t, false, "b1")
+	opts, _ := staged(t, "abc", "d")
+
+	first, second := migrationAt(t, 0), migrationAt(t, 1)
+	opts.Phases = migration.Phases{
+		first.Version:  {Change: "users.email", Name: "swap"},
+		second.Version: {Change: "users.email", Name: "contract", After: "swap"},
+	}
+	opts.Gates = map[string]migration.Gate{second.Version: {Phase: opts.Phases[second.Version], Prior: first}}
+	opts.Release = release
+
+	if _, err := Apply(t.Context(), conn, opts); !errors.Is(err, ErrDirty) {
+		t.Fatalf("the swap that was supposed to stop partway returned %v", err)
+	}
+
+	conn.fail, conn.calls = "", nil
+
+	return opts, conn
+}
+
+func TestAStepSettledByResolveStillHoldsTheNextUnderTheSameRelease(t *testing.T) {
+	for name, repair := range map[string]Repair{
+		"--resume":  {Mode: RepairResume},
+		"--applied": {Mode: RepairApplied, Reason: "finished the swap by hand"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opts, conn := phasedStopped(t, "r1")
+
+			if released, _ := history.ReleaseOf(conn.store.releases, 1); released != "r1" {
+				t.Fatalf("the stopped batch recorded %+v, want r1 with its dirty row", conn.store.releases)
+			}
+
+			settling := opts
+			settling.Release = ""
+
+			if _, err := Resolve(t.Context(), conn, settling, repair); err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+
+			result, err := Apply(t.Context(), conn, opts)
+			if err != nil || len(result.Runs) != 0 || result.Held == nil {
+				t.Errorf("a run under r1 after the resolution applied %d and held %+v (%v), want the contract held",
+					len(result.Runs), result.Held, err)
+			}
+
+			opts.Release = "r2"
+
+			if later, err := Apply(t.Context(), conn, opts); err != nil || len(later.Runs) != 1 {
+				t.Errorf("a run under r2 applied %d (%v), want the contract", len(later.Runs), err)
+			}
+		})
+	}
+
+	t.Log("A resolution writes its row in a batch of its own. With no release it read as an earlier")
+	t.Log("deploy, so the contract ran under the very release that finished the swap.")
+}
+
+func TestResumingAStepWithNoReleaseToCarryIsRefused(t *testing.T) {
+	opts, conn := phasedStopped(t, "r1")
+	conn.store.releases = nil
+	opts.Release = ""
+
+	if _, err := Resolve(t.Context(), conn, opts, Repair{Mode: RepairResume}); !errors.Is(err, ErrNoRelease) {
+		t.Errorf("a resume of a step with no release named or recorded returned %v, want %v", err, ErrNoRelease)
+	}
+
+	if executed(conn) != nil {
+		t.Errorf("the refused resume ran %v", executed(conn))
 	}
 }
 

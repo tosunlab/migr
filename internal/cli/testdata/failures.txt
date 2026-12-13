@@ -109,7 +109,7 @@ first statement.
 
 == migr up: a step of a change across deploys, with no release (exit 2)
 migr: this run reaches a step of a change carried out across deploys, and names no release: 20260727T153000_swap_email.go declares a step of "users.email", which runs only a deploy after the step before it
-  next: name the deploy this run belongs to: migr up --release <build id>, or MIGR_RELEASE set
+  next: name the deploy this run belongs to: --release <build id>, or MIGR_RELEASE set
 
 == migr up --release r1: a step waiting on one nothing declares (exit 2)
 migr: these migrations declare phases that cannot be carried out in order:
@@ -242,6 +242,10 @@ results, so a mismatch there would not be drift.
 No flag rewrites a recorded checksum (invariant #6), and this run stopped before its
 first statement.
   next: restore the file to the bytes that ran and run migr resolve --resume, or record what you did yourself with migr resolve --applied or --rolled-back --reason <why>
+
+== migr resolve --resume: resuming a step of a change across deploys, with no release (exit 2)
+migr: this run reaches a step of a change carried out across deploys, and names no release: 20260727T153000_swap_email.go declares a step of "users.email", which runs only a deploy after the step before it
+  next: name the deploy this run belongs to: --release <build id>, or MIGR_RELEASE set
 
 == migr diff: a language nothing writes a generated migration in (exit 2)
 migr: migrations.language: sql: nothing here writes a generated migration in that language (expected one of: go, typescript). Nor would there be anything to write about: every statement in a .sql migration reaches the database as a raw operation, whose effect on the schema migr cannot read, so the schema those migrations describe cannot be read off them at all

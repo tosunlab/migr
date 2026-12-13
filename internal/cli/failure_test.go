@@ -156,6 +156,8 @@ var codes = []coded{
 		stage: stagedLocked, want: ExitLock},
 	{name: "a migration edited since the run that stopped", command: "resolve",
 		args: []string{"--resume"}, stage: stoppedAndEdited, want: ExitDrift},
+	{name: "resuming a step of a change across deploys, with no release", command: "resolve",
+		args: []string{"--resume"}, stage: steppingStopped, declares: declaresSteps, want: ExitValidation},
 	{name: "a language nothing writes a generated migration in", command: "diff",
 		stage: stagedApplied, want: ExitValidation},
 	{name: "a diff over a database with migrations still to run", command: "diff",

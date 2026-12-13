@@ -139,7 +139,7 @@ func (e *executor) runTransactional(ctx context.Context, ready *prepared, rec *h
 ) error {
 	marked := false
 
-	err := e.conn.Transact(ctx, func(ctx context.Context) error {
+	err := e.transact(ctx, func(ctx context.Context) error {
 		if err := e.runPieces(ctx, ready, p); err != nil {
 			return err
 		}
@@ -231,7 +231,7 @@ func (e *executor) markPart(ctx context.Context, rec *history.Record) (bool, err
 	marker := *rec
 	marker.Duration = elapsed(marker.AppliedAt, e.opts.Clock())
 
-	if err := e.store.MarkDirty(ctx, marker, e.position, errSplit); err != nil {
+	if err := e.markDirty(ctx, marker, e.position, errSplit); err != nil {
 		return false, fmt.Errorf("recording that statement %d of %s ran: %w", e.position,
 			marker.Version, err)
 	}

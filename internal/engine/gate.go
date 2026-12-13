@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/emrebdr/migr/internal/driver"
 	"github.com/emrebdr/migr/internal/history"
 	"github.com/emrebdr/migr/internal/migration"
 	"github.com/emrebdr/migr/internal/remedy"
@@ -101,7 +102,7 @@ func (e *executor) needsRelease(queue []queued) error {
 			return remedy.With(fmt.Errorf("%w: %s declares a step of %q, which runs only a deploy after "+
 				"the step before it", ErrNoRelease, item.migration.Filename(),
 				e.opts.Phases[item.migration.Version].Change),
-				"name the deploy this run belongs to: migr up --release <build id>, or MIGR_RELEASE set")
+				"name the deploy this run belongs to: --release <build id>, or MIGR_RELEASE set")
 		}
 	}
 
@@ -171,6 +172,48 @@ func (e *executor) recordRelease(ctx context.Context) error {
 	}
 
 	e.released = true
+
+	return nil
+}
+
+// transact runs work in one transaction, forgetting a release it recorded when the transaction rolls back.
+func (e *executor) transact(ctx context.Context, work driver.Work) error {
+	released := e.released
+
+	err := e.conn.Transact(ctx, work)
+	if err != nil {
+		e.released = released
+	}
+
+	return err
+}
+
+// markDirty records a run left between states, with this batch's release first so a repair can carry it on.
+func (e *executor) markDirty(ctx context.Context, rec history.Record, last int32, cause error) error {
+	if err := e.recordRelease(ctx); err != nil {
+		return err
+	}
+
+	return e.store.MarkDirty(ctx, rec, last, cause)
+}
+
+// carryRelease names the release a resolution records: the one this run names, else the one the stopped run's batch recorded.
+func (e *executor) carryRelease(ctx context.Context, stopped history.Record) error {
+	if e.opts.Release != "" {
+		return nil
+	}
+
+	releaser, records := e.store.(history.Releaser)
+	if !records {
+		return nil
+	}
+
+	releases, err := releaser.Releases(ctx)
+	if err != nil {
+		return fmt.Errorf("reading which release the stopped run of %s belonged to: %w", stopped.Version, err)
+	}
+
+	e.opts.Release, _ = history.ReleaseOf(releases, stopped.Batch)
 
 	return nil
 }

@@ -6,9 +6,28 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/emrebdr/migr/internal/checksum"
 	"github.com/emrebdr/migr/internal/driver"
 	"github.com/emrebdr/migr/internal/engine"
+	"github.com/emrebdr/migr/internal/history"
+	"github.com/emrebdr/migr/internal/ir"
 )
+
+// steppingStopped is the stepping project with its swap stopped partway by a run that recorded no release.
+func steppingStopped(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	dir, f, drivers := stepping(t)
+	source := checksum.OfSource([]byte("package migrations\n"))
+
+	f.record(t, history.Record{
+		Batch: 1, Ordinal: 1, Version: versionAt(0), Name: "swap_email", Direction: ir.Up,
+		Outcome: history.Dirty, Checksum: checksum.Checksum{Source: source, IR: source},
+		Duration: tick, LastStatement: 1, Error: errRefused.Error(),
+	})
+
+	return dir, f, drivers
+}
 
 // stepping stages two Go migrations, the second a step of one change waiting on the first.
 func stepping(t *testing.T) (string, *fake, *driver.Registry) {

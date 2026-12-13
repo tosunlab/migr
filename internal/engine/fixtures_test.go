@@ -65,6 +65,8 @@ type recorder struct {
 	lockErr       error
 	live          *schema.Snapshot
 	introspectErr error
+	// commitBusy is how many more commits give up waiting for a lock after their work succeeded.
+	commitBusy int
 }
 
 // newRecorder builds a session whose declaration says whether its DDL is transactional.
@@ -157,17 +159,23 @@ func (r *recorder) describeExec(stmt driver.Statement) string {
 	return "exec-outside-any-transaction " + stmt.SQL
 }
 
-// Transact records the boundary and commits only when the work returns nil.
+// Transact records the boundary, commits only when the work returns nil, and discards what a rollback undoes.
 func (r *recorder) Transact(ctx context.Context, work driver.Work) error {
 	r.note("begin")
 	r.inTx = true
+	runs, releases := len(r.store.runs), len(r.store.releases)
 
 	err := work(ctx)
+	if err == nil && r.commitBusy > 0 {
+		r.commitBusy--
+		err = fmt.Errorf("%w: the fake's commit waited on a lock", driver.ErrStatementLockTimeout)
+	}
 
 	r.inTx = false
 
 	if err != nil {
 		r.note("rollback")
+		r.store.runs, r.store.releases = r.store.runs[:runs], r.store.releases[:releases]
 
 		return err
 	}

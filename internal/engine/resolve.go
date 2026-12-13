@@ -167,6 +167,10 @@ func (e *executor) resolveOne(ctx context.Context, ask Repair) (Resolution, erro
 		return Resolution{}, err
 	}
 
+	if err := e.carryRelease(ctx, st.Recorded); err != nil {
+		return Resolution{}, err
+	}
+
 	shadow, err := e.stoppedShadow(ctx, st)
 	if err != nil {
 		return Resolution{}, err
@@ -256,15 +260,23 @@ func (e *executor) assert(ctx context.Context, st history.Status, ask Repair,
 func (e *executor) settle(ctx context.Context, st history.Status, rec history.Record, reason string) error {
 	store, remembers := e.store.(history.Checkpointer)
 	if !remembers {
+		if err := e.recordRelease(ctx); err != nil {
+			return err
+		}
+
 		return e.store.MarkResolved(ctx, rec, reason)
 	}
 
-	return e.conn.Transact(ctx, func(ctx context.Context) error {
+	return e.transact(ctx, func(ctx context.Context) error {
 		if err := store.ClearCheckpoint(ctx, st.Version, st.Recorded.Direction); err != nil {
 			return err
 		}
 
 		if err := e.clearShadow(ctx, st.Version); err != nil {
+			return err
+		}
+
+		if err := e.recordRelease(ctx); err != nil {
 			return err
 		}
 
@@ -301,6 +313,12 @@ func (e *executor) resume(ctx context.Context, st history.Status, ask Repair) (R
 	item := queued{
 		migration: st.Migration, source: st.Source, recorded: st.Recorded,
 		state: st.State, ordinal: firstOrdinal,
+	}
+
+	if dir == ir.Up {
+		if err := e.needsRelease([]queued{item}); err != nil {
+			return Resolution{}, err
+		}
 	}
 
 	ready, err := e.prepareResume(ctx, item, dir, st.Recorded)
@@ -411,9 +429,8 @@ func (e *executor) recordComplete(ctx context.Context, settled Resolution,
 	ready prepared,
 ) (Resolution, error) {
 	rec := e.newRecord(ready)
-	rec.Duration = elapsed(rec.AppliedAt, e.opts.Clock())
 
-	if err := e.store.Record(ctx, rec); err != nil {
+	if err := e.transact(ctx, e.recorder(&rec)); err != nil {
 		return settled, fmt.Errorf("recording %s, whose every statement had already run: %w",
 			describeMigration(settled.Migration, settled.Version), err)
 	}
