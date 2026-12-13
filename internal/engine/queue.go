@@ -34,6 +34,8 @@ type queued struct {
 	resume *history.Checkpoint
 	// shadow is where a shadow-table migration that stopped stands, and nil for every other run.
 	shadow *history.ShadowState
+	// swapped reports a shadow resume whose swap the live schema shows committed, which the restorable gate does not judge.
+	swapped bool
 }
 
 // leftover is what a stopped up run left for the next one to carry on from.
