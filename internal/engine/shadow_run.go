@@ -145,11 +145,11 @@ func (e *executor) recordStart(ctx context.Context, job *shadowJob, create []dri
 		marker := job.rec
 		marker.Duration = elapsed(marker.AppliedAt, e.opts.Clock())
 
-		return e.store.MarkDirty(ctx, marker, 1, errShadowing)
+		return e.markDirty(ctx, marker, 1, errShadowing)
 	}
 
 	if e.conn.Capabilities().TransactionalDDL() {
-		return e.conn.Transact(ctx, func(ctx context.Context) error {
+		return e.transact(ctx, func(ctx context.Context) error {
 			if err := e.execAll(ctx, create); err != nil {
 				return err
 			}
@@ -162,7 +162,7 @@ func (e *executor) recordStart(ctx context.Context, job *shadowJob, create []dri
 		return err
 	}
 
-	return e.conn.Transact(ctx, record)
+	return e.transact(ctx, record)
 }
 
 // execAll runs statements in order, stopping at the first that fails.
@@ -334,7 +334,7 @@ func (e *executor) applyBatch(ctx context.Context, job *shadowJob, batch capture
 // shadowTransact runs one transaction of a shadow-table migration, again after a lock wait while retries remain.
 func (e *executor) shadowTransact(ctx context.Context, job *shadowJob, work driver.Work) error {
 	for {
-		err := e.conn.Transact(ctx, work)
+		err := e.transact(ctx, work)
 		if err == nil {
 			return nil
 		}
@@ -492,7 +492,7 @@ func (e *executor) cutOverAlready(ctx context.Context, job *shadowJob) (bool, er
 		return false, err
 	}
 
-	if err := e.conn.Transact(ctx, func(ctx context.Context) error {
+	if err := e.transact(ctx, func(ctx context.Context) error {
 		return e.recordCutover(ctx, job)
 	}); err != nil {
 		return false, err
@@ -536,7 +536,7 @@ func (e *executor) shadowFailure(ctx context.Context, job *shadowJob, cause erro
 		return errors.Join(cause, e.dropCopy(outliving, job), e.store.MarkFailed(outliving, rec, cause))
 	}
 
-	marked := e.store.MarkDirty(outliving, rec, 1, cause)
+	marked := e.markDirty(outliving, rec, 1, cause)
 
 	if job.state.Stage == history.StageSyncing && errors.Is(cause, context.Canceled) {
 		return errors.Join(&WaitingError{Migration: job.ready.item.migration, State: job.state, Err: cause},

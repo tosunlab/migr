@@ -143,7 +143,7 @@ func (e *executor) retire(ctx context.Context, version string) (Retired, error) 
 		return Retired{}, fmt.Errorf("dropping the retired original %s: %w", state.Retired, err)
 	}
 
-	if err := e.conn.Transact(ctx, func(ctx context.Context) error {
+	if err := e.transact(ctx, func(ctx context.Context) error {
 		return e.clearShadow(ctx, version)
 	}); err != nil {
 		return Retired{}, fmt.Errorf("clearing the state of %s: %w", version, err)

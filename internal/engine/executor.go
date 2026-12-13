@@ -468,7 +468,7 @@ func (e *executor) recordFailure(ctx context.Context, rec history.Record, surviv
 		return e.store.MarkFailed(outliving, rec, cause)
 	}
 
-	return e.store.MarkDirty(outliving, rec, survived, cause)
+	return e.markDirty(outliving, rec, survived, cause)
 }
 
 // leftDirty describes the window a failure opened, for a run whose statements outlived it.

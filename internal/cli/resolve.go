@@ -107,6 +107,7 @@ func newResolveCmd(opts *options) *cobra.Command {
 	}
 
 	ask.register(cmd)
+	registerRelease(cmd, opts)
 
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return runResolve(cmd, opts, *ask)
@@ -180,6 +181,7 @@ func recording(ctx context.Context, opts *options) (*session, error) {
 
 	s.options.Migrations = files
 	s.options.Clock = opts.clock
+	s.options.Release = releaseOf(opts)
 
 	return s, nil
 }

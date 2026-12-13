@@ -519,6 +519,11 @@ and exits **0**. Everything after it waits too. This is not a failure: the next 
 queue holding any step with no `--release` is refused before anything runs, exit **2**.
 `migr plan` and `--dry-run` stop at the same step.
 
+A step that stopped partway and is settled with `migr resolve` belongs to a release too, so the next
+step still waits for a later deploy. `migr resolve` takes `--release` (or `MIGR_RELEASE`) like
+`migr up`; without one it records the release the stopped run was under. A `--resume` of a step with
+neither is refused, exit **2**.
+
 ### What to permit, and the unsafe steps
 
 - The backfill is a `data_transform` and the contract a `drop_column`, both destructive, so the

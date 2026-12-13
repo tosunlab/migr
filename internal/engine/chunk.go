@@ -321,7 +321,7 @@ func (e *executor) chunkBounded(ctx context.Context, chunker driver.Chunker, s d
 // retryChunk runs one chunk's transaction, running it again after a lock wait spent while retries remain.
 func (e *executor) retryChunk(ctx context.Context, run *chunkRun, done Progress, work driver.Work) error {
 	for {
-		err := e.conn.Transact(ctx, work)
+		err := e.transact(ctx, work)
 		if err == nil {
 			return nil
 		}
@@ -364,7 +364,7 @@ func (e *executor) recordChunk(ctx context.Context, run *chunkRun, store history
 		marker := run.row()
 		marker.Duration = elapsed(marker.AppliedAt, e.opts.Clock())
 
-		if err := e.store.MarkDirty(ctx, marker, run.index, errChunking); err != nil {
+		if err := e.markDirty(ctx, marker, run.index, errChunking); err != nil {
 			return fmt.Errorf("recording that %s is running in chunks: %w",
 				run.ready.item.migration.Filename(), err)
 		}
@@ -411,7 +411,7 @@ func (e *executor) chunkFailure(ctx context.Context, run *chunkRun, cause error)
 		Err:              cause,
 	}
 
-	return errors.Join(stopped, e.store.MarkDirty(outliving, rec, max(run.index, 1), cause))
+	return errors.Join(stopped, e.markDirty(outliving, rec, max(run.index, 1), cause))
 }
 
 // checkpoints reads every checkpoint this session's history remembers, and none where it remembers none.
