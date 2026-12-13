@@ -11,6 +11,7 @@ import (
 	"github.com/emrebdr/migr/internal/history"
 	"github.com/emrebdr/migr/internal/ir"
 	"github.com/emrebdr/migr/internal/migration"
+	"github.com/emrebdr/migr/internal/plan"
 )
 
 // A shadow-table migration is four stages, and each is recorded in the transaction of the work it
@@ -486,16 +487,9 @@ func (e *executor) recordCutover(ctx context.Context, job *shadowJob) error {
 
 // cutOverAlready finishes recording a cutover whose swap committed and whose record did not.
 func (e *executor) cutOverAlready(ctx context.Context, job *shadowJob) (bool, error) {
-	snapshot, err := e.conn.Introspect(ctx)
-	if err != nil {
-		return false, fmt.Errorf("reading whether %s was already swapped in: %w", job.shadow.Shadow, err)
-	}
-
-	_, shadowLeft := snapshot.Table(job.shadow.Shadow)
-	_, retired := snapshot.Table(job.shadow.Retired)
-
-	if shadowLeft || !retired {
-		return false, nil
+	swapped, err := e.swappedIn(ctx, job.shadow.Shadow, job.shadow.Retired)
+	if err != nil || !swapped {
+		return false, err
 	}
 
 	if err := e.conn.Transact(ctx, func(ctx context.Context) error {
@@ -507,6 +501,19 @@ func (e *executor) cutOverAlready(ctx context.Context, job *shadowJob) (bool, er
 	job.cut = true
 
 	return true, e.releaseOnly(ctx, job)
+}
+
+// swappedIn reports whether the live schema shows a copy already swapped in: the copy gone and the original retired.
+func (e *executor) swappedIn(ctx context.Context, shadow, retired string) (bool, error) {
+	snapshot, err := e.conn.Introspect(ctx)
+	if err != nil {
+		return false, fmt.Errorf("reading whether %s was already swapped in: %w", shadow, err)
+	}
+
+	_, shadowLeft := snapshot.Table(shadow)
+	_, kept := snapshot.Table(retired)
+
+	return !shadowLeft && kept, nil
 }
 
 // releaseOnly releases the capture of a migration that has cut over, opening the stream only to drop it.
@@ -621,6 +628,13 @@ func (e *executor) resumeShadow(ctx context.Context, item queued) (Run, error) {
 		return Run{}, driftedError(statusOf(item), ir.Up, true)
 	}
 
+	swapped, err := e.swappedSince(ctx, *item.shadow)
+	if err != nil {
+		return Run{}, e.fail(item, plan.Plan{}, err)
+	}
+
+	item.swapped = swapped
+
 	ready, err := e.forward(ctx, item)
 	if err != nil {
 		return Run{}, err
@@ -638,4 +652,13 @@ func (e *executor) resumeShadow(ctx context.Context, item queued) (Run, error) {
 	}
 
 	return e.performShadow(ctx, ready, item.shadow)
+}
+
+// swappedSince reports a migration stopped while held in sync whose swap the live schema shows committed.
+func (e *executor) swappedSince(ctx context.Context, state history.ShadowState) (bool, error) {
+	if state.Stage != history.StageSyncing {
+		return false, nil
+	}
+
+	return e.swappedIn(ctx, state.Shadow, state.Retired)
 }

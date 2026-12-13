@@ -222,6 +222,52 @@ func TestEveryStageResumesFromWhatItRecordedAfterAKill(t *testing.T) {
 	}
 }
 
+func TestASwapThatCommittedWithoutItsRecordIsRecordedByTheNextRun(t *testing.T) {
+	w := newWorld(7)
+	app := newApp(w, 3, "")
+	c := connect(t, w)
+
+	var swapping bool
+
+	var committed saved
+
+	w.at = func(point string) {
+		app.at(point)
+
+		if point == "swap" {
+			swapping = true
+		} else if point == "save" && swapping {
+			committed, w.killed = w.save(), true
+		}
+	}
+
+	if _, err := Apply(t.Context(), c, shadowRun(t, c)); !errors.Is(err, errKilled) {
+		t.Fatalf("the killed run returned %v", err)
+	}
+
+	w.tables, w.indexes = committed.tables, committed.indexes
+
+	w.restart()
+	newApp(w, 3, "")
+
+	result, err := Apply(t.Context(), c, shadowRun(t, c))
+	if err != nil {
+		t.Fatalf("the next run: %v", err)
+	}
+
+	checkCutOver(t, w)
+
+	if !result.Runs[0].Resumed || rowOutcomes(w)[len(w.runs)-1] != "applied" {
+		t.Errorf("the next run resumed %v and left %v, want a resumed, applied run",
+			result.Runs[0].Resumed, rowOutcomes(w))
+	}
+
+	t.Log("On MySQL the swap's RENAME commits by itself, so a run killed before its history write")
+	t.Log("leaves the copy swapped in and the migration recorded as syncing. The live table now")
+	t.Log("carries the migration's index, which the restorable gate would read as a name already")
+	t.Log("taken; the swap is detected first and only the record is written.")
+}
+
 func TestAResumeReadsTheLogFromTheRecordedPositionAndNoLater(t *testing.T) {
 	w := newWorld(7)
 	newApp(w, 3, "next#5")

@@ -31,6 +31,8 @@ const peopleTable = "people"
 type world struct {
 	// tables maps each table's name to its rows, each keyed by its id.
 	tables map[string]map[string]string
+	// indexes are each table's secondary indexes, which a copy is created carrying and a swap moves with its rows.
+	indexes map[string][]schema.Index
 	// log is every write to people the server committed, in order.
 	log []capture.Change
 	// slots names every capture resource the server holds.
@@ -71,9 +73,9 @@ type world struct {
 
 // newWorld returns a server holding people with the given number of rows, permitting capture.
 func newWorld(rows int) *world {
-	w := &world{tables: map[string]map[string]string{peopleTable: {}}, slots: map[string]bool{},
-		states: map[string]history.ShadowState{}, truth: map[string]string{}, permits: true,
-		shadower: true, batch: 2, at: func(string) {}}
+	w := &world{tables: map[string]map[string]string{peopleTable: {}}, indexes: map[string][]schema.Index{},
+		slots: map[string]bool{}, states: map[string]history.ShadowState{}, truth: map[string]string{},
+		permits: true, shadower: true, batch: 2, at: func(string) {}}
 
 	for i := 1; i <= rows; i++ {
 		w.tables[peopleTable][strconv.Itoa(i)] = "v" + strconv.Itoa(i)
@@ -137,6 +139,8 @@ func (w *world) restart() {
 type saved struct {
 	// tables are the rows.
 	tables map[string]map[string]string
+	// indexes are each table's indexes.
+	indexes map[string][]schema.Index
 	// runs is the history.
 	runs []history.Record
 	// states is the shadow-table state.
@@ -150,12 +154,21 @@ func (w *world) save() saved {
 		tables[name] = maps.Clone(rows)
 	}
 
-	return saved{tables: tables, runs: slices.Clone(w.runs), states: maps.Clone(w.states)}
+	return saved{tables: tables, indexes: maps.Clone(w.indexes), runs: slices.Clone(w.runs),
+		states: maps.Clone(w.states)}
 }
 
 // restore puts back what a failed transaction changed.
 func (w *world) restore(s saved) {
-	w.tables, w.runs, w.states = s.tables, s.runs, s.states
+	w.tables, w.indexes, w.runs, w.states = s.tables, s.indexes, s.runs, s.states
+}
+
+// swap puts the copy in the table's place, rows and indexes, keeping the original under its retired name.
+func (w *world) swap(s driver.Shadow) {
+	w.tables[s.Retired], w.indexes[s.Retired] = w.tables[s.Table], w.indexes[s.Table]
+	w.tables[s.Table], w.indexes[s.Table] = w.tables[s.Shadow], w.indexes[s.Shadow]
+	delete(w.tables, s.Shadow)
+	delete(w.indexes, s.Shadow)
 }
 
 // worldConn is the session a shadow-table fixture runs through, its store, and its strategy at once.
@@ -234,7 +247,7 @@ func (c *worldConn) Introspect(context.Context) (*schema.Snapshot, error) {
 	var tables []schema.Table
 	for _, name := range slices.Sorted(maps.Keys(c.w.tables)) {
 		tables = append(tables, schema.Table{Name: name, Columns: []schema.Column{id, label},
-			PrimaryKey: &schema.PrimaryKey{Columns: []string{"id"}}})
+			PrimaryKey: &schema.PrimaryKey{Columns: []string{"id"}}, Indexes: c.w.indexes[name]})
 	}
 
 	return &schema.Snapshot{Tables: tables}, nil
@@ -306,8 +319,18 @@ func (c *worldConn) Admits(_ context.Context, s driver.Shadow) error {
 	return c.w.refuses
 }
 
-// CreateShadow compiles the empty copy.
+// CreateShadow compiles the empty copy, which carries every index the migration adds once it exists.
 func (c *worldConn) CreateShadow(_ context.Context, s driver.Shadow) ([]driver.Statement, error) {
+	var indexes []schema.Index
+
+	for _, op := range s.Ops {
+		if add, ok := op.(ir.AddIndex); ok {
+			indexes = append(indexes, schema.Index{Name: add.Name, Columns: add.Columns})
+		}
+	}
+
+	c.w.indexes[s.Shadow] = indexes
+
 	return []driver.Statement{{SQL: "create " + s.Shadow}}, nil
 }
 
@@ -401,9 +424,7 @@ func (c *worldConn) Cutover(ctx context.Context, s driver.Shadow, catchUp driver
 		return err
 	}
 
-	c.w.tables[s.Retired] = c.w.tables[s.Table]
-	c.w.tables[s.Table] = c.w.tables[s.Shadow]
-	delete(c.w.tables, s.Shadow)
+	c.w.swap(s)
 
 	return nil
 }
