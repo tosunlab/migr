@@ -226,6 +226,8 @@ func textValue(column, kind string, value any) (*string, error) {
 		return text(strconv.FormatUint(v, 10)), nil
 	case float64:
 		return text(strconv.FormatFloat(v, 'g', -1, 64)), nil
+	case float32:
+		return text(strconv.FormatFloat(float64(v), 'g', -1, 32)), nil
 	case []byte:
 		return bytesValue(column, kind, v)
 	case string:

@@ -158,10 +158,10 @@ func TestEveryValueComesBackAsTheServersOwnText(t *testing.T) {
 		dropLater(t, c, table)
 		exec(t, c, "DROP TABLE IF EXISTS "+quote(table))
 		exec(t, c, "CREATE TABLE "+quote(table)+" ("+
-			"i bigint, u bigint unsigned, d decimal(12,4), f double, "+
+			"i bigint, u bigint unsigned, d decimal(12,4), f double, r float, "+
 			"s varchar(16), b blob, j json, at datetime(6), nothing int)")
 		exec(t, c, "INSERT INTO "+quote(table)+" VALUES ("+
-			"9007199254740993, 18446744073709551615, 12.3400, 1.5, "+
+			"9007199254740993, 18446744073709551615, 12.3400, 1.5, 1.1, "+
 			"'hello', 0x48656C6C6F, '{\"a\":1}', '2026-09-29 11:22:33.123456', NULL)")
 
 		rows, err := c.Query(t.Context(), driver.Query{SQL: "SELECT * FROM " + quote(table)})
@@ -174,6 +174,7 @@ func TestEveryValueComesBackAsTheServersOwnText(t *testing.T) {
 			"u":  "18446744073709551615",
 			"d":  "12.3400",
 			"f":  "1.5",
+			"r":  "1.1",
 			"s":  "hello",
 			"b":  `\x48656c6c6f`,
 			"at": "2026-09-29 11:22:33.123456",
