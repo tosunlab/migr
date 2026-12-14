@@ -183,6 +183,41 @@ func TestEveryStorageClassComesBackAsTheTextTheProtocolCarries(t *testing.T) {
 	t.Log("one migration reading one column gets the same answer from either engine.")
 }
 
+func TestADateOrTimestampColumnComesBackAsTheTextSQLiteWritesIt(t *testing.T) {
+	for _, c := range []struct {
+		declared, stored, want string
+	}{
+		{"timestamp", "2026-12-05 11:00:00", "2026-12-05 11:00:00"},
+		{"timestamp", "2026-12-05 11:00:00.125", "2026-12-05 11:00:00.125"},
+		{"timestamp", "2026-12-05T11:00:00", "2026-12-05 11:00:00"},
+		{"timestamp", "2026-12-05", "2026-12-05 00:00:00"},
+		{"timestamp", "2026-12-05 11:00:00+03:00", "2026-12-05 11:00:00+03:00"},
+		{"datetime", "2026-12-05 11:00:00", "2026-12-05 11:00:00"},
+		{"date", "2026-12-05", "2026-12-05"},
+		{"date", "2026-12-05 11:00:00", "2026-12-05 11:00:00"},
+		{"timestamp", "soon", "soon"},
+	} {
+		session := openMemory(t)
+		exec(t, session, `CREATE TABLE t (at `+c.declared+`)`)
+		exec(t, session, `INSERT INTO t VALUES ('`+c.stored+`')`)
+
+		rows, err := session.Query(t.Context(), driver.Query{SQL: `SELECT at FROM t`})
+		if err != nil {
+			t.Errorf("reading %q from a %s column: %v", c.stored, c.declared, err)
+
+			continue
+		}
+
+		if got := value(t, rows); got != c.want {
+			t.Errorf("%q in a %s column came back as %q, want %q", c.stored, c.declared, got, c.want)
+		}
+	}
+
+	t.Log("The driver parses text in a column declared date, datetime or timestamp into a time and")
+	t.Log("keeps no copy of the text, so it is written back as SQLite's datetime() and date() write it,")
+	t.Log("which is also how PostgreSQL prints a timestamp and a date. Text no format parses is verbatim.")
+}
+
 func TestATextValueThatIsNotUTF8IsRefusedNamingItsColumn(t *testing.T) {
 	c := openMemory(t)
 

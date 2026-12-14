@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 	"unicode/utf8"
 
 	sqlite3 "modernc.org/sqlite/lib"
@@ -16,6 +17,9 @@ import (
 
 // hexPrefix opens the rendering of a bytes value, which is the one PostgreSQL gives a bytea.
 const hexPrefix = `\x`
+
+// dateTimeLayout is SQLite's datetime() text, with only the fraction a value carries.
+const dateTimeLayout = "2006-01-02 15:04:05.999999999"
 
 // Query runs a migration's own read with query_only set, so SQLite refuses a write rather than migr.
 func (c *sqliteConn) Query(ctx context.Context, q driver.Query) (out driver.Rows, err error) {
@@ -99,10 +103,15 @@ func collect(rows *sql.Rows) (driver.Rows, error) {
 		return driver.Rows{}, fmt.Errorf("%w: naming the columns: %w", ErrQuery, err)
 	}
 
+	types, err := rows.ColumnTypes()
+	if err != nil {
+		return driver.Rows{}, fmt.Errorf("%w: reading the columns' declared types: %w", ErrQuery, err)
+	}
+
 	out := driver.Rows{Columns: columns, Values: [][]*string{}}
 
 	for rows.Next() {
-		row, err := textRow(rows, columns)
+		row, err := textRow(rows, columns, types)
 		if err != nil {
 			return driver.Rows{}, err
 		}
@@ -118,7 +127,7 @@ func collect(rows *sql.Rows) (driver.Rows, error) {
 }
 
 // textRow scans one row as whatever SQLite stored and renders each value as text.
-func textRow(rows *sql.Rows, columns []string) ([]*string, error) {
+func textRow(rows *sql.Rows, columns []string, types []*sql.ColumnType) ([]*string, error) {
 	scanned := make([]any, len(columns))
 	into := make([]any, len(columns))
 
@@ -133,7 +142,7 @@ func textRow(rows *sql.Rows, columns []string) ([]*string, error) {
 	row := make([]*string, len(columns))
 
 	for i, value := range scanned {
-		text, err := textValue(columns[i], value)
+		text, err := textValue(columns[i], types[i].DatabaseTypeName(), value)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrQuery, err)
 		}
@@ -145,12 +154,14 @@ func textRow(rows *sql.Rows, columns []string) ([]*string, error) {
 }
 
 // textValue renders one stored value the way docs/protocol.md §5 carries it, and nil for a null.
-func textValue(column string, value any) (*string, error) {
+func textValue(column, declared string, value any) (*string, error) {
 	switch v := value.(type) {
 	case nil:
 		return nil, nil
 	case int64:
 		return text(strconv.FormatInt(v, 10)), nil
+	case time.Time:
+		return text(timeText(v, declared)), nil
 	case float64:
 		return text(strconv.FormatFloat(v, 'g', -1, 64)), nil
 	case []byte:
@@ -160,6 +171,21 @@ func textValue(column string, value any) (*string, error) {
 	default:
 		return nil, &NotTextError{Column: column, Detail: describeValue(value)}
 	}
+}
+
+// timeText renders a time the driver parsed out of a date column as SQLite's date functions write it, which PostgreSQL's text output matches.
+func timeText(t time.Time, declared string) string {
+	hour, minute, second := t.Clock()
+	if declared == "DATE" && t.Location() == time.UTC && hour == 0 && minute == 0 && second == 0 &&
+		t.Nanosecond() == 0 {
+		return t.Format(time.DateOnly)
+	}
+
+	if t.Location() == time.UTC {
+		return t.Format(dateTimeLayout)
+	}
+
+	return t.Format(dateTimeLayout + "-07:00")
 }
 
 // checkUTF8 refuses a text value no JSON string could carry without being silently rewritten.
