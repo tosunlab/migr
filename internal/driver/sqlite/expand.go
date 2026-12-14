@@ -86,8 +86,7 @@ func rebuild(table string, found existing, changed tableDefinition) []driver.Sta
 
 	statements := []string{
 		deferKeys,
-		changed.render(shadow) + terminator,
-		copyRows(shadow, table, columns),
+		hold(shadow, table, columns),
 		"DROP TABLE " + quote(table) + terminator,
 		changed.render(table) + terminator,
 	}
@@ -98,6 +97,11 @@ func rebuild(table string, found existing, changed tableDefinition) []driver.Sta
 	statements = append(statements, found.triggers...)
 
 	return compiled(statements)
+}
+
+// hold copies the rows into a table of the same columns and no constraints, which no foreign key names and no drop cascades into.
+func hold(shadow, table, columns string) string {
+	return "CREATE TABLE " + quote(shadow) + " AS SELECT " + columns + " FROM " + quote(table) + terminator
 }
 
 // copyRows renders the copy between two tables, naming every column so nothing rides on their order.

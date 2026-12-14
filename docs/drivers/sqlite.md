@@ -39,9 +39,10 @@ migration would apply to a file nobody can find. `:memory:` is allowed, for test
 ## Emulated operations
 
 SQLite can't alter a column or add or drop a constraint in place, so seven operations are performed
-by a **table rebuild**: create the new shape, copy every row, drop the old table, rename. Each
-rebuild is compiled against the table as it stands at that point in the run, so it preserves the
-checks, foreign keys and indexes nothing in the operation mentions. `migr plan` marks each
+by a **table rebuild**: hold every row aside, drop the old table, create the new shape, and copy the
+rows back, all in one transaction. Each rebuild is compiled against the table as it stands at that
+point in the run, so it preserves the checks, foreign keys and indexes nothing in the operation
+mentions. `migr plan` marks each
 emulated operation `→` and expands the first one exactly. `migr validate` reports them `unchecked`,
 because it opens no database. A migration holding one can't be resumed part way.
 
@@ -51,6 +52,10 @@ because it opens no database. A migration holding one can't be resumed part way.
   before anything is created.
 - **Every change takes the database's one write lock.** Even `create_table` is `brief_exclusive`,
   because a single lock covers the whole file. On a busy database, keep `safety.lock_timeout` short.
+- **No rebuild under another table's cascading key.** Dropping a table fires `ON DELETE CASCADE`,
+  `SET NULL` and `SET DEFAULT` on every table whose foreign key names it, even inside a transaction,
+  so a rebuild is refused while another table references this one that way. Drop that key, run the
+  migration, and add the key back. A table whose key references itself is rebuilt normally.
 
 ## What the catalog can't say
 

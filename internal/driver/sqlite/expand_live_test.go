@@ -275,6 +275,53 @@ func TestARebuildIsRefusedWhereAChildSpellsTheTableInAnotherCase(t *testing.T) {
 	t.Log("SQLite resolves a foreign key's table ignoring case, and fires its cascade the same way.")
 }
 
+// tree stages a table whose rows reference each other through a named key, every action given.
+func tree(t *testing.T, c *sqliteConn, action string) {
+	t.Helper()
+
+	exec(t, c, `CREATE TABLE "cats" ("id" integer PRIMARY KEY, "parent" integer, "name" text,
+		CONSTRAINT "fk_cats_parent" FOREIGN KEY ("parent") REFERENCES "cats" ("id") ON DELETE `+action+`)`)
+	exec(t, c, `INSERT INTO "cats" VALUES (1, NULL, 'root'), (2, 1, 'child'), (3, 2, 'grandchild')`)
+}
+
+func TestATableReferencingItselfWithAnActionIsRebuiltKeepingEveryRow(t *testing.T) {
+	for _, action := range []string{"CASCADE", "SET NULL"} {
+		for name, op := range map[string]ir.Operation{
+			"alter_column":     ir.AlterColumn{Table: "cats", Column: "name", Type: pointer(mustType(t, "string(64)"))},
+			"add_check":        ir.AddCheck{Table: "cats", Name: "ck_name", Expression: `length("name") > 0`},
+			"drop_foreign_key": ir.DropForeignKey{Table: "cats", Name: "fk_cats_parent"},
+		} {
+			t.Run(action+"/"+name, func(t *testing.T) {
+				c := openFile(t)
+				tree(t, c, action)
+
+				expanded(t, c, op)
+
+				if got := value(t, read(t, c, `SELECT group_concat("id" || ':' || coalesce("parent", '-'), ' ') `+
+					`FROM (SELECT * FROM "cats" ORDER BY "id")`)); got != "1:- 2:1 3:2" {
+					t.Errorf("the rebuilt table holds %q, want every row with its parent: 1:- 2:1 3:2", got)
+				}
+			})
+		}
+	}
+
+	t.Log("A rebuild drops the table, and dropping it fires ON DELETE actions on every table whose key")
+	t.Log("names it. The rows wait in a table created AS SELECT, which has no key to name anything, so")
+	t.Log("the drop's own action reaches no row that is coming back.")
+}
+
+func TestASelfReferencingCascadeStillCascadesAfterARebuild(t *testing.T) {
+	c := openFile(t)
+	tree(t, c, "CASCADE")
+
+	expanded(t, c, ir.AddCheck{Table: "cats", Name: "ck_name", Expression: `length("name") > 0`})
+	exec(t, c, `DELETE FROM "cats" WHERE "id" = 1`)
+
+	if got := count(t, c, `SELECT count(*) FROM "cats"`); got != 0 {
+		t.Errorf("deleting the root left %d rows, want the key's cascade to have taken them all", got)
+	}
+}
+
 func TestARebuildIsRefusedWhenItCannotProceedSafely(t *testing.T) {
 	c := openFile(t)
 	exec(t, c, `CREATE TABLE "users" ("id" integer PRIMARY KEY)`)
