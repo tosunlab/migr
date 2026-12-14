@@ -24,6 +24,7 @@ func TestEveryValueThisDriverRendersAndTheOneItRefuses(t *testing.T) {
 			column: "u", kind: "UNSIGNED BIGINT", value: uint64(18446744073709551615), want: "18446744073709551615",
 		},
 		"a double":        {column: "f", kind: "DOUBLE", value: 1.5, want: "1.5"},
+		"a float":         {column: "r", kind: "FLOAT", value: float32(1.1), want: "1.1"},
 		"text":            {column: "s", kind: "VARCHAR", value: []byte("hello"), want: "hello"},
 		"a decimal":       {column: "d", kind: "DECIMAL", value: []byte("12.3400"), want: "12.3400"},
 		"a blob":          {column: "b", kind: "BLOB", value: []byte("Hello"), want: `\x48656c6c6f`},
