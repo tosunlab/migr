@@ -108,6 +108,13 @@
 // type it was stored as. An integer and a float are rendered with strconv; a null is a nil pointer
 // and never an empty string; text is taken verbatim.
 //
+// The one exception is a column declared date, datetime or timestamp: modernc parses the text such a
+// column holds into a time and keeps no copy, with no setting to stop it. The time is written back as
+// SQLite's date() and datetime() write it -- "2026-12-05" for a midnight in a date column,
+// "2026-12-05 11:00:00" otherwise, a fraction only where there is one, and an offset only where the
+// stored text had one -- which is also how PostgreSQL prints a date and a timestamp. A stored
+// "2026-12-05T11:00:00" therefore reads back with a space. Text no format parses stays verbatim.
+//
 // Bytes are rendered \x48656c6c6f, which is what PostgreSQL's text output gives a bytea, so one
 // migration reading one column gets the same answer from either engine.
 //
