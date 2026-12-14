@@ -422,3 +422,71 @@ func TestARebuildReWordsTheRecordedStatementOnceAndThenSettles(t *testing.T) {
 	t.Log("neutral snapshot, where a re-wording is invisible by design. The wording is a fact about")
 	t.Log("this engine, so it is measured here, against the statement SQLite actually recorded.")
 }
+
+// accepts reports whether one table takes a value into one column, which is where a label check speaks.
+func accepts(t *testing.T, c *sqliteConn, table, column, value string) bool {
+	t.Helper()
+
+	_, err := c.Perform(t.Context(), driver.Query{SQL: `INSERT INTO "` + table + `" ("` + column + `") VALUES (?)`,
+		Args: []string{value}})
+
+	return err == nil
+}
+
+func TestRetypingAColumnToOrFromAnEnumRewritesTheLabelsItHoldsTo(t *testing.T) {
+	for _, c := range []struct {
+		name, from, to    string
+		accepted, refused []string
+	}{
+		{"an enum widened", "enum(a,b)", "enum(a,b,c)", []string{"a", "c"}, []string{"z"}},
+		{"an enum narrowed", "enum(a,b,c)", "enum(a,b)", []string{"a"}, []string{"c"}},
+		{"text made an enum", "string(10)", "enum(x,y)", []string{"x"}, []string{"not-a-label"}},
+		{"an enum made text", "enum(a,b)", "string(10)", []string{"a", "anything"}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			session := openFile(t)
+			apply(t, session, ir.CreateTable{Table: "t", Columns: []ir.Column{
+				{Name: "state", Type: mustType(t, c.from), Nullable: true},
+			}})
+
+			expanded(t, session, ir.AlterColumn{Table: "t", Column: "state", Type: pointer(mustType(t, c.to))})
+
+			for _, value := range c.accepted {
+				if !accepts(t, session, "t", "state", value) {
+					t.Errorf("%s refused %q, which it now holds", c.to, value)
+				}
+			}
+
+			for _, value := range c.refused {
+				if accepts(t, session, "t", "state", value) {
+					t.Errorf("%s accepted %q, which is not one of its labels", c.to, value)
+				}
+			}
+
+			apply(t, session, ir.CreateTable{Table: "fresh", Columns: []ir.Column{
+				{Name: "state", Type: mustType(t, c.to), Nullable: true},
+			}})
+
+			snapshot := introspect(t, session)
+			got := columnIn(t, tableIn(t, snapshot, "t"), "state").Type.String()
+
+			if want := columnIn(t, tableIn(t, snapshot, "fresh"), "state").Type.String(); got != want {
+				t.Errorf("the retyped column reads back as %s, and one created %s reads back as %s", got, c.to, want)
+			}
+		})
+	}
+
+	t.Log("SQLite has no enum: one is a text column and a check holding it to its labels, so a retype")
+	t.Log("that rewrote only the type name kept the old labels, or never gained any.")
+}
+
+func TestRetypingAnEnumKeepsAHandWrittenCheckOnTheSameColumn(t *testing.T) {
+	c := openFile(t)
+	exec(t, c, `CREATE TABLE "t" ("state" text CHECK ("state" <> 'b') CHECK ("state" IN ('a', 'b')))`)
+
+	expanded(t, c, ir.AlterColumn{Table: "t", Column: "state", Type: pointer(mustType(t, "enum(a,b,c)"))})
+
+	if accepts(t, c, "t", "state", "b") || !accepts(t, c, "t", "state", "c") {
+		t.Errorf("after widening, b must still be refused by the hand-written check and c accepted")
+	}
+}

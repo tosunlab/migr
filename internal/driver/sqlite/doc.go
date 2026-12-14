@@ -284,6 +284,8 @@
 // with DEFERRABLE, AUTOINCREMENT and the WITHOUT ROWID or STRICT suffix all survive a rebuild
 // without this driver knowing what any of them are. alter_column is the only operation that edits
 // inside an item, and it edits the clauses it was asked about rather than re-rendering the column.
+// A retype also rewrites the column's own label check, the one labelCheck renders, since that check
+// is what an enum is here: it is dropped from an enum and added to one, and every other check stays.
 //
 // A rebuild refuses rather than guessing when the table is not there, when its definition cannot be
 // split, when the operation names a constraint or column the definition does not carry, when

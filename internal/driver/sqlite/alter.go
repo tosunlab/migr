@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/emrebdr/migr/internal/ir"
+	"github.com/emrebdr/migr/internal/schema"
 )
 
 // columnParts is one column definition taken apart far enough to change what alter_column changes.
@@ -27,8 +28,9 @@ func alterColumn(table string, d tableDefinition, op ir.AlterColumn) (tableDefin
 	}
 
 	parts := splitColumn(d.items[at])
+	declared, _ := classify(d.items[at])
 
-	changed, err := applyAlteration(table, parts, op)
+	changed, err := applyAlteration(table, declared.name, parts, op)
 	if err != nil {
 		return tableDefinition{}, err
 	}
@@ -94,8 +96,9 @@ func indexOfConstraint(s string) int {
 }
 
 // applyAlteration rewrites the parts an operation names, refusing what it cannot rewrite.
-func applyAlteration(table string, parts columnParts, op ir.AlterColumn) (columnParts, error) {
+func applyAlteration(table, column string, parts columnParts, op ir.AlterColumn) (columnParts, error) {
 	if op.Type != nil {
+		parts.constraints = relabel(parts, column, *op.Type)
 		parts.typeName = " " + nativeType(*op.Type)
 	}
 
@@ -147,6 +150,40 @@ func setDefault(table, constraints string, op ir.AlterColumn) (string, error) {
 	}
 
 	return strings.TrimRight(constraints, " \t\r\n") + " " + clause, nil
+}
+
+// relabel drops the label check a column's old enum type carried and adds the one its new type needs, since SQLite's enum is a check.
+func relabel(parts columnParts, column string, to schema.Type) string {
+	constraints := parts.constraints
+	if base, _ := splitDeclared(parts.typeName); base == textType {
+		constraints = withoutLabelCheck(constraints, column)
+	}
+
+	clause := labelCheck(ir.Column{Name: column, Type: to})
+	if clause == "" {
+		return constraints
+	}
+
+	return strings.TrimRight(constraints, " \t\r\n") + " " + clause
+}
+
+// withoutLabelCheck removes the one column check that is this driver's own label list, leaving every other check.
+func withoutLabelCheck(constraints, column string) string {
+	for offset := 0; offset < len(constraints); {
+		at, width := findClause(constraints[offset:], keywordCheck)
+		if at < 0 {
+			return constraints
+		}
+
+		start := offset + at
+		if body, declares := checkBody(constraints[start : start+width]); declares && labelList(column, body) != nil {
+			return constraints[:start] + constraints[start+width:]
+		}
+
+		offset = start + width
+	}
+
+	return constraints
 }
 
 // findClause returns where one column constraint starts and how wide it is, or -1 for absent.
