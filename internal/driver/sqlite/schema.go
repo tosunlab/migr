@@ -18,7 +18,7 @@ const (
 
 	childQuery = `SELECT m.name, f."on_delete" FROM sqlite_schema m ` +
 		`JOIN pragma_foreign_key_list(m.name) f ` +
-		`WHERE m.type = 'table' AND f."table" = ? COLLATE NOCASE ORDER BY m.name`
+		`WHERE m.type = 'table' AND f."table" = ? COLLATE NOCASE AND m.name <> ? COLLATE NOCASE ORDER BY m.name`
 )
 
 // mutatingActions are the referential actions that change a child's rows when a parent row goes.
@@ -88,7 +88,7 @@ func readTable(ctx context.Context, c *sqliteConn, table string) (string, error)
 
 // checkChildren refuses a rebuild that would fire a referential action on another table's rows.
 func checkChildren(ctx context.Context, c *sqliteConn, table string) error {
-	rows, err := c.scan(ctx, childQuery, table)
+	rows, err := c.scan(ctx, childQuery, table, table)
 	if err != nil {
 		return err
 	}

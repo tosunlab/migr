@@ -242,8 +242,7 @@
 // So this rebuild renames nothing:
 //
 //	PRAGMA defer_foreign_keys = 1;
-//	CREATE TABLE "migr_rebuild_users" ( the changed definition );
-//	INSERT INTO "migr_rebuild_users" (cols) SELECT cols FROM "users";
+//	CREATE TABLE "migr_rebuild_users" AS SELECT cols FROM "users";
 //	DROP TABLE "users";
 //	CREATE TABLE "users" ( the changed definition );
 //	CREATE INDEX ...;    -- every index, before the rows come back
@@ -264,8 +263,15 @@
 // and deferral postpones the check to a commit by which time it is back with the same rows. What it
 // does not postpone is a referential *action* -- measured: DROP TABLE fires ON DELETE CASCADE and
 // SET NULL on the children, and the transaction then commits with their rows gone or nulled. So a
-// rebuild is refused when any table references this one with an action that mutates, naming the
-// child and telling the operator to drop the key, rebuild, and add it back.
+// rebuild is refused when any other table references this one with an action that mutates, naming
+// the child and telling the operator to drop the key, rebuild, and add it back.
+//
+// A table referencing itself is not refused, and that is why the rows wait in a table created AS
+// SELECT: it has the columns and the values as stored and no constraint at all, so no key names the
+// table being dropped from it and the drop's action reaches nothing that is coming back. A holding
+// table carrying the changed definition was a child of the table too -- measured: a self-referencing
+// ON DELETE CASCADE kept one row of three, and SET NULL nulled every parent. The changed definition
+// is still enforced, on the copy back, inside the same transaction.
 //
 // # What the rebuild reads, and what it never has to understand
 //
