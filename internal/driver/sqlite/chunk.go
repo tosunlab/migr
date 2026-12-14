@@ -76,7 +76,7 @@ func (d *sqliteDriver) CompileChunk(op ir.Operation, key []string) ([]driver.Sta
 // boundQuery renders the read of the key of the last row a chunk covers, after a cursor or from the start.
 func (s chunkShape) boundQuery(key []string, after bool) string {
 	read := s.qualifiedKey(key)
-	query := "SELECT " + strings.Join(read, ", ") + " FROM " + quote(s.table)
+	query := "SELECT " + strings.Join(stored(read), ", ") + " FROM " + quote(s.table)
 
 	if after {
 		query += " WHERE " + s.compare(key, ">")
@@ -122,6 +122,16 @@ func (s chunkShape) qualifiedKey(key []string) []string {
 	read := make([]string, len(key))
 	for i, column := range key {
 		read[i] = qualified(s.table, column)
+	}
+
+	return read
+}
+
+// stored reads each column through SQLite's unary +, which returns the value as stored and declares no type the driver would parse.
+func stored(columns []string) []string {
+	read := make([]string, len(columns))
+	for i, column := range columns {
+		read[i] = "+" + column
 	}
 
 	return read

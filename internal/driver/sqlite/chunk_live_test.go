@@ -113,6 +113,40 @@ func TestEveryChunkSizeCoversEveryRowExactlyOnce(t *testing.T) {
 	}
 }
 
+func TestAChunkKeyedByATimestampCoversExactlyItsSizeWhatEverTheDriverParses(t *testing.T) {
+	c := openFile(t)
+	apply(t, c, ir.CreateTable{Table: "events", Columns: []ir.Column{
+		{Name: "at", Type: mustType(t, "timestamp")},
+		{Name: "label", Type: mustType(t, "string(16)")},
+	}, PrimaryKey: []string{"at"}})
+	apply(t, c, ir.CreateTable{Table: "archive", Columns: []ir.Column{
+		{Name: "at", Type: mustType(t, "timestamp")},
+		{Name: "label", Type: mustType(t, "string(16)")},
+	}, PrimaryKey: []string{"at"}})
+	apply(t, c, ir.Raw{Driver: Name, SQL: `WITH RECURSIVE g(i) AS (SELECT 1 UNION ALL SELECT i + 1 ` +
+		`FROM g WHERE i < 6) INSERT INTO "events" ("at", "label") ` +
+		`SELECT '2026-12-05 1' || i || ':00:00', 'e' || i FROM g`})
+
+	copied := chunkAll(t, c, ir.DataCopy{From: "events", To: "archive", Columns: []ir.CopyColumn{
+		{From: "at", To: "at"}, {From: "label", To: "label"},
+	}}, []string{"at"}, 1)
+
+	for i, s := range copied[:len(copied)-1] {
+		if s.Written != 1 || len(s.Last) != 1 || s.Last[0] != "2026-12-05 1"+strconv.Itoa(i+1)+":00:00" {
+			t.Errorf("chunk %d wrote %d rows and stopped at %q, want 1 row ending at the stored text",
+				i+1, s.Written, s.Last)
+		}
+	}
+
+	if got := count(t, c, `SELECT count(*) FROM "archive"`); got != 6 || len(copied) != 7 {
+		t.Errorf("the chunked copy left %d rows in %d passes, want 6 in 7", got, len(copied))
+	}
+
+	t.Log("The driver parses a timestamp column's text into a time, and a time scanned as a string")
+	t.Log("is RFC 3339, which sorts after every stored value of its day. The bound is read as the")
+	t.Log("stored value instead, so the next chunk compares it with the text the column holds.")
+}
+
 func TestAChunkedBackfillFillsOnlyTheNullsItsRangeHolds(t *testing.T) {
 	c := openFile(t)
 	manyRows(t, c, 30)
