@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -81,6 +82,115 @@ func TestACutoverThatRolledBackReadsTheLogAgainFromWhatCommittedAndLosesNoChange
 	if !slices.Contains(w.calls, "close "+shadowCapture) {
 		t.Errorf("the retry did not reopen the stream: %v", w.calls)
 	}
+}
+
+// autocommitConn is the world's session as MySQL runs a cutover: LOCK TABLES commits, so a failed cutover undoes nothing.
+type autocommitConn struct {
+	*worldConn
+	// cutting reports a cutover in progress, which is when its catch-up reads the stream.
+	cutting bool
+	// reads counts the stream reads of the cutover in progress.
+	reads int
+	// failAt is the catch-up read that fails, once.
+	failAt int
+	// failed reports that the read has failed.
+	failed bool
+}
+
+// Transact runs work and keeps whatever it wrote, failed or not.
+func (c *autocommitConn) Transact(ctx context.Context, work driver.Work) error {
+	c.w.inTx = true
+	defer func() { c.w.inTx = false }()
+
+	return work(ctx)
+}
+
+// Cutover marks the cutover in progress around the world's own.
+func (c *autocommitConn) Cutover(ctx context.Context, s driver.Shadow, catchUp driver.CatchUp) error {
+	c.cutting, c.reads = true, 0
+	defer func() { c.cutting = false }()
+
+	return c.worldConn.Cutover(ctx, s, catchUp)
+}
+
+// spendingStream fails one catch-up read after reading a batch it never hands over, as MySQL's reader can.
+type spendingStream struct {
+	capture.Stream
+	// c is the session whose cutover decides which read fails.
+	c *autocommitConn
+}
+
+// Next fails the chosen catch-up read, swallowing a batch, and reads normally otherwise.
+func (s *spendingStream) Next(ctx context.Context) (capture.Batch, error) {
+	if s.c.cutting {
+		s.c.reads++
+
+		if !s.c.failed && s.c.reads == s.c.failAt {
+			s.c.failed = true
+			_, _ = s.Stream.Next(ctx)
+
+			return capture.Batch{}, fmt.Errorf("%w: the catch-up ran past its deadline: %w",
+				driver.ErrStatementLockTimeout, context.DeadlineExceeded)
+		}
+	}
+
+	return s.Stream.Next(ctx)
+}
+
+func TestACatchUpReadThatFailsPartwayLosesNoChangeEvenWhereTheCutoverCommittedItsWork(t *testing.T) {
+	for failAt := 1; failAt <= 5; failAt++ {
+		t.Run(fmt.Sprintf("read %d fails", failAt), func(t *testing.T) {
+			w := newWorld(7)
+			app := newApp(w, 2, "")
+			w.batch = 1
+			world := connect(t, w)
+			c := &autocommitConn{worldConn: world, failAt: failAt}
+
+			opts := shadowRun(t, world)
+			opts.Shadower = c
+			opts.Backoff = Exponential{Base: time.Millisecond, Retries: 2}
+			opts.Capture = func(ctx context.Context, req capture.Request) (capture.Stream, error) {
+				stream, err := world.capturer(ctx, req)
+				if err != nil {
+					return nil, err
+				}
+
+				return &spendingStream{Stream: stream, c: c}, nil
+			}
+
+			written := false
+			w.at = func(point string) {
+				if point == "cutover" && !written {
+					written = true
+
+					w.write(capture.Update, 3, "updated-before-the-cutover")
+					w.write(capture.Delete, 4, "")
+					w.write(capture.Insert, 9, "inserted-before-the-cutover")
+					w.write(capture.Update, 9, "updated-again-before-the-cutover")
+					w.write(capture.Delete, 2, "")
+				}
+
+				app.at(point)
+			}
+
+			if _, err := Apply(t.Context(), c, opts); err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
+
+			if !c.failed {
+				t.Fatal("no catch-up read failed, so this proves nothing")
+			}
+
+			checkCutOver(t, w)
+		})
+	}
+
+	t.Log("MySQL's binlog reader moves its position at every commit it reads, so a read that hits")
+	t.Log("the cutover's deadline partway has already passed transactions it never hands over, and")
+	t.Log("under LOCK TABLES the batches applied before it are committed. Nothing is lost because the")
+	t.Log("retry never reads that stream again: it reopens at the last recorded position, a")
+	t.Log("transaction boundary, and replays every change after it, which an upsert or delete by key")
+	t.Log("makes harmless to repeat.")
 }
 
 // keepingConn is the world's session that also lists and releases the capture resources the server holds.

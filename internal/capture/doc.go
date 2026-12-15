@@ -49,4 +49,13 @@
 // that rolls back stays advanced -- measured -- and would forget the changes that transaction undid.
 // A Change may be Partial, an update that left a TOASTed column out, which updates a row and inserts
 // none; and a partial update that moved its key carries the old one in From.
+//
+// # A failed read spends the stream
+//
+// A Next that fails has no batch to hand over, but it may already have read past whole transactions:
+// MySQL's reader moves its position at each commit it reads, so the changes of a transaction read
+// before a later event's deadline are gone with the call. A stream whose Next failed is therefore
+// never read again. The engine closes it and opens another at the last position it recorded, which
+// is always a transaction boundary, so the next attempt reads every transaction after it whole --
+// internal/engine's catch-up retry and a resumed run both do exactly that.
 package capture
