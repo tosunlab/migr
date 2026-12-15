@@ -269,6 +269,7 @@ test-conformance:
 lint:
 	@echo "==> commentlint ./..."
 	@go run ./internal/lint/cmd .
+	$(call go_each,GOOS=windows GOARCH=amd64 go vet ./...)
 	$(call golangci_each,run ./...)
 	$(call ts_run,npm run lint)
 

@@ -232,6 +232,34 @@ jobs:
         if: failure()
         run: docker compose -f test/docker-compose.yml ps
 
+  # Windows is a release target. make lint cross-vets every package for it, and this job runs a Go
+  # migration there: the Go adapter's tests build the generated runner and start it, and the runtime
+  # conformance suite runs real migrations both ways through it. Nothing here touches a database:
+  # SQLite's migration lock has no Windows implementation yet (#85).
+  #
+  # autocrlf goes off before checkout, or Git rewrites the conformance fixtures to CRLF and every
+  # byte-for-byte comparison fails for a reason that is not the code's.
+  windows:
+    name: go runtime (windows)
+    runs-on: windows-latest
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            **/go.mod
+            **/go.sum
+
+      - name: Go runtime tests
+        run: go test ./internal/runtime/golang/
+
   # The example projects (M14-T6), each run as its README says against its own compose.yaml, with
   # this commit's migr and SDKs. Ubuntu only, like every job that starts a database.
   examples:
