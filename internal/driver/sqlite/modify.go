@@ -50,7 +50,31 @@ func addPrimaryKey(table string, d tableDefinition,
 			"key first, or alter the column that carries it", where)}
 	}
 
-	return appendItem(d, constraint(op.Name, "PRIMARY KEY ("+quoteAll(op.Columns)+")")), nil
+	tightened, err := keyColumnsNotNull(table, d, op.Columns)
+	if err != nil {
+		return tableDefinition{}, err
+	}
+
+	return appendItem(tightened, constraint(op.Name, "PRIMARY KEY ("+quoteAll(op.Columns)+")")), nil
+}
+
+// keyColumnsNotNull returns a definition whose key columns accept no null, as every other engine leaves them.
+func keyColumnsNotNull(table string, d tableDefinition, key []string) (tableDefinition, error) {
+	d.items = slices.Clone(d.items)
+
+	for _, column := range key {
+		at := findColumn(d.items, column)
+		if at < 0 {
+			return tableDefinition{}, &RebuildError{Table: table, Detail: fmt.Sprintf("its "+
+				"definition declares no column named %q for the key to cover", column)}
+		}
+
+		parts := splitColumn(d.items[at])
+		parts.constraints = setNotNull(parts.constraints, true)
+		d.items[at] = parts.render()
+	}
+
+	return d, nil
 }
 
 // existingKey names where a definition already declares a primary key, and nothing when it does not.

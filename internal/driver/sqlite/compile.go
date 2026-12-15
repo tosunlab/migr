@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/emrebdr/migr/internal/driver"
@@ -86,6 +87,10 @@ func compileCreateTable(op ir.CreateTable) ([]driver.Statement, error) {
 
 	lines := make([]string, 0, len(op.Columns)+1)
 	for _, column := range op.Columns {
+		if slices.Contains(op.PrimaryKey, column.Name) {
+			column.Nullable = false
+		}
+
 		lines = append(lines, indent+columnDefinition(column))
 	}
 

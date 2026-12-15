@@ -66,27 +66,42 @@ func checkUnfoldable(t *testing.T, refused []fold.Refusal) {
 }
 
 func TestAPrimaryKeyTightensTheColumnsItCovers(t *testing.T) {
-	held, refused := fold.Forward(foldable(t), ir.Operations{
-		ir.AddPrimaryKey{Table: "loose_things", Name: "loose_pkey", Columns: []string{"id"}},
-	})
-
-	if len(refused) != 0 {
-		t.Fatalf("keying a nullable column refused it: %v", describe(refused))
+	forms := map[string]struct {
+		table string
+		op    ir.Operation
+	}{
+		"added": {"loose_things",
+			ir.AddPrimaryKey{Table: "loose_things", Name: "loose_pkey", Columns: []string{"id"}}},
+		"inline": {"fresh_things", ir.CreateTable{Table: "fresh_things", Columns: []ir.Column{
+			{Name: "id", Type: logical(t, "int64"), Nullable: true},
+			{Name: "note", Type: logical(t, "text"), Nullable: true},
+		}, PrimaryKey: []string{"id"}}},
 	}
 
-	table, _ := held.Table("loose_things")
+	for name, form := range forms {
+		t.Run(name, func(t *testing.T) {
+			held, refused := fold.Forward(foldable(t), ir.Operations{form.op})
 
-	column, carries := table.Column("id")
-	if !carries {
-		t.Fatal("the keyed column is gone")
-	}
+			if len(refused) != 0 {
+				t.Fatalf("keying a nullable column refused it: %v", describe(refused))
+			}
 
-	if column.Nullable {
-		t.Error("the column the key covers still accepts null")
-		t.Log("Every engine makes a primary key's columns NOT NULL whether the migration said so")
-		t.Log("or not -- M9-T7 measured it, and engine.Unrestorable refuses over it. A projection")
-		t.Log("that left them nullable would describe a schema no server produces, and would have")
-		t.Log("migr diff propose tightening columns the engine had already tightened.")
+			table, _ := held.Table(form.table)
+
+			column, carries := table.Column("id")
+			if !carries {
+				t.Fatal("the keyed column is gone")
+			}
+
+			if column.Nullable {
+				t.Error("the column the key covers still accepts null")
+				t.Log("Every engine makes a primary key's columns NOT NULL whether the migration")
+				t.Log("said so or not -- M9-T7 measured it, and engine.Unrestorable refuses over it.")
+				t.Log("A projection that left them nullable would describe a schema no server")
+				t.Log("produces, and would have migr diff propose tightening columns the engine had")
+				t.Log("already tightened.")
+			}
+		})
 	}
 
 	t.Log("internal/diff refuses to propose a key over a column the target schema calls nullable,")

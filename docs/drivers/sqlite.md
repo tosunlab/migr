@@ -56,6 +56,11 @@ because it opens no database. A migration holding one can't be resumed part way.
   `SET NULL` and `SET DEFAULT` on every table whose foreign key names it, even inside a transaction,
   so a rebuild is refused while another table references this one that way. Drop that key, run the
   migration, and add the key back. A table whose key references itself is rebuilt normally.
+- **A primary key makes its columns NOT NULL.** SQLite on its own lets a key column that isn't an
+  `INTEGER PRIMARY KEY` hold NULL, more than once. migr declares the key's columns NOT NULL, inline
+  or through `add_primary_key`, as every other engine does. So `add_primary_key` over a column that
+  already holds a NULL fails and leaves the table as it was. An `INTEGER PRIMARY KEY` still fills in
+  an id when you insert none.
 
 ## What the catalog can't say
 
