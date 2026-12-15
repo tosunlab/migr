@@ -273,7 +273,7 @@ func (s *slotStream) Next(ctx context.Context) (capture.Batch, error) {
 		return capture.Batch{}, fmt.Errorf("the WAL ends at %q, which is not a WAL position: %w", end, err)
 	}
 
-	got, err := s.read(ctx, upto)
+	got, err := s.read(ctx, upto, s.peek)
 	if err != nil {
 		return capture.Batch{}, err
 	}
@@ -302,12 +302,15 @@ func (s *slotStream) batch(got read, upto pglogrepl.LSN, now time.Time) capture.
 	return batch
 }
 
-// read decodes the next batch past the cursor, asking for more of the slot until a capped peek reaches past it.
-func (s *slotStream) read(ctx context.Context, upto pglogrepl.LSN) (read, error) {
+// peeker reads up to a number of the messages a slot holds before a position, leaving the slot where it is.
+type peeker func(ctx context.Context, upto pglogrepl.LSN, limit int) ([]decoded, error)
+
+// read decodes the next batch past the cursor, peeking on while a capped peek reaches no commit or holds no change.
+func (s *slotStream) read(ctx context.Context, upto pglogrepl.LSN, peek peeker) (read, error) {
 	limit := s.consumed + peekRows
 
 	for {
-		messages, err := s.peek(ctx, upto, limit)
+		messages, err := peek(ctx, upto, limit)
 		if err != nil {
 			return read{}, err
 		}
@@ -320,18 +323,23 @@ func (s *slotStream) read(ctx context.Context, upto pglogrepl.LSN) (read, error)
 		}
 
 		capped := len(messages) >= limit
-		if !capped || s.decoder.after > before {
+
+		switch {
+		case capped && s.decoder.after == before:
+			limit *= 2
+		case capped && len(got.changes) == 0:
+			s.consumed = got.consumed
+			limit = s.consumed + peekRows
+		default:
 			s.consumed = got.consumed
 			got.full = got.full || capped
 
 			return got, nil
 		}
-
-		limit *= 2
 	}
 }
 
-// peek reads up to a number of the messages the slot holds before a position, leaving the slot where it is.
+// peek is the slot's peeker.
 func (s *slotStream) peek(ctx context.Context, upto pglogrepl.LSN, limit int) ([]decoded, error) {
 	rows, err := s.conn.Query(ctx, peekQuery, s.name, upto.String(), limit, s.name)
 	if err != nil {
