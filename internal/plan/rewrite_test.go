@@ -218,3 +218,44 @@ func TestAnOperationOnATableThisMigrationCreatesCostsNothing(t *testing.T) {
 	t.Log("cost rather than for a rewrite, which is what keeps --require-safe from failing every")
 	t.Log("migration that creates a table and indexes it.")
 }
+
+func TestAForeignKeyFromANewTableToAnExistingOneCostsItsVerdict(t *testing.T) {
+	p := Planner{
+		Compiler: byKind(map[ir.Kind]string{ir.KindCreateTable: "c", ir.KindAddForeignKey: "f",
+			ir.KindDropForeignKey: "d"}),
+		Capabilities: declaring(t, capability.LongExclusive),
+	}
+
+	fill := fill(t)
+	key := func(table, references string) ir.AddForeignKey {
+		return ir.AddForeignKey{Table: table, Name: table + "_fk", Columns: []string{"ref"},
+			ReferencesTable: references, ReferencesColumns: []string{"id"}}
+	}
+	recorded := &ir.ForeignKeyDef{Columns: []string{"ref"}, ReferencesTable: "parent",
+		ReferencesColumns: []string{"id"}}
+
+	compiled, err := p.Compile(added(t), ir.Up, ir.Operations{
+		ir.CreateTable{Table: "child", Columns: []ir.Column{{Name: "ref", Type: fill.Type}}},
+		key("child", "users"),
+		ir.CreateTable{Table: "parent", Columns: []ir.Column{{Name: "id", Type: fill.Type}}},
+		key("child", "parent"),
+		key("child", "child"),
+		ir.DropForeignKey{Table: "child", Name: "child_fk"},
+		ir.DropForeignKey{Table: "child", Name: "child_fk", From: recorded},
+	})
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+
+	for i, want := range []capability.LockImpact{capability.LongExclusive, capability.LongExclusive,
+		capability.LongExclusive, capability.LockFree, capability.LockFree, capability.LongExclusive,
+		capability.LockFree} {
+		if got := compiled.Steps[i].Lock(); got != want {
+			t.Errorf("operation %d (%s) costs %s, want %s", i+1, compiled.Steps[i].Op.Kind(), got, want)
+		}
+	}
+
+	t.Log("A foreign key locks the table it references as well as its own: PostgreSQL takes SHARE ROW")
+	t.Log("EXCLUSIVE on the referenced table until the migration commits. Reported as lock_free, a key")
+	t.Log("from a new table to a busy one passed --require-safe at a cost nobody had measured.")
+}

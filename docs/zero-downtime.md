@@ -566,6 +566,11 @@ included, a table the migration creates costing nothing — and reports every op
 of the same engine and version as production: the verdicts are version-dependent. An empty one is
 enough. It reads no table state, so MySQL's table-dependent costs stay at their worst.
 
+A foreign key also locks the table it references. So a key from a new table to one that already
+exists costs its declared verdict, not nothing: `long_exclusive` on PostgreSQL and `table_rewrite`
+on MySQL and SQLite. That is over `brief_exclusive`, so a migration that creates a table with a key
+to an existing one fails `--require-safe` at the default ceiling.
+
 A `.sql` project passes only at `table_rewrite`, because every `raw` statement is `unknown`.
 
 ### Before a deploy, against staging

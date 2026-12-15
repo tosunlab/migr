@@ -143,6 +143,15 @@ func schemaScenarios() []scenario {
 		}},
 		foreignKey("add_foreign_key", true, false),
 		foreignKey("add_foreign_key (rewritten, every row)", false, true),
+		{name: "add_foreign_key (from a table the migration creates)",
+			change: func(n names, ty types, _ Load, _ string) ir.Operations {
+				return ir.Operations{
+					ir.CreateTable{Table: n.other, Columns: []ir.Column{{Name: "id", Type: ty.int64},
+						{Name: "zd_ref", Type: ty.int64, Nullable: true}}, PrimaryKey: []string{"id"}},
+					ir.AddForeignKey{Table: n.other, Name: "zd_new_ref_fk", Columns: []string{"zd_ref"},
+						ReferencesTable: n.main, ReferencesColumns: []string{"id"}},
+				}
+			}},
 		{name: "add_check", change: func(n names, _ types, _ Load, _ string) ir.Operations {
 			return one(ir.AddCheck{Table: n.main, Name: "zd_id_positive", Expression: "id > 0"})
 		}},
