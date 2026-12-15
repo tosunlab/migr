@@ -56,6 +56,22 @@ const plainIndexesQuery = `SELECT i.relname, pg_get_indexdef(x.indexrelid), x.in
    WHERE c.conindid = x.indexrelid AND c.conrelid = x.indrelid AND c.contype IN ('p', 'u', 'x'))
  ORDER BY i.relname`
 
+// indexColumnsQuery lists the columns each index of a table depends on, by the index's name or its constraint's.
+const indexColumnsQuery = `SELECT i.relname::text, a.attname::text FROM pg_index x
+ JOIN pg_class i ON i.oid = x.indexrelid
+ JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = x.indexrelid
+  AND d.refclassid = 'pg_class'::regclass AND d.refobjid = x.indrelid AND d.refobjsubid > 0
+ JOIN pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = d.refobjsubid
+ WHERE x.indrelid = $1
+UNION
+SELECT c.conname::text, a.attname::text FROM pg_constraint c
+ JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+ WHERE c.conrelid = $1 AND c.contype IN ('p', 'u', 'x')`
+
+// allColumnsQuery lists every column a table holds, generated ones included.
+const allColumnsQuery = `SELECT attname::text FROM pg_attribute
+ WHERE attrelid = $1 AND attnum > 0 AND NOT attisdropped ORDER BY attnum`
+
 // grantsQuery lists the privileges a table grants anyone but its owner.
 const grantsQuery = `SELECT coalesce(r.rolname, ''), a.privilege_type, a.is_grantable
  FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee

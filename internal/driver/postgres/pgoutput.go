@@ -28,6 +28,9 @@ import (
 // errTruncated marks a stream that read a TRUNCATE of the table it carries, which no row change replays.
 var errTruncated = errors.New("the table was truncated while a shadow table was kept current from it")
 
+// errIndexesChanged marks a cutover whose table gained or lost an index after its shadow was created.
+var errIndexesChanged = errors.New("the table's indexes changed while a shadow table was kept current from it")
+
 // errReshaped marks a stream whose table changed columns under it, which the shadow does not follow.
 var errReshaped = errors.New("the table's columns changed while a shadow table was kept current from it")
 

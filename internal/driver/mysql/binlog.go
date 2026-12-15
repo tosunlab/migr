@@ -415,7 +415,7 @@ func (s *binlogStream) isTable(schema, table string) bool {
 	return schema == s.database && table == s.table
 }
 
-// changesTable reports a statement that alters, renames, drops or truncates the stream's table.
+// changesTable reports a statement that alters, renames, drops or truncates the stream's table, or creates or drops one of its indexes.
 func (s *binlogStream) changesTable(schema, statement string) bool {
 	for _, target := range targetsOf(statement) {
 		qualifier, name := splitQualified(target)
@@ -437,9 +437,19 @@ var tableStatements = [][]string{
 	{"DROP", "TEMPORARY", "TABLE"}, {"TRUNCATE", "TABLE"}, {"TRUNCATE"},
 }
 
+// indexModifiers are the words that may stand between CREATE or DROP and INDEX in an index statement.
+var indexModifiers = map[string][]string{
+	"CREATE": {"OR", "REPLACE", "ONLINE", "OFFLINE", "UNIQUE", "FULLTEXT", "SPATIAL"},
+	"DROP":   {"ONLINE", "OFFLINE"},
+}
+
 // targetsOf lists the tables a table-changing statement changes, and none for any other statement.
 func targetsOf(statement string) []string {
 	words := tokens(statement)
+
+	if target := indexTarget(words); target != nil {
+		return target
+	}
 
 	for _, head := range tableStatements {
 		if len(words) <= len(head) || !leads(words, head) {
@@ -456,6 +466,35 @@ func targetsOf(statement string) []string {
 		}
 
 		return listed(rest)
+	}
+
+	return nil
+}
+
+// indexTarget reads the table a CREATE INDEX or DROP INDEX names after its ON, and none for any other statement.
+func indexTarget(words []string) []string {
+	if len(words) < 2 {
+		return nil
+	}
+
+	modifiers, isIndexVerb := indexModifiers[strings.ToUpper(words[0])]
+	if !isIndexVerb {
+		return nil
+	}
+
+	at := 1
+	for at < len(words) && slices.Contains(modifiers, strings.ToUpper(words[at])) {
+		at++
+	}
+
+	if at >= len(words) || !strings.EqualFold(words[at], "INDEX") {
+		return nil
+	}
+
+	for i := at + 1; i < len(words)-1; i++ {
+		if strings.EqualFold(words[i], "ON") {
+			return words[i+1 : i+2]
+		}
 	}
 
 	return nil
