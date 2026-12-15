@@ -375,3 +375,14 @@ func TestADeletedBinaryRebuildsEvenWithItsStampStillThere(t *testing.T) {
 		t.Errorf("the rebuilt runner loaded %v", loaded)
 	}
 }
+
+func TestTheRunnerIsNamedAsItsPlatformExecutesIt(t *testing.T) {
+	for goos, want := range map[string]string{"windows": "runner.exe", "linux": "runner", "darwin": "runner"} {
+		if got := executable(runnerFile, goos); got != want {
+			t.Errorf("on %s the runner is %q, want %q", goos, got, want)
+		}
+	}
+
+	t.Log("go build -o runner writes exactly runner, and on Windows exec.Command looks only for")
+	t.Log("runner.exe, .com, .bat and .cmd -- so every Go migration failed to start there.")
+}
