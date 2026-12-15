@@ -27,6 +27,11 @@ func TestMain(m *testing.M) {
 		os.Exit(run())
 	}
 
+	if os.Getenv(asWedged) == "1" {
+		wedge()
+		os.Exit(1)
+	}
+
 	os.Exit(m.Run())
 }
 

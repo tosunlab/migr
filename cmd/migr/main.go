@@ -24,10 +24,13 @@
 // that group; without it, an interrupted migr up would leave a runtime holding
 // a database connection through callbacks nothing will ever answer.
 //
-// The second interrupt restores the default disposition and the kernel ends
-// the process, because an operator who asks twice is not asking for a grace
-// period. That is signal.NotifyContext's own behavior and the reason it is
-// what this uses.
+// The second interrupt ends the process at once, because an operator who asks
+// twice is not asking for a grace period: a cleanup wedged in an unlock or a
+// session close would otherwise leave nothing but SIGKILL. signal.NotifyContext
+// keeps catching the signal until its stop is called, so interruptible uses
+// signal.Notify itself: on the first signal it stops listening, which has Go
+// restore the default disposition, and only then cancels the run. Whatever sees
+// the run canceled can count on the next interrupt reaching the kernel.
 package main
 
 import (
@@ -74,6 +77,20 @@ func run() int {
 }
 
 // interruptible cancels the run on the first interrupt and leaves the second one to the kernel.
-func interruptible(ctx context.Context) (context.Context, context.CancelFunc) {
-	return signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+func interruptible(parent context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+
+	go func() {
+		select {
+		case <-signals:
+		case <-ctx.Done():
+		}
+
+		signal.Stop(signals)
+		cancel()
+	}()
+
+	return ctx, cancel
 }
