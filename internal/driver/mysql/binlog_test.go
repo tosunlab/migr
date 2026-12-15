@@ -590,3 +590,97 @@ func TestTheNextAutoIncrementIsReadFromTheTablesOptionsAlone(t *testing.T) {
 		t.Errorf("a table with no counter yet read %v", got)
 	}
 }
+
+// xaPrepare builds the event an XA prepare logs, its body opening with the one-phase flag.
+func xaPrepare(at uint32, onePhase bool) *replication.BinlogEvent {
+	flag := byte(0)
+	if onePhase {
+		flag = xaOnePhase
+	}
+
+	return event(replication.XA_PREPARE_LOG_EVENT, at, &replication.GenericEvent{Data: []byte{flag, 1, 0, 0, 0}})
+}
+
+// otherRow builds a row event on a table the stream does not read.
+func otherRow(at uint32) *replication.BinlogEvent {
+	return event(replication.WRITE_ROWS_EVENTv2, at, rowsOf("orders", []any{int32(1)}))
+}
+
+func TestAnXATransactionIsHandedOverOnlyWhereItCommitsAndRefusedWhereItOnlyPrepares(t *testing.T) {
+	sid := []byte{0x4b, 0xa4, 0xda, 0x4e, 0xcc, 0xba, 0x11, 0xf1, 0x8f, 0x15, 0xd2, 0x3d, 0x22, 0xd3, 0xc7, 0x8b}
+	uuid := "gtid:4ba4da4e-ccba-11f1-8f15-d23d22d3c78b:"
+	gtid := func(at uint32, gno int64) *replication.BinlogEvent {
+		return event(replication.GTID_EVENT, at, &replication.GTIDEvent{SID: sid, GNO: gno})
+	}
+
+	type step struct {
+		event   *replication.BinlogEvent
+		changes int
+		through string
+		refused bool
+	}
+
+	for name, steps := range map[string][]step{
+		"two-phase on another table, then its commit": {
+			{event: gtid(150, 16), through: uuid + "1-15"},
+			{event: statement(175, "XA START X'74776f',X'',1"), through: uuid + "1-15"},
+			{event: otherRow(200), through: uuid + "1-15"},
+			{event: statement(250, "XA END X'74776f',X'',1"), through: uuid + "1-15"},
+			{event: xaPrepare(300, false), through: uuid + "1-16"},
+			{event: gtid(350, 17), through: uuid + "1-16"},
+			{event: statement(400, "XA COMMIT X'74776f',X'',1"), through: uuid + "1-17"},
+		},
+		"one-phase on the table": {
+			{event: gtid(150, 16), through: uuid + "1-15"},
+			{event: statement(175, "XA START X'6f6e65',X'',1"), through: uuid + "1-15"},
+			{event: person(200, 1, "ada"), through: uuid + "1-15"},
+			{event: statement(250, "XA END X'6f6e65',X'',1"), through: uuid + "1-15"},
+			{event: xaPrepare(300, true), changes: 1, through: uuid + "1-16"},
+		},
+		"two-phase on the table": {
+			{event: gtid(150, 16), through: uuid + "1-15"},
+			{event: statement(175, "XA START X'7262',X'',1"), through: uuid + "1-15"},
+			{event: person(200, 1, "ada"), through: uuid + "1-15"},
+			{event: statement(250, "XA END X'7262',X'',1"), through: uuid + "1-15"},
+			{event: xaPrepare(300, false), refused: true},
+		},
+		"two-phase on the table, as MariaDB logs it with no XA START": {
+			{event: gtid(150, 16), through: uuid + "1-15"},
+			{event: person(200, 1, "ada"), through: uuid + "1-15"},
+			{event: statement(250, "XA END X'7262',X'',1"), through: uuid + "1-15"},
+			{event: xaPrepare(300, false), refused: true},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			start, err := gomysql.ParseMysqlGTIDSet("4ba4da4e-ccba-11f1-8f15-d23d22d3c78b:1-15")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			s := streamOver()
+			s.gtid, s.committed = true, start.Clone()
+
+			for i, st := range steps {
+				committed, err := s.consume(st.event)
+
+				if st.refused {
+					if err == nil || !strings.Contains(err.Error(), "XA transaction") ||
+						!strings.Contains(err.Error(), "migr resolve --rolled-back") {
+						t.Fatalf("step %d: the prepare returned %v, want the refusal naming XA and its remedy", i+1, err)
+					}
+
+					return
+				}
+
+				if err != nil || len(committed) != st.changes || string(s.through()) != st.through {
+					t.Fatalf("step %d handed over %d changes (%v) through %s, want %d through %s",
+						i+1, len(committed), err, s.through(), st.changes, st.through)
+				}
+			}
+		})
+	}
+
+	t.Log("XA START and XA END were read as statements that commit themselves, so a prepared")
+	t.Log("transaction's rows were handed over at XA END -- and an XA ROLLBACK logged later left the")
+	t.Log("copy holding rows the table never committed.")
+}
