@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,6 +25,55 @@ func TestTheConnectionStringFormsSQLiteReadsAllOpen(t *testing.T) {
 
 			exec(t, c, `CREATE TABLE users (id INTEGER PRIMARY KEY)`)
 		})
+	}
+}
+
+func TestARelativeDatabaseFileIsReadAgainstTheConfigDirectory(t *testing.T) {
+	dir := filepath.Join("/srv", "my project#1%")
+
+	for dsn, want := range map[string]string{
+		"app.db":                               filepath.Join(dir, "app.db"),
+		"./data/app.db":                        filepath.Join(dir, "data", "app.db"),
+		"app.db?_pragma=cache_size(100)":       filepath.Join(dir, "app.db") + "?_pragma=cache_size(100)",
+		"/var/lib/app.db":                      "/var/lib/app.db",
+		memoryName:                             memoryName,
+		"file:app.db?cache=private":            "file:/srv/my project%231%25/app.db?cache=private",
+		"file:/var/lib/app.db":                 "file:/var/lib/app.db",
+		"file::memory:?cache=shared":           "file::memory:?cache=shared",
+		"file:shared?mode=memory&cache=shared": "file:shared?mode=memory&cache=shared",
+	} {
+		if got := anchored(dsn, dir); got != want {
+			t.Errorf("anchored(%q) = %q, want %q", dsn, got, want)
+		}
+	}
+
+	if got := anchored("app.db", ""); got != "app.db" {
+		t.Errorf("with no directory, anchored(app.db) = %q, want it left to the working directory", got)
+	}
+}
+
+func TestARelativeDatabaseFileOpensBesideTheConfigWhereverMigrRuns(t *testing.T) {
+	project := filepath.Join(t.TempDir(), "my project#1%")
+	if err := os.Mkdir(project, 0o750); err != nil {
+		t.Fatalf("making the project directory: %v", err)
+	}
+
+	elsewhere := t.TempDir()
+	t.Chdir(elsewhere)
+
+	for dsn, file := range map[string]string{"./app.db": "app.db", "file:uri.db?cache=private": "uri.db"} {
+		c := open(t, dsn, driver.Options{Dir: project})
+		exec(t, c, `CREATE TABLE users (id INTEGER PRIMARY KEY)`)
+
+		if _, err := os.Stat(filepath.Join(project, file)); err != nil {
+			t.Errorf("%q did not open %s beside the config: %v", dsn, file, err)
+		}
+
+		if _, err := os.Stat(filepath.Join(elsewhere, file)); err == nil {
+			t.Errorf("%q opened %s in the working directory", dsn, file)
+			t.Log("migr --config ../project/migr.yaml status from elsewhere created an empty database")
+			t.Log("there, and the next migr up applied every migration to it.")
+		}
 	}
 }
 

@@ -25,6 +25,8 @@ type Options struct {
 	StatementLockWait time.Duration
 	// Replicas are the servers a driver reads replica lag on, where its engine reports lag only there.
 	Replicas []string
+	// Dir is the directory a relative file in a DSN is read against, migr.yaml's own; empty is the working directory.
+	Dir string
 }
 
 // Namespace returns what identifies one migr installation, defaulting what migr.yaml left unset.

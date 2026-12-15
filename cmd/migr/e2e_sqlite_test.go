@@ -166,6 +166,52 @@ func sqliteApplied(runs []history.Record, direction string) int {
 	return count
 }
 
+func TestARelativeDSNOpensTheProjectsDatabaseFromAnyDirectory(t *testing.T) {
+	config, database := sqliteProject(t)
+
+	body, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatalf("reading migr.yaml: %v", err)
+	}
+
+	relative := strings.Replace(string(body), "dsn: "+database, "dsn: ./app.db", 1)
+	if err := os.WriteFile(config, []byte(relative), 0o600); err != nil {
+		t.Fatalf("writing migr.yaml: %v", err)
+	}
+
+	applying, elsewhere := t.TempDir(), t.TempDir()
+
+	t.Chdir(applying)
+
+	if err := migr(t, config, "up"); err != nil {
+		t.Fatalf("migr up: %v", err)
+	}
+
+	t.Chdir(elsewhere)
+
+	from, err := filepath.Rel(elsewhere, config)
+	if err != nil {
+		t.Fatalf("relating the config to the working directory: %v", err)
+	}
+
+	status := migrOut(t, from, "status")
+	if got := stateOf(t, status, "add_e2e_users"); got != "applied" {
+		t.Errorf("migr --config %s status reports add_e2e_users %q, want applied:\n%s", from, got, status)
+	}
+
+	if _, err := os.Stat(database); err != nil {
+		t.Errorf("the project has no app.db beside migr.yaml: %v", err)
+	}
+
+	for _, dir := range []string{applying, elsewhere} {
+		if _, err := os.Stat(filepath.Join(dir, "app.db")); err == nil {
+			t.Errorf("migr created app.db in the working directory %s rather than opening the project's", dir)
+			t.Log("dsn: ./app.db was read against wherever migr ran, while migrations.dir was read against")
+			t.Log("migr.yaml -- so the next migr up applied every migration to a new, empty database.")
+		}
+	}
+}
+
 func TestTheWholeStackAppliesAndRollsBackAgainstSQLite(t *testing.T) {
 	config, database := sqliteProject(t)
 

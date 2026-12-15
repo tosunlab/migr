@@ -59,7 +59,7 @@ func New(opts driver.Options) (driver.Driver, error) {
 	}
 
 	return &sqliteDriver{table: table, seeds: opts.Seeding(), lockWait: lockWait,
-		statementLockWait: statementLockWait}, nil
+		statementLockWait: statementLockWait, dir: opts.Dir}, nil
 }
 
 // checkSchema refuses a configured namespace, since SQLite has none to resolve one against.
@@ -136,6 +136,8 @@ type sqliteDriver struct {
 	lockWait time.Duration
 	// statementLockWait bounds each statement, and is migr.yaml's safety.lock_timeout.
 	statementLockWait time.Duration
+	// dir is the directory a relative database file is read against, migr.yaml's own.
+	dir string
 }
 
 // Name returns the driver's registered name.
@@ -150,7 +152,7 @@ func (d *sqliteDriver) Compile(op ir.Operation) ([]driver.Statement, error) {
 
 // Open connects to a database and returns a session bound to what that library can do.
 func (d *sqliteDriver) Open(ctx context.Context, dsn string) (driver.Conn, error) {
-	source, err := parseDSN(dsn)
+	source, err := parseDSN(anchored(dsn, d.dir))
 	if err != nil {
 		return nil, err
 	}
