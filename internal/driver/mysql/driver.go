@@ -116,6 +116,11 @@ type mysqlDriver struct {
 	replicas []string
 }
 
+// Lexicon is MySQL's dialect as this driver's sessions pin it: no backslash escapes, # comments, backticks quote names.
+func (d *mysqlDriver) Lexicon() driver.Lexicon {
+	return driver.Lexicon{HashComments: true, Backticks: true}
+}
+
 // Name returns the driver's registered name.
 func (d *mysqlDriver) Name() string {
 	return Name

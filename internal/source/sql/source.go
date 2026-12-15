@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"strings"
 
+	"github.com/emrebdr/migr/internal/driver"
 	"github.com/emrebdr/migr/internal/engine"
 	"github.com/emrebdr/migr/internal/ir"
 	"github.com/emrebdr/migr/internal/migration"
@@ -16,14 +17,16 @@ type Source struct {
 	fsys fs.FS
 	// driver is the engine this file's SQL is written against, and the one every raw op names.
 	driver string
+	// lex is how that engine's dialect quotes and comments, which the file is split by.
+	lex driver.Lexicon
 }
 
 // compile-time proof that this package satisfies the contract the executor asks its migrations through.
 var _ engine.Source = (*Source)(nil)
 
-// New returns a source over a migrations directory, addressing the SQL it finds to one driver.
-func New(fsys fs.FS, driverName string) *Source {
-	return &Source{fsys: fsys, driver: driverName}
+// New returns a source over a migrations directory, addressing the SQL it finds to one driver and splitting it in its dialect.
+func New(fsys fs.FS, driverName string, lex driver.Lexicon) *Source {
+	return &Source{fsys: fsys, driver: driverName, lex: lex}
 }
 
 // Emit returns what one migration performs, or ErrNoDownAuthored for a down it has none of.
@@ -34,7 +37,7 @@ func (s *Source) Emit(_ context.Context, m migration.Migration, dir ir.Direction
 		return engine.Emitted{}, unreadable(m.Filename(), err)
 	}
 
-	sections, err := split(m.Filename(), string(src))
+	sections, err := split(m.Filename(), string(src), s.lex)
 	if err != nil {
 		return engine.Emitted{}, err
 	}
@@ -96,7 +99,7 @@ func (s sections) undo() ([]statement, error) {
 }
 
 // split divides a file at its markers, refusing every shape whose statements could run in the wrong direction.
-func split(file, src string) (sections, error) {
+func split(file, src string, lex driver.Lexicon) (sections, error) {
 	lines := strings.Split(src, "\n")
 
 	up, err := markerAt(file, lines, MarkerUp)
@@ -127,16 +130,16 @@ func split(file, src string) (sections, error) {
 	}
 
 	if declared >= 0 {
-		return declaredSections(file, lines, up, down, declared, reason)
+		return declaredSections(file, lines, lex, up, down, declared, reason)
 	}
 
-	return authoredSections(file, lines, up, down)
+	return authoredSections(file, lines, lex, up, down)
 }
 
 // authoredSections divides a file that answers the down question by writing one, or by omitting it.
-func authoredSections(file string, lines []string, up, down int) (sections, error) {
+func authoredSections(file string, lines []string, lex driver.Lexicon, up, down int) (sections, error) {
 	if down < 0 {
-		upward, err := section(file, lines, up+1, len(lines))
+		upward, err := section(file, lines, lex, up+1, len(lines))
 
 		return sections{up: upward}, err
 	}
@@ -145,12 +148,12 @@ func authoredSections(file string, lines []string, up, down int) (sections, erro
 		return sections{}, markersReversed(file)
 	}
 
-	upward, err := section(file, lines, up+1, down)
+	upward, err := section(file, lines, lex, up+1, down)
 	if err != nil {
 		return sections{}, err
 	}
 
-	downward, err := section(file, lines, down+1, len(lines))
+	downward, err := section(file, lines, lex, down+1, len(lines))
 	if err != nil {
 		return sections{}, err
 	}
@@ -159,8 +162,8 @@ func authoredSections(file string, lines []string, up, down int) (sections, erro
 }
 
 // section reads the statements on lines [from, to), refusing a no-transaction marker out of place.
-func section(file string, lines []string, from, to int) ([]statement, error) {
-	stmts, problem := scan(join(lines[from:to]))
+func section(file string, lines []string, lex driver.Lexicon, from, to int) ([]statement, error) {
+	stmts, problem := scan(join(lines[from:to]), lex)
 	if problem != nil {
 		return nil, misplacedMarker(file, from+problem.line, problem.why)
 	}
@@ -181,7 +184,7 @@ func checkNoStrayMarker(file string, lines []string, offset int, where string) e
 }
 
 // declaredSections divides a file that answers the down question by stating there is no answer.
-func declaredSections(file string, lines []string, up, down, declared int,
+func declaredSections(file string, lines []string, lex driver.Lexicon, up, down, declared int,
 	reason string) (sections, error) {
 	if down >= 0 {
 		return sections{}, declaredBesideDown(file, down+1, declared+1)
@@ -204,7 +207,7 @@ func declaredSections(file string, lines []string, up, down, declared int,
 		return sections{}, err
 	}
 
-	upward, err := section(file, lines, up+1, declared)
+	upward, err := section(file, lines, lex, up+1, declared)
 
 	return sections{up: upward, declared: reason}, err
 }

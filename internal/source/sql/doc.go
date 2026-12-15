@@ -58,14 +58,19 @@
 // row, and resumed from in M9-T6. A section handed over as one blob would report
 // "1 statement" forever and could never be resumed inside.
 //
-// Splitting is a lexical property of the file rather than of the engine --
-// semicolons, comments and quotes are common to PostgreSQL, MySQL and SQLite.
-// The scanner tracks line comments, block comments (nesting, as PostgreSQL
-// allows), single- and double-quoted strings, and dollar-quoted bodies. That
-// last one is the case that costs data rather than tidiness: cut at the first
-// semicolon inside a $$ ... $$ body and a PL/pgSQL function becomes two
-// statements that are both invalid. MySQL's DELIMITER is a client directive
-// rather than SQL, and the driver that needs it can say so in M9.
+// Splitting is lexical, but the lexicon is the engine's, so the driver declares
+// it (driver.Lexicon) and this package never branches on a driver's name. Every
+// dialect has -- comments, nesting block comments, and single- and double-quoted
+// strings with the quote doubled as the escape. On top of those, PostgreSQL has
+// E'...' strings, where a backslash escapes, and dollar-quoted bodies: cut at the
+// first semicolon inside a $$ ... $$ body and a PL/pgSQL function becomes two
+// statements that are both invalid. MySQL has # comments and backtick names, and
+// no backslash escapes, because its driver pins NO_BACKSLASH_ESCAPES on every
+// session. SQLite has backtick names. A rule outside its dialect is not applied:
+// # is an operator in PostgreSQL, and $ belongs to names in MySQL, so a dollar
+// quote never opens directly after a letter, digit, underscore or dollar.
+// MySQL's DELIMITER is a client directive rather than SQL, and the driver that
+// needs it can say so in M9.
 //
 // # What the interim format gives up
 //

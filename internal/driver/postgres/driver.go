@@ -86,6 +86,11 @@ type pgDriver struct {
 	statementLockWait time.Duration
 }
 
+// Lexicon is PostgreSQL's dialect: backslashes escape only in E'…', '…' is standard, and $tag$ quotes bodies.
+func (d *pgDriver) Lexicon() driver.Lexicon {
+	return driver.Lexicon{EscapeStrings: true, DollarQuotes: true}
+}
+
 // Name returns the driver's registered name.
 func (d *pgDriver) Name() string {
 	return Name

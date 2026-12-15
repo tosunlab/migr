@@ -3,6 +3,8 @@ package sql
 import (
 	"fmt"
 	"strings"
+
+	"github.com/emrebdr/migr/internal/driver"
 )
 
 // lineComment opens a comment that runs to the end of its line.
@@ -14,9 +16,12 @@ const (
 	blockClose = "*/"
 )
 
-// Statements splits one section into the statements it holds, on the semicolons no quoting hides.
-func Statements(section string) []string {
-	s := &scanner{src: section}
+// hashComment opens a comment that runs to the end of its line, in a dialect that has one.
+const hashComment = '#'
+
+// Statements splits one section into the statements it holds, on the semicolons no quoting in its dialect hides.
+func Statements(section string, lex driver.Lexicon) []string {
+	s := &scanner{src: section, lex: lex}
 	s.run()
 
 	return s.out
@@ -39,8 +44,8 @@ type misplaced struct {
 }
 
 // scan splits a section into statements, noting which a no-transaction marker declared, or refuses one.
-func scan(section string) ([]statement, *misplaced) {
-	s := &scanner{src: section, marking: true}
+func scan(section string, lex driver.Lexicon) ([]statement, *misplaced) {
+	s := &scanner{src: section, lex: lex, marking: true}
 	s.run()
 
 	if s.problem != nil {
@@ -76,6 +81,8 @@ func unmarked(sql string) string {
 type scanner struct {
 	// src is the section being split.
 	src string
+	// lex is how the section's dialect quotes and comments.
+	lex driver.Lexicon
 	// start is where the statement being accumulated began.
 	start int
 	// pos is how far the scan has read.
@@ -120,8 +127,8 @@ func (s *scanner) run() {
 
 // skipped consumes a comment or a quoted run whole, reporting whether it consumed anything.
 func (s *scanner) skipped() bool {
-	return s.skipLineComment() || s.skipBlockComment() ||
-		s.skipQuoted('\'') || s.skipQuoted('"') || s.skipDollarQuoted()
+	return s.skipLineComment() || s.skipHashComment() || s.skipBlockComment() || s.skipEscapeString() ||
+		s.skipQuoted('\'', false) || s.skipQuoted('"', false) || s.skipBacktick() || s.skipDollarQuoted()
 }
 
 // advance consumes one ordinary byte, noting whether this statement has anything to run.
@@ -163,6 +170,21 @@ func (s *scanner) skipLineComment() bool {
 	}
 
 	s.pos = end
+
+	return true
+}
+
+// skipHashComment consumes a # comment through to the end of its line, in a dialect that has one.
+func (s *scanner) skipHashComment() bool {
+	if !s.lex.HashComments || s.src[s.pos] != hashComment {
+		return false
+	}
+
+	if newline := strings.IndexByte(s.src[s.pos:], '\n'); newline >= 0 {
+		s.pos += newline
+	} else {
+		s.pos = len(s.src)
+	}
 
 	return true
 }
@@ -230,8 +252,25 @@ func (s *scanner) skipBlockComment() bool {
 	return true
 }
 
-// skipQuoted consumes a run bracketed by one quote character, where the quote doubled is an escape.
-func (s *scanner) skipQuoted(quote byte) bool {
+// skipEscapeString consumes an E'…' string, where a backslash escapes, in a dialect that has them.
+func (s *scanner) skipEscapeString() bool {
+	if !s.lex.EscapeStrings || s.src[s.pos] != 'E' && s.src[s.pos] != 'e' || s.afterWord() ||
+		s.pos+1 >= len(s.src) || s.src[s.pos+1] != '\'' {
+		return false
+	}
+
+	s.pos++
+
+	return s.skipQuoted('\'', true)
+}
+
+// skipBacktick consumes a `…` identifier, where a doubled backtick is an escape, in a dialect that has them.
+func (s *scanner) skipBacktick() bool {
+	return s.lex.Backticks && s.skipQuoted('`', false)
+}
+
+// skipQuoted consumes a run bracketed by one quote character, where the quote doubled is an escape, and so is a backslash where asked.
+func (s *scanner) skipQuoted(quote byte, backslashes bool) bool {
 	if s.src[s.pos] != quote {
 		return false
 	}
@@ -240,6 +279,12 @@ func (s *scanner) skipQuoted(quote byte) bool {
 	s.pos++
 
 	for s.pos < len(s.src) {
+		if backslashes && s.src[s.pos] == '\\' {
+			s.pos = min(s.pos+2, len(s.src))
+
+			continue
+		}
+
 		if s.src[s.pos] != quote {
 			s.pos++
 
@@ -262,6 +307,10 @@ func (s *scanner) skipQuoted(quote byte) bool {
 
 // skipDollarQuoted consumes a $tag$ ... $tag$ body, which is where a function's semicolons live.
 func (s *scanner) skipDollarQuoted() bool {
+	if !s.lex.DollarQuotes || s.afterWord() {
+		return false
+	}
+
 	tag, ok := dollarTag(s.src[s.pos:])
 	if !ok {
 		return false
@@ -308,6 +357,18 @@ func tagByte(b byte, first bool) bool {
 	}
 
 	return !first && b >= '0' && b <= '9'
+}
+
+// afterWord reports a scan sitting directly after a letter, digit, underscore or dollar, inside a word.
+func (s *scanner) afterWord() bool {
+	if s.pos == 0 {
+		return false
+	}
+
+	b := s.src[s.pos-1]
+
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '$' ||
+		b >= 0x80
 }
 
 // at reports whether the scan sits on the given token.

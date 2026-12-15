@@ -3,7 +3,86 @@ package sql
 import (
 	"slices"
 	"testing"
+
+	"github.com/emrebdr/migr/internal/driver"
 )
+
+// The dialects the drivers declare, spelled out here because a core package may not import a driver.
+var (
+	mysqlDialect    = driver.Lexicon{HashComments: true, Backticks: true}
+	postgresDialect = driver.Lexicon{EscapeStrings: true, DollarQuotes: true}
+	sqliteDialect   = driver.Lexicon{Backticks: true}
+)
+
+func TestEachDialectSplitsOnlyWhereItsOwnQuotingAndCommentsEnd(t *testing.T) {
+	tests := []struct {
+		name    string
+		lex     driver.Lexicon
+		section string
+		want    []string
+	}{
+		{name: "mysql: a backslash is literal under NO_BACKSLASH_ESCAPES", lex: mysqlDialect,
+			section: "INSERT INTO t VALUES ('C:\\');\nSELECT 1;",
+			want:    []string{"INSERT INTO t VALUES ('C:\\');", "SELECT 1;"}},
+		{name: "mysql: a doubled quote in a double-quoted string", lex: mysqlDialect,
+			section: "SELECT \"say \"\"hi; there\"\"\";\nSELECT 1;",
+			want:    []string{"SELECT \"say \"\"hi; there\"\"\";", "SELECT 1;"}},
+		{name: "mysql: a # comment holding a quote", lex: mysqlDialect,
+			section: "# don't split here\nSELECT 1;\nSELECT 2;",
+			want:    []string{"# don't split here\nSELECT 1;", "SELECT 2;"}},
+		{name: "mysql: a # comment holding a semicolon", lex: mysqlDialect,
+			section: "SELECT 1; # a; b\nSELECT 2;",
+			want:    []string{"SELECT 1;", "# a; b\nSELECT 2;"}},
+		{name: "mysql: a backtick identifier holding a semicolon", lex: mysqlDialect,
+			section: "CREATE TABLE `a;b` (id int);\nSELECT 1;",
+			want:    []string{"CREATE TABLE `a;b` (id int);", "SELECT 1;"}},
+		{name: "mysql: a doubled backtick", lex: mysqlDialect,
+			section: "CREATE TABLE `a``;b` (id int);\nSELECT 1;",
+			want:    []string{"CREATE TABLE `a``;b` (id int);", "SELECT 1;"}},
+		{name: "mysql: dollars inside a name are no quote", lex: mysqlDialect,
+			section: "CREATE TABLE price$usd$ (id int);\nSELECT 1;",
+			want:    []string{"CREATE TABLE price$usd$ (id int);", "SELECT 1;"}},
+		{name: "postgres: an E string's escaped quote", lex: postgresDialect,
+			section: "INSERT INTO t VALUES (E'it\\'s; fine');\nSELECT 1;",
+			want:    []string{"INSERT INTO t VALUES (E'it\\'s; fine');", "SELECT 1;"}},
+		{name: "postgres: a lowercase e string", lex: postgresDialect,
+			section: "SELECT e'a\\';b';\nSELECT 1;",
+			want:    []string{"SELECT e'a\\';b';", "SELECT 1;"}},
+		{name: "postgres: a backslash is literal in a standard string", lex: postgresDialect,
+			section: "INSERT INTO t VALUES ('C:\\');\nSELECT 1;",
+			want:    []string{"INSERT INTO t VALUES ('C:\\');", "SELECT 1;"}},
+		{name: "postgres: an e ending a word opens no E string", lex: postgresDialect,
+			section: "SELECT some_type'x\\';\nSELECT 1;",
+			want:    []string{"SELECT some_type'x\\';", "SELECT 1;"}},
+		{name: "postgres: # is an operator", lex: postgresDialect,
+			section: "SELECT 5 # 3;\nSELECT 'x';",
+			want:    []string{"SELECT 5 # 3;", "SELECT 'x';"}},
+		{name: "postgres: dollars inside a name are no quote", lex: postgresDialect,
+			section: "SELECT a$b$ FROM t;\nSELECT 1;",
+			want:    []string{"SELECT a$b$ FROM t;", "SELECT 1;"}},
+		{name: "postgres: a dollar-quoted body", lex: postgresDialect,
+			section: "CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql;\nSELECT 2;",
+			want:    []string{"CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql;", "SELECT 2;"}},
+		{name: "sqlite: a backtick identifier holding a semicolon", lex: sqliteDialect,
+			section: "CREATE TABLE `a;b` (id int);\nSELECT 1;",
+			want:    []string{"CREATE TABLE `a;b` (id int);", "SELECT 1;"}},
+		{name: "sqlite: a backslash is literal", lex: sqliteDialect,
+			section: "INSERT INTO t VALUES ('C:\\');\nSELECT 1;",
+			want:    []string{"INSERT INTO t VALUES ('C:\\');", "SELECT 1;"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Statements(tt.section, tt.lex); !slices.Equal(got, tt.want) {
+				t.Errorf("Statements() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	t.Log("A merged statement runs two statements as one raw operation, so a failure in either")
+	t.Log("records the wrong position and -- migr:no-transaction scopes the wrong statement; a split")
+	t.Log("inside a string sends the server half a statement.")
+}
 
 func TestStatementsSplitsOnTheSemicolonsNothingHides(t *testing.T) {
 	tests := []struct {
@@ -132,7 +211,7 @@ func TestStatementsSplitsOnTheSemicolonsNothingHides(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Statements(tt.section); !slices.Equal(got, tt.want) {
+			if got := Statements(tt.section, driver.StandardLexicon); !slices.Equal(got, tt.want) {
 				t.Errorf("Statements() = %q, want %q", got, tt.want)
 			}
 		})
@@ -144,7 +223,7 @@ func TestStatementsSplitsOnTheSemicolonsNothingHides(t *testing.T) {
 }
 
 func TestACommentOnlyChunkIsNotAStatement(t *testing.T) {
-	got := Statements("SELECT 1;\n-- nothing follows this\n")
+	got := Statements("SELECT 1;\n-- nothing follows this\n", driver.StandardLexicon)
 
 	if len(got) != 1 {
 		t.Errorf("Statements() = %q, want only the statement that runs", got)

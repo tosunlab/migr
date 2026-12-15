@@ -49,6 +49,18 @@ Four markers structure a file, each alone on its line:
 **Statements run in order, in one transaction** wherever the engine has transactional DDL, which is
 PostgreSQL and SQLite. On MySQL and MariaDB each statement commits as it runs.
 
+**A file is split into statements on semicolons, in the database's own dialect.** A semicolon
+inside a comment, a quoted string or a quoted name doesn't end a statement:
+
+| Dialect | Also understood |
+|---|---|
+| PostgreSQL | `E'…'` strings, where a backslash escapes; `$$ … $$` and `$tag$ … $tag$` bodies |
+| MySQL, MariaDB | `#` comments; `` `…` `` names |
+| SQLite | `` `…` `` names |
+
+A backslash is an ordinary character in any other string. On MySQL that's because migr runs every
+session with `NO_BACKSLASH_ESCAPES`, so write a quote inside a string by doubling it: `'it''s'`.
+
 **A statement that can't run in a transaction** gets the marker directly above it, and the
 migration then runs as parts: the statements before it in one transaction, the marked statement on
 its own, and the rest in another. `migr plan` says how many parts:
