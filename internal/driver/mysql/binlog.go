@@ -32,6 +32,18 @@ import (
 // since the server logs the rows a rollback undid whenever the transaction also wrote a table that
 // cannot roll back. A ROLLBACK ends the transaction with none of its changes.
 
+// An XA transaction is logged in two groups. The first holds XA START (on MariaDB, a GTID event
+// flagged XA instead), the rows, XA END and an XA prepare event, which ends the group; the second,
+// logged once the outcome is decided and perhaps much later, holds XA COMMIT or XA ROLLBACK alone.
+// Measured on MySQL 8.0 and MariaDB 11.4. A prepare event flagged one-phase is the commit itself,
+// and its rows are handed over there; MariaDB logs a one-phase XA as an ordinary transaction. A
+// two-phase prepare holding changes to the stream's table is refused rather than followed: the rows
+// would have to be held across groups, past positions the stream records, until an outcome the
+// stream may never read. Every prepare ends its group, so the position moves past it either way.
+
+// xaOnePhase is how an XA prepare event's body opens when the prepare is the transaction's commit.
+const xaOnePhase = 1
+
 // heartbeats are the event types a server sends an idle reader, which carry no place in the log.
 var heartbeats = []replication.EventType{replication.HEARTBEAT_EVENT, replication.HEARTBEAT_LOG_EVENT_V2}
 
@@ -78,6 +90,10 @@ func (s *binlogStream) fold(event *replication.BinlogEvent) ([]capture.Change, e
 		return nil, s.rows(event.Header.EventType, e)
 	case *replication.TransactionPayloadEvent:
 		return s.payload(e)
+	case *replication.GenericEvent:
+		if event.Header.EventType == replication.XA_PREPARE_LOG_EVENT {
+			return s.prepared(e.Data)
+		}
 	}
 
 	if !s.open {
@@ -140,7 +156,12 @@ func (s *binlogStream) query(e *replication.QueryEvent) ([]capture.Change, error
 		return s.commit(), nil
 	}
 
-	if s.savepointed(tokens(statement)) {
+	words := tokens(statement)
+	if len(words) > 1 && strings.EqualFold(words[0], "XA") {
+		return s.xa(words[1]), nil
+	}
+
+	if s.savepointed(words) {
 		return nil, nil
 	}
 
@@ -148,6 +169,36 @@ func (s *binlogStream) query(e *replication.QueryEvent) ([]capture.Change, error
 		return nil, fmt.Errorf("the table %s was changed under this shadow-table migration by %q, so "+
 			"its copy can no longer be kept current -- abandon the migration with migr resolve "+
 			"--rolled-back", s.table, statement)
+	}
+
+	return s.commit(), nil
+}
+
+// xa folds an XA statement: START opens a transaction, END awaits its prepare, and COMMIT or ROLLBACK commits itself.
+func (s *binlogStream) xa(verb string) []capture.Change {
+	switch strings.ToUpper(verb) {
+	case "START", "BEGIN":
+		s.open = true
+
+		return nil
+	case "END":
+		return nil
+	}
+
+	return s.commit()
+}
+
+// prepared ends the group an XA prepare event closes, refusing a two-phase prepare that holds changes to the table.
+func (s *binlogStream) prepared(body []byte) ([]capture.Change, error) {
+	if len(body) > 0 && body[0] == xaOnePhase {
+		return s.commit(), nil
+	}
+
+	if len(s.pending) > 0 {
+		return nil, fmt.Errorf("an XA transaction prepared changes to the table %s under this shadow-table "+
+			"migration, and whether they commit is logged later and apart, which this stream does not "+
+			"follow -- so its copy can no longer be kept current: abandon the migration with migr resolve "+
+			"--rolled-back, and run it again while no XA transaction writes the table", s.table)
 	}
 
 	return s.commit(), nil

@@ -445,6 +445,14 @@ migration with `migr resolve --rolled-back` and run it again. On PostgreSQL you 
 change instead: drop the index you added (and add it again after the cutover), or recreate the one
 you dropped.
 
+**On MySQL and MariaDB, a two-phase XA transaction that writes the table also stops the stream.**
+Its rows are logged at `XA PREPARE`, but whether they commit is logged later, as a separate
+`XA COMMIT` or `XA ROLLBACK`, which the stream doesn't follow. Rather than copy rows that might
+still be rolled back, migr stops and names XA. Abandon the migration with
+`migr resolve --rolled-back`, and run it again when no XA transaction writes the table. A one-phase
+`XA COMMIT … ONE PHASE` is an ordinary commit and is copied, and XA transactions on other tables are
+ignored.
+
 ### What the lag figure means
 
 `migr cutover` shows each waiting migration's **lag**: how far its change stream trailed the end of
