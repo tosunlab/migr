@@ -56,7 +56,9 @@ them all off.
 
 A migration declaring `online: shadow_table` is performed through a copy of the table, kept current
 by **logical decoding**: a replication slot and a publication of the one table, both named for the
-migration. The copy is swapped in by rename after you confirm it (see the
+migration and for the schema and history table it records in. So several schemas in one database,
+one per tenant for example, can run the same migration at the same time, and each keeps its own
+slot. The copy is swapped in by rename after you confirm it (see the
 [zero-downtime guide](../zero-downtime.md#_5-the-cutover)).
 
 **The server must permit capture**, and `migr plan` names every missing prerequisite at once:

@@ -133,7 +133,7 @@ func (s *session) cutovers(ctx context.Context, files []history.File, now time.T
 		return cutoverReport{}, err
 	}
 
-	orphans, err := orphansOf(ctx, s.conn, engine.Carried(reconciled), states)
+	orphans, err := orphansOf(ctx, s.conn, s.options.Installation, engine.Carried(reconciled), states)
 	if err != nil {
 		return cutoverReport{}, err
 	}

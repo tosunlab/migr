@@ -22,7 +22,7 @@ var (
 	shadowVersion = versionAt(0)
 	shadowCopy    = ShadowName(peopleTable, versionAt(0))
 	shadowRetired = RetiredName(peopleTable, versionAt(0))
-	shadowCapture = CaptureName(peopleTable, versionAt(0))
+	shadowCapture = CaptureName("", peopleTable, versionAt(0))
 )
 
 // busyApp writes to people while the copy and the hold run, and confirms after polls of the hold.
@@ -307,6 +307,49 @@ func TestAResumeReadsTheLogFromTheRecordedPositionAndNoLater(t *testing.T) {
 	checkCutOver(t, w)
 }
 
+func TestAResumeReadsThroughTheCaptureItsStateRecorded(t *testing.T) {
+	w := newWorld(7)
+	newApp(w, 3, "next#5")
+	c := connect(t, w)
+
+	if _, err := Apply(t.Context(), c, shadowRun(t, c)); !errors.Is(err, errKilled) {
+		t.Fatalf("the killed run returned %v", err)
+	}
+
+	const recorded = "migr_20260101t000000_aaaaaaaa"
+
+	state := w.states[shadowVersion]
+	delete(w.slots, state.Capture)
+	state.Capture, w.slots[recorded] = recorded, true
+	w.states[shadowVersion] = state
+
+	w.restart()
+	newApp(w, 3, "")
+
+	var opened string
+
+	opts := shadowRun(t, c)
+	opts.Capture = func(ctx context.Context, req capture.Request) (capture.Stream, error) {
+		if opened == "" {
+			opened = req.Name
+		}
+
+		return c.capturer(ctx, req)
+	}
+
+	if _, err := Apply(t.Context(), c, opts); err != nil {
+		t.Fatalf("the next run: %v", err)
+	}
+
+	if opened != recorded {
+		t.Errorf("the next run opened the stream %q, and the stopped run recorded %q", opened, recorded)
+		t.Log("A migration stopped under an earlier way of naming its capture holds the slot by the name")
+		t.Log("its state recorded; deriving it again would find no slot and read nothing it missed.")
+	}
+
+	checkCutOver(t, w)
+}
+
 func TestAFreshStartDropsTheCopyAStartThatRecordedNothingLeft(t *testing.T) {
 	w := newWorld(4)
 	newApp(w, 1, "")
@@ -540,7 +583,7 @@ func TestDerivedNamesFitEveryEngineAndAreTheMigrationsOwn(t *testing.T) {
 	long := strings.Repeat("t", 60)
 
 	for _, name := range []string{ShadowName(long, shadowVersion), RetiredName(long, shadowVersion),
-		CaptureName(long, shadowVersion)} {
+		CaptureName(long, long, shadowVersion)} {
 		if len(name) > identifierLimit {
 			t.Errorf("%q is %d bytes, beyond every engine's %d", name, len(name), identifierLimit)
 		}
@@ -553,6 +596,13 @@ func TestDerivedNamesFitEveryEngineAndAreTheMigrationsOwn(t *testing.T) {
 
 	if ShadowName(long, shadowVersion) == RetiredName(long, shadowVersion) {
 		t.Error("a shortened copy and retired name collide")
+	}
+
+	if CaptureName("tenant_a.migr_migrations", peopleTable, shadowVersion) ==
+		CaptureName("tenant_b.migr_migrations", peopleTable, shadowVersion) {
+		t.Error("two installations running one migration derive one capture name")
+		t.Log("A replication slot's name is unique across the whole server, so two schemas sharing")
+		t.Log("one would each drop and remake the other's, reading past changes neither applied.")
 	}
 }
 

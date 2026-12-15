@@ -103,9 +103,14 @@ func RetiredName(table, version string) string {
 	return derived("_"+table+"_migr_"+strings.ToLower(version), "_old")
 }
 
-// CaptureName derives the server-side resource a migration's change stream reads through.
-func CaptureName(table, version string) string {
-	return "migr_" + strings.ToLower(version) + "_" + digest(table)
+// CaptureName derives the server-side resource a migration's change stream reads through, unique to one installation.
+func CaptureName(installation, table, version string) string {
+	return captureStem(installation, version) + digest(table)
+}
+
+// captureStem is how every capture name of one installation's migration begins, whatever its table.
+func captureStem(installation, version string) string {
+	return capturePrefix + strings.ToLower(version) + "_" + digest(installation) + "_"
 }
 
 // derived joins a stem and a suffix, shortening the stem with a digest where the whole would not fit.
@@ -244,12 +249,12 @@ func (e *executor) prepareShadow(ctx context.Context, ready prepared, from *hist
 		store:    store,
 		rec:      e.newRecord(ready),
 		shadow:   shadow,
-		request:  capture.Request{Name: CaptureName(table, m.Version), Tables: []string{table}},
+		request:  capture.Request{Name: CaptureName(e.opts.Installation, table, m.Version), Tables: []string{table}},
 	}
 
 	if from != nil {
 		job.state, job.saved, job.marked, job.resumed = *from, *from, true, true
-		job.request.From = capture.Position(from.Position)
+		job.request.Name, job.request.From = from.Capture, capture.Position(from.Position)
 	}
 
 	return job, nil
@@ -409,7 +414,7 @@ func (e *executor) planUnread(ready prepared, shadow *ShadowPlan) *ShadowPlan {
 	}
 
 	shadow.Shadow, shadow.Retired = ShadowName(shadow.Table, m.Version), RetiredName(shadow.Table, m.Version)
-	shadow.Capture, shadow.Unread = CaptureName(shadow.Table, m.Version), true
+	shadow.Capture, shadow.Unread = CaptureName(e.opts.Installation, shadow.Table, m.Version), true
 	shadow.Retention = e.conn.Capabilities().Capture().Retention
 
 	return shadow

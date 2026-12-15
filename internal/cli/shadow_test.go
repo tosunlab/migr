@@ -32,7 +32,7 @@ func shadowed(t *testing.T, dir string, drivers *driver.Registry, args ...string
 var (
 	usersShadow  = engine.ShadowName("users", versionAt(0))
 	usersRetired = engine.RetiredName("users", versionAt(0))
-	usersCapture = engine.CaptureName("users", versionAt(0))
+	usersCapture = engine.CaptureName("."+driver.DefaultHistoryTable, "users", versionAt(0))
 )
 
 func TestUpHoldsAShadowTableInSyncSaysSoAndCutsOverOnceConfirmed(t *testing.T) {

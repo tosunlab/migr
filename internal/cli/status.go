@@ -73,7 +73,7 @@ func runStatus(cmd *cobra.Command, opts *options) (err error) {
 		return err
 	}
 
-	orphans, err := orphansOf(cmd.Context(), s.conn, found, states)
+	orphans, err := orphansOf(cmd.Context(), s.conn, s.options.Installation, found, states)
 	if err != nil {
 		return err
 	}
