@@ -44,7 +44,7 @@ func renderValue(column sourceColumn, value any) (string, error) {
 		return renderSet(column, value)
 	case classBit:
 		return renderBit(value)
-	case classNumber, classText, classJSON, classBinary, classTemporal:
+	case classNumber, classYear, classText, classJSON, classBinary, classTemporal:
 		return renderPlain(value)
 	default:
 		return "", fmt.Errorf("a %s value is not one a shadow table replays", column.data)
@@ -192,6 +192,13 @@ func bind(column sourceColumn, value *string) (string, any, error) {
 		}
 
 		return "?", bits, nil
+	case classYear:
+		year, err := strconv.ParseInt(*value, 10, 64)
+		if err != nil {
+			return "", nil, fmt.Errorf("column %s: a year %q is not a number: %w", column.name, *value, err)
+		}
+
+		return "?", year, nil
 	default:
 		return "?", *value, nil
 	}

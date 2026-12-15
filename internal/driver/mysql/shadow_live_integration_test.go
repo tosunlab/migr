@@ -773,6 +773,42 @@ func firstColumn(t *testing.T, root *sql.DB, query string) string {
 	return values[0].String
 }
 
+func TestAYearWrittenDuringTheHoldIsReplayedAsTheYearItIs(t *testing.T) {
+	eachShadowServer(t, func(t *testing.T, sc *shadowCase) {
+		exec(t, sc.c, "ALTER TABLE "+quote(sc.table)+" ADD COLUMN y year NULL")
+
+		years := []string{"0", "1901", "2155"}
+		written := false
+
+		opts := sc.options(t, func(p engine.ShadowProgress) {
+			if !p.Holding || written {
+				return
+			}
+
+			written = true
+
+			for i, year := range years {
+				if _, err := sc.pool.ExecContext(context.Background(), "INSERT INTO "+quote(sc.table)+
+					" (id, n, label, at, y) VALUES (?, 1, 'year', NOW(), "+year+")", hiddenID+1+i); err != nil {
+					t.Errorf("writing the year %s: %v", year, err)
+				}
+			}
+		})
+		opts.Unattended = true
+
+		if _, err := engine.Apply(t.Context(), sc.c, opts); err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+
+		if got := scalar(t, sc.c, "SELECT GROUP_CONCAT(CAST(y AS CHAR) ORDER BY id) FROM "+quote(sc.table)+
+			" WHERE label = 'year'"); got != "0000,1901,2155" {
+			t.Errorf("the years replayed as %s, want 0000,1901,2155", got)
+			t.Log("MySQL reads the string '0' into a YEAR as 2000 and the number 0 as 0000, so a year")
+			t.Log("bound as text replayed 0000 as 2000.")
+		}
+	})
+}
+
 func TestANarrowingChangeThatWouldTruncateFailsTheCopyRatherThanTruncating(t *testing.T) {
 	sc := newShadowCase(t, shadowServers[0])
 
