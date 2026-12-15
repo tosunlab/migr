@@ -330,16 +330,23 @@ func probeRead(t *testing.T, s server, table string, bound time.Duration) bool {
 	return late
 }
 
+// releasedOnWait runs the options so the holder lets go once the engine reports its first lock wait, never on a clock.
+func releasedOnWait(opts engine.Options, holder *sql.Tx) engine.Options {
+	var once sync.Once
+
+	opts.Retried = func(engine.Retry) { once.Do(func() { _ = holder.Rollback() }) }
+
+	return opts
+}
+
 func TestAnAlterThatGetsItsLockOnARetryApplies(t *testing.T) {
 	eachServer(t, func(t *testing.T, s server, _ *mysqlConn) {
 		table := uniqueName(t) + "_t"
 		c := contended(t, s, table)
 
 		holder := holdTable(t, s, table)
-		released := time.AfterFunc(1300*time.Millisecond, func() { _ = holder.Rollback() })
-		defer released.Stop()
 
-		result, err := engine.Apply(t.Context(), c, retried(t, 5, addedTo(t, table)))
+		result, err := engine.Apply(t.Context(), c, releasedOnWait(retried(t, 5, addedTo(t, table)), holder))
 		if err != nil {
 			t.Fatalf("Apply: %v", err)
 		}
@@ -360,10 +367,9 @@ func TestARetryStartsAtTheStatementThatWaitedSinceTheOnesBeforeItCommitted(t *te
 		c := contended(t, s, free, held)
 
 		holder := holdTable(t, s, held)
-		released := time.AfterFunc(1300*time.Millisecond, func() { _ = holder.Rollback() })
-		defer released.Stop()
 
-		result, err := engine.Apply(t.Context(), c, retried(t, 5, addedTo(t, free), addedTo(t, held)))
+		result, err := engine.Apply(t.Context(), c,
+			releasedOnWait(retried(t, 5, addedTo(t, free), addedTo(t, held)), holder))
 		if err != nil {
 			t.Fatalf("Apply: %v", err)
 		}

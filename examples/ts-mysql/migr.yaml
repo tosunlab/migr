@@ -5,4 +5,4 @@ migrations:
 databases:
   default:
     driver: mysql
-    dsn: ${DATABASE_URL:-app:app@tcp(localhost:53306)/app}
+    dsn: ${DATABASE_URL:-app:app@tcp(localhost:23306)/app}

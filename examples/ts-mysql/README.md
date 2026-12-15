@@ -36,7 +36,7 @@ $ docker compose down -v
 ```
 
 The DSN is go-sql-driver's form, `user:password@tcp(host:port)/database`. `migr.yaml` reads it from
-`DATABASE_URL`, falling back to the compose database on port 53306.
+`DATABASE_URL`, falling back to the compose database on port 23306.
 
 ## What to look at
 

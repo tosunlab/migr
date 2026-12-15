@@ -25,10 +25,10 @@ var zdServers = []struct {
 	variant        Variant
 	shadowOnly     bool
 }{
-	{"mysql80", "MIGR_TEST_MYSQL80_DSN", "migr:migr@tcp(127.0.0.1:55480)/migr", MySQL, false},
-	{"mysql80gtid", "MIGR_TEST_MYSQL80GTID_DSN", "migr:migr@tcp(127.0.0.1:55481)/migr", MySQL, true},
-	{"mariadb114", "MIGR_TEST_MARIADB114_DSN", "migr:migr@tcp(127.0.0.1:55411)/migr", MariaDB, false},
-	{"mariadb114binlog", "MIGR_TEST_MARIADB114BINLOG_DSN", "migr:migr@tcp(127.0.0.1:55412)/migr", MariaDB, true},
+	{"mysql80", "MIGR_TEST_MYSQL80_DSN", "migr:migr@tcp(127.0.0.1:25480)/migr", MySQL, false},
+	{"mysql80gtid", "MIGR_TEST_MYSQL80GTID_DSN", "migr:migr@tcp(127.0.0.1:25481)/migr", MySQL, true},
+	{"mariadb114", "MIGR_TEST_MARIADB114_DSN", "migr:migr@tcp(127.0.0.1:25411)/migr", MariaDB, false},
+	{"mariadb114binlog", "MIGR_TEST_MARIADB114BINLOG_DSN", "migr:migr@tcp(127.0.0.1:25412)/migr", MariaDB, true},
 }
 
 // zdLockWait is the suite's lock wait on this driver: lock_wait_timeout holds whole seconds, so one rather than half the budget.

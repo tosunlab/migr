@@ -11,7 +11,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-export DATABASE_URL=${DATABASE_URL:-postgres://app:app@localhost:55433/app?sslmode=disable}
+export DATABASE_URL=${DATABASE_URL:-postgres://app:app@localhost:25433/app?sslmode=disable}
 
 serving=""
 failed=0

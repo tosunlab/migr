@@ -37,6 +37,35 @@ func threadBusy(t *testing.T, s server, id int64) bool {
 	return command == "Query"
 }
 
+// waitPoll is how often a watcher asks whether a statement is waiting on its lock yet.
+const waitPoll = 10 * time.Millisecond
+
+// canceledOnceWaiting returns a context canceled once the server shows a thread waiting on a table's metadata lock, never on a clock.
+func canceledOnceWaiting(t *testing.T, s server, id int64) context.Context {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+
+	watcher := pinned(t, s)
+
+	go func() {
+		defer cancel()
+
+		for ctx.Err() == nil {
+			var waiting int
+			if err := watcher.QueryRowContext(ctx, "SELECT count(*) FROM information_schema.PROCESSLIST "+
+				"WHERE ID = ? AND STATE = 'Waiting for table metadata lock'", id).Scan(&waiting); err != nil || waiting > 0 {
+				return
+			}
+
+			time.Sleep(waitPoll)
+		}
+	}()
+
+	return ctx
+}
+
 // threadOf asks a connection which thread it is, which is what KILL QUERY names.
 func threadOf(t *testing.T, conn *sql.Conn) int64 {
 	t.Helper()
@@ -224,11 +253,8 @@ func TestACanceledRunLeavesTheMigrationLockFreeAndTheStatementGone(t *testing.T)
 		c := patientSession(t, s, table)
 		holder := holdTable(t, s, table)
 
-		ctx, cancel := context.WithTimeout(t.Context(), cancelBound)
-		defer cancel()
-
-		_, err := engine.Apply(ctx, c, retried(t, 0, addedTo(t, table)))
-		if !errors.Is(err, context.DeadlineExceeded) {
+		_, err := engine.Apply(canceledOnceWaiting(t, s, c.id), c, retried(t, 0, addedTo(t, table)))
+		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("Apply returned %v, want the cancellation", err)
 		}
 

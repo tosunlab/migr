@@ -121,11 +121,11 @@ func TestAShadowTableMigrationIsRefusedBeforeAnythingIsCreatedNamingWhatEachServ
 	for _, tc := range []struct {
 		name, driver, dsn, lacks string
 	}{
-		{name: "postgres16", driver: "postgres", dsn: strings.Replace(defaultDSN, ":55417/", ":55416/", 1),
+		{name: "postgres16", driver: "postgres", dsn: strings.Replace(defaultDSN, ":25417/", ":25416/", 1),
 			lacks: "wal_level = logical (it is replica"},
 		{name: "mysql80 without the replication grants", driver: "mysql",
-			dsn: "migr_plain:migr_plain@tcp(127.0.0.1:55480)/migr", lacks: "the REPLICATION SLAVE privilege"},
-		{name: "mariadb114", driver: "mysql", dsn: "migr:migr@tcp(127.0.0.1:55411)/migr", lacks: "log_bin = ON"},
+			dsn: "migr_plain:migr_plain@tcp(127.0.0.1:25480)/migr", lacks: "the REPLICATION SLAVE privilege"},
+		{name: "mariadb114", driver: "mysql", dsn: "migr:migr@tcp(127.0.0.1:25411)/migr", lacks: "log_bin = ON"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config := shadowProject(t, tc.driver, tc.dsn)
@@ -194,10 +194,10 @@ func mysqlSessionOn(t *testing.T, dsn, historyTable string) driver.Conn {
 }
 
 // mysql80DSN is the compose MySQL whose test user holds the replication grants.
-const mysql80DSN = "migr:migr@tcp(127.0.0.1:55480)/migr"
+const mysql80DSN = "migr:migr@tcp(127.0.0.1:25480)/migr"
 
 // mariadbBinlogDSN is the compose MariaDB writing a row-format binary log (M13-T17).
-const mariadbBinlogDSN = "migr:migr@tcp(127.0.0.1:55412)/migr"
+const mariadbBinlogDSN = "migr:migr@tcp(127.0.0.1:25412)/migr"
 
 // confirmWhenSyncing confirms the cutover once the copy is held in sync, as migr cutover --confirm will.
 func confirmWhenSyncing(conn driver.Conn) chan error {

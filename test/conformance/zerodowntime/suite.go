@@ -29,6 +29,10 @@ const confirmPoll = 200 * time.Millisecond
 // floorFor is how long the load runs alone, which is what the server's own noise floor is read over.
 const floorFor = 2 * time.Second
 
+// floorTries is how many windows the noise floor is read over before a server is called too noisy to judge.
+// One stall on a shared runner is not the server's floor: measured on CI, a lone 1.8s read failed a run.
+const floorTries = 3
+
 // settle is how long the load runs before the floor is read, while a server flushes the seed it just took.
 // Measured, mysql80gtid's worst query straight after the seed was 638ms, and under 30ms a run later.
 const settle = 2 * time.Second
@@ -176,11 +180,7 @@ func (r *run) prepare(t *testing.T) {
 
 	time.Sleep(settle)
 
-	from := sinceEpoch()
-
-	time.Sleep(floorFor)
-
-	floor, query, count := load.worst(from, sinceEpoch())
+	floor, query, count := r.quietest(load)
 	if failures, _ := load.halt(); len(failures) > 0 {
 		t.Fatalf("the load failed with nothing running: %v", errors.Join(failures...))
 	}
@@ -189,9 +189,34 @@ func (r *run) prepare(t *testing.T) {
 		r.s.Driver.Name(), count, floor, query, r.budget)
 
 	if floor >= r.budget {
-		t.Fatalf("with nothing running a client query took %s, past the %s budget, so no operation can be "+
-			"judged on this server -- raise %s", floor, r.budget, BudgetVariable)
+		t.Fatalf("with nothing running a client query took %s in each of %d windows, past the %s budget, so no "+
+			"operation can be judged on this server -- raise %s", floor, floorTries, r.budget, BudgetVariable)
 	}
+}
+
+// quietest reads the noise floor over up to floorTries windows, keeping the first inside the budget, else the quietest.
+func (r *run) quietest(load *running) (time.Duration, string, int) {
+	var (
+		floor time.Duration
+		query string
+		count int
+	)
+
+	for try := range floorTries {
+		from := sinceEpoch()
+		time.Sleep(floorFor)
+
+		worst, at, n := load.worst(from, sinceEpoch())
+		if try == 0 || worst < floor {
+			floor, query, count = worst, at, n
+		}
+
+		if floor < r.budget {
+			break
+		}
+	}
+
+	return floor, query, count
 }
 
 // create compiles one operation and runs its statements outside any migration, which a fixture needs no history for.

@@ -19,7 +19,7 @@ func lagDSN() string {
 		return override
 	}
 
-	return strings.Replace(defaultDSN, ":55417/", ":55416/", 1)
+	return strings.Replace(defaultDSN, ":25417/", ":25416/", 1)
 }
 
 // lagMigrations are a filled table and a data-only backfill of it, which runs in chunks.
