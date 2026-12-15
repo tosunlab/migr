@@ -24,6 +24,7 @@ const (
 	unreplayable class = iota
 	classInteger
 	classNumber
+	classYear
 	classFloat
 	classBit
 	classText
@@ -37,7 +38,7 @@ const (
 // classes maps each DATA_TYPE a shadow can carry to its class.
 var classes = map[string]class{
 	"tinyint": classInteger, "smallint": classInteger, "mediumint": classInteger, "int": classInteger,
-	"bigint": classInteger, "decimal": classNumber, "year": classNumber, "double": classNumber,
+	"bigint": classInteger, "decimal": classNumber, "year": classYear, "double": classNumber,
 	"float": classFloat, "bit": classBit,
 	"char": classText, "varchar": classText, "tinytext": classText, "text": classText,
 	"mediumtext": classText, "longtext": classText, "enum": classEnum, "set": classSet, "json": classJSON,

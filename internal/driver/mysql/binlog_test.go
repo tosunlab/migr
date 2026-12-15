@@ -80,7 +80,8 @@ func TestEveryCapturedValueIsRenderedAsTheServerWouldAnswer(t *testing.T) {
 		{sourceColumn{data: "float", class: classFloat}, float32(1.1), "1.100000023841858"},
 		{sourceColumn{data: "double", class: classNumber}, float64(0.1), "0.1"},
 		{sourceColumn{data: "decimal", class: classNumber}, "12.3400", "12.3400"},
-		{sourceColumn{data: "year", class: classNumber}, 2026, "2026"},
+		{sourceColumn{data: "year", class: classYear}, 2026, "2026"},
+		{sourceColumn{data: "year", class: classYear}, 0, "0"},
 		{sourceColumn{data: "bit", class: classBit}, int64(5), "5"},
 		{sourceColumn{data: "enum", class: classEnum, labels: []string{"a", "b,c"}}, int64(2), "b,c"},
 		{sourceColumn{data: "enum", class: classEnum, labels: []string{"a"}}, int64(0), ""},
@@ -137,11 +138,19 @@ func TestACapturedValueIsBoundByItsColumnsClass(t *testing.T) {
 		{sourceColumn{class: classBinary}, "?", []byte("5")},
 		{sourceColumn{class: classBit}, "?", uint64(5)},
 		{sourceColumn{class: classInteger}, "?", "5"},
+		{sourceColumn{class: classYear}, "?", int64(5)},
 	} {
 		placeholder, arg, err := bind(tc.column, &value)
 		if err != nil || placeholder != tc.placeholder || !equalArg(arg, tc.arg) {
 			t.Errorf("bind(%+v) = %q, %#v, %v, want %q, %#v", tc.column, placeholder, arg, err, tc.placeholder, tc.arg)
 		}
+	}
+
+	zero := "0"
+	if _, arg, err := bind(sourceColumn{data: "year", class: classYear}, &zero); err != nil || arg != int64(0) {
+		t.Errorf("a YEAR 0000 binds as %#v (%v), want the number 0", arg, err)
+		t.Log("MySQL reads the string '0' into a YEAR as 2000 and the number 0 as 0000, so a year bound")
+		t.Log("as text replays 0000 as 2000.")
 	}
 }
 
