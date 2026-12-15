@@ -57,19 +57,33 @@ type Step struct {
 	Verdict capability.Verdict
 	// Assessed reports a verdict a session has read the table for, rather than declared at its worst.
 	Assessed bool
-	// Fresh reports an operation whose every locked table this migration creates, which nothing can be waiting on.
-	Fresh bool
+	// New is how much of what the operation locks this migration created before it.
+	New Newness
 	// Shadowed reports an operation performed through a shadow table, whose one lock is the cutover's rename.
 	Shadowed bool
 }
 
-// Lock returns what the step costs a live database: a shadow's rename, nothing on a fresh table, one chunk, else its rewrite's or verdict's.
+// Newness is how much of what one operation locks the migration it belongs to created before it.
+type Newness int
+
+const (
+	// Existing is an operation on a table that was there before the migration began.
+	Existing Newness = iota
+	// OwnNew is an operation on a table the migration created that also locks one it did not, as a foreign key locks the table it references.
+	OwnNew
+	// AllNew is an operation whose every locked table the migration created, which nothing can be waiting on.
+	AllNew
+)
+
+// Lock returns what the step costs a live database: a shadow's rename, nothing or what it costs the tables it references where its own is new, one chunk, else its rewrite's or verdict's.
 func (s Step) Lock() capability.LockImpact {
 	switch {
 	case s.Shadowed:
 		return capability.BriefExclusive
-	case s.Fresh && s.Verdict.Allowed():
+	case s.New == AllNew && s.Verdict.Allowed():
 		return capability.LockFree
+	case s.New == OwnNew && s.Verdict.Allowed():
+		return s.Verdict.Referenced()
 	case s.Chunked && s.Verdict.Allowed() && !s.Verdict.Lock().AtMost(capability.BriefExclusive):
 		return capability.BriefExclusive
 	case s.Rewrite != nil:
@@ -117,7 +131,7 @@ func (p Planner) Compile(m migration.Migration, dir ir.Direction,
 			return Plan{}, err
 		}
 
-		step.Fresh = fresh(op, created)
+		step.New = newness(op, created)
 		steps = append(steps, p.rewrite(step, created))
 		noteCreated(created, op)
 	}
@@ -225,19 +239,28 @@ func constrainedTable(op ir.Operation) string {
 	}
 }
 
-// fresh reports an operation every table of which this migration created, a foreign key's referenced table included.
-func fresh(op ir.Operation, created map[string]bool) bool {
+// newness reports how much of what an operation locks this migration created, a foreign key's referenced table included.
+func newness(op ir.Operation, created map[string]bool) Newness {
 	if !created[TableOf(op)] {
-		return false
+		return Existing
 	}
 
+	if referencesExisting(op, created) {
+		return OwnNew
+	}
+
+	return AllNew
+}
+
+// referencesExisting reports an operation that locks a table besides its own that this migration did not create, or may.
+func referencesExisting(op ir.Operation, created map[string]bool) bool {
 	switch o := op.(type) {
 	case ir.AddForeignKey:
-		return created[o.ReferencesTable]
+		return !created[o.ReferencesTable]
 	case ir.DropForeignKey:
-		return o.From != nil && created[o.From.ReferencesTable]
+		return o.From == nil || !created[o.From.ReferencesTable]
 	default:
-		return true
+		return false
 	}
 }
 
@@ -324,7 +347,7 @@ func (p Planner) Expand(ctx context.Context, m migration.Migration, step Step) (
 	}
 
 	return Step{Index: step.Index, Op: step.Op, Statements: stmts, Verdict: step.Verdict,
-		Assessed: step.Assessed, Fresh: step.Fresh}, nil
+		Assessed: step.Assessed, New: step.New}, nil
 }
 
 // CompileChunk renders the statements one chunk of a step is, keyed by the given columns.

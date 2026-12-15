@@ -108,7 +108,7 @@ files are unlinked before the lock is released.
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_index | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
 | drop_index | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
-| add_foreign_key | native | `long_exclusive` | `brief_exclusive`, rewritten (`safety.rewrites.not_valid`) | yes |
+| add_foreign_key | native | `long_exclusive`; `brief_exclusive` from a table the migration creates | `brief_exclusive`, rewritten (`safety.rewrites.not_valid`) | yes |
 | drop_foreign_key | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_unique | native | `long_exclusive` | `brief_exclusive`, rewritten (`safety.rewrites.concurrent_index`) | yes |
 | drop_unique | native | `long_exclusive` | `long_exclusive` | **no** |

@@ -135,9 +135,16 @@ func TestARewriteIsTheSameForEitherDirectionAndEveryCompile(t *testing.T) {
 func declaring(t *testing.T, lock capability.LockImpact) *capability.Set {
 	t.Helper()
 
+	return declaringVerdict(t, capability.Native(lock))
+}
+
+// declaringVerdict is a session's declaration that every operation is the one verdict given.
+func declaringVerdict(t *testing.T, v capability.Verdict) *capability.Set {
+	t.Helper()
+
 	rules := make(map[ir.Kind]capability.Rule, len(ir.Kinds()))
 	for _, kind := range ir.Kinds() {
-		rules[kind] = capability.Fixed(capability.Native(lock))
+		rules[kind] = capability.Fixed(v)
 	}
 
 	set, err := capability.NewSet(capability.Facts{Driver: "fake", Server: "1.0"}, rules)
@@ -219,7 +226,7 @@ func TestAnOperationOnATableThisMigrationCreatesCostsNothing(t *testing.T) {
 	t.Log("migration that creates a table and indexes it.")
 }
 
-func TestAForeignKeyFromANewTableToAnExistingOneCostsItsVerdict(t *testing.T) {
+func TestAForeignKeyFromANewTableToAnExistingOneCostsItsVerdictWhereNothingLessIsDeclared(t *testing.T) {
 	p := Planner{
 		Compiler: byKind(map[ir.Kind]string{ir.KindCreateTable: "c", ir.KindAddForeignKey: "f",
 			ir.KindDropForeignKey: "d"}),
@@ -258,4 +265,41 @@ func TestAForeignKeyFromANewTableToAnExistingOneCostsItsVerdict(t *testing.T) {
 	t.Log("A foreign key locks the table it references as well as its own: PostgreSQL takes SHARE ROW")
 	t.Log("EXCLUSIVE on the referenced table until the migration commits. Reported as lock_free, a key")
 	t.Log("from a new table to a busy one passed --require-safe at a cost nobody had measured.")
+}
+
+func TestAForeignKeyFromANewTableToAnExistingOneCostsWhatTheDriverDeclaresForTheReferencedTable(t *testing.T) {
+	p := Planner{
+		Compiler:     byKind(map[ir.Kind]string{ir.KindCreateTable: "c", ir.KindAddForeignKey: "f"}),
+		Capabilities: declaringVerdict(t, capability.Native(capability.TableRewrite).Referencing(capability.BriefExclusive)),
+	}
+
+	fill := fill(t)
+	key := func(table, references string) ir.AddForeignKey {
+		return ir.AddForeignKey{Table: table, Name: table + "_fk", Columns: []string{"ref"},
+			ReferencesTable: references, ReferencesColumns: []string{"id"}}
+	}
+
+	compiled, err := p.Compile(added(t), ir.Up, ir.Operations{
+		key("users", "accounts"),
+		ir.CreateTable{Table: "child", Columns: []ir.Column{{Name: "ref", Type: fill.Type}}},
+		key("child", "users"),
+		key("child", "child"),
+	})
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+
+	for i, want := range []capability.LockImpact{capability.TableRewrite, capability.TableRewrite,
+		capability.BriefExclusive, capability.LockFree} {
+		if got := compiled.Steps[i].Lock(); got != want {
+			t.Errorf("operation %d (%s) costs %s, want %s", i+1, compiled.Steps[i].Op.Kind(), got, want)
+		}
+	}
+
+	if got := compiled.Steps[2].New; got != OwnNew {
+		t.Errorf("a key from a new table to an existing one is %v, want OwnNew", got)
+	}
+
+	t.Log("The new table had no clients when the migration began, so what the key costs is what it")
+	t.Log("takes of the table it references -- which only the driver knows, and has now said.")
 }

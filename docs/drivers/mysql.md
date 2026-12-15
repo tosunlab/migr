@@ -116,7 +116,7 @@ As compose runs it, with the binary log on.
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_index | native | `brief_exclusive` | `brief_exclusive` | yes |
-| add_foreign_key | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_foreign_key | native | `table_rewrite`; `brief_exclusive` from a table the migration creates | `table_rewrite` | from a table the migration creates |
 | drop_foreign_key | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_unique | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_unique | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -159,7 +159,7 @@ As compose runs it, with the binary log off.
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_index | native | `brief_exclusive` | `brief_exclusive` | yes |
-| add_foreign_key | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_foreign_key | native | `table_rewrite`; `brief_exclusive` from a table the migration creates | `table_rewrite` | from a table the migration creates |
 | drop_foreign_key | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_unique | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_unique | native | `brief_exclusive` | `brief_exclusive` | yes |

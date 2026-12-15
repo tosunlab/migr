@@ -21,6 +21,8 @@ type Verdict struct {
 	lowest LockImpact
 	// condition says what has to hold of the table for the operation to cost only lowest.
 	condition string
+	// referenced is what the operation costs the tables it locks besides its own, unset where undeclared.
+	referenced LockImpact
 }
 
 // Native returns the verdict for an operation the engine performs directly.
@@ -56,6 +58,26 @@ func (v Verdict) Unless(lower LockImpact, condition string) Verdict {
 	v.lowest, v.condition = lower, condition
 
 	return v
+}
+
+// Referencing returns the verdict declaring what the operation costs the tables it locks besides its own.
+func (v Verdict) Referencing(lock LockImpact) Verdict {
+	if !v.Allowed() || !slices.Contains(ceilings, lock) || lock.severity() > v.lock.severity() {
+		return v
+	}
+
+	v.referenced = lock
+
+	return v
+}
+
+// Referenced returns what the operation costs the tables it locks besides its own, never above Lock, and Lock where undeclared.
+func (v Verdict) Referenced() LockImpact {
+	if v.referenced == "" || v.referenced.severity() > v.lock.severity() {
+		return v.lock
+	}
+
+	return v.referenced
 }
 
 // Support returns which of the three verdicts this is.
