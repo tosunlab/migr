@@ -194,6 +194,11 @@
 // 5.3 says is part of the type -- ORDER BY here is lexicographic. A literal default that is not one
 // of the labels is refused, because it can never satisfy the constraint whatever the table holds.
 //
+// A primary key's columns are declared NOT NULL, inline or through add_primary_key, whatever the
+// operation said. SQLite alone lets a key that is not a rowid alias hold NULL, any number of times;
+// every other engine tightens the columns, and internal/fold projects them that way. A rowid alias
+// declared NOT NULL still assigns a rowid to an insert that gives none.
+//
 // The default functions map to CURRENT_TIMESTAMP, CURRENT_DATE and CURRENT_TIME. uuid() is refused:
 // SQLite links no UUID function, and the hex(randomblob()) idiom would write a generator into the
 // operator's schema rather than name one.

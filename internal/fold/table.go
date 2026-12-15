@@ -48,7 +48,7 @@ func table(name string, columns []ir.Column, key []string) (schema.Table, string
 		built.PrimaryKey = &schema.PrimaryKey{Columns: key}
 	}
 
-	return built, ""
+	return keyed(built, key), ""
 }
 
 // dropTable folds a table off the schema, and every reference another one made to it.
