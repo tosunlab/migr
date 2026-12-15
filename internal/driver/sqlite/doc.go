@@ -347,7 +347,9 @@
 //
 // lock.strategy's file half is the only migration lock this engine has, and New refuses any other
 // word rather than substituting one. What holds the lock is an flock on <database file>-migr.lock,
-// beside the database and named the way SQLite names its own -journal, -wal and -shm. What is written
+// beside the database and named the way SQLite names its own -journal, -wal and -shm. On Windows it is
+// a LockFileEx lock on one byte far past the record (flock_windows.go): LockFileEx is mandatory for
+// the bytes it covers, and a lock over the record would stop anyone reading who holds it. What is written
 // inside it -- pid, host, application, and when the lock was taken -- is what a failed wait reports,
 // and a second opinion where flock cannot be trusted. It is never what decides.
 //

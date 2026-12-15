@@ -30,12 +30,13 @@ func TestTheConnectionStringFormsSQLiteReadsAllOpen(t *testing.T) {
 
 func TestARelativeDatabaseFileIsReadAgainstTheConfigDirectory(t *testing.T) {
 	dir := filepath.Join("/srv", "my project#1%")
+	absolute := filepath.Join(t.TempDir(), "elsewhere.db")
 
 	for dsn, want := range map[string]string{
 		"app.db":                               filepath.Join(dir, "app.db"),
 		"./data/app.db":                        filepath.Join(dir, "data", "app.db"),
 		"app.db?_pragma=cache_size(100)":       filepath.Join(dir, "app.db") + "?_pragma=cache_size(100)",
-		"/var/lib/app.db":                      "/var/lib/app.db",
+		absolute:                               absolute,
 		memoryName:                             memoryName,
 		"file:app.db?cache=private":            "file:/srv/my project%231%25/app.db?cache=private",
 		"file:/var/lib/app.db":                 "file:/var/lib/app.db",
