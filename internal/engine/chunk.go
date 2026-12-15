@@ -263,17 +263,21 @@ func (r *chunkRun) progressFrom(at int, step plan.Step, key chunkKey) Progress {
 	return done
 }
 
-// chunkOnce runs one chunk and everything recording it inside one transaction, and notes what committed.
+// chunkOnce runs one chunk and everything recording it inside one transaction, and notes what the attempt that committed did.
 func (e *executor) chunkOnce(ctx context.Context, run *chunkRun, chunker driver.Chunker,
 	store history.Checkpointer, at int, done Progress, rows int,
 ) (driver.Sliced, error) {
-	var sliced driver.Sliced
+	var (
+		sliced  driver.Sliced
+		marking bool
+		next    history.Checkpoint
+	)
 
 	last := at == len(run.ready.compiled.Steps)-1
-	marking := false
-	next := history.Checkpoint{}
 
 	err := e.retryChunk(ctx, run, done, func(ctx context.Context) error {
+		sliced, marking, next = driver.Sliced{}, false, history.Checkpoint{}
+
 		out, err := e.chunkBounded(ctx, chunker, driver.Slice{Op: done.Op, Key: done.Key,
 			After: done.Cursor, Rows: rows})
 		if err != nil {

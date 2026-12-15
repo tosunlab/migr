@@ -32,6 +32,8 @@ type keyed struct {
 	busyAt int
 	// slowAt is the chunk, counting from one across every run, that runs until it is stopped.
 	slowAt int
+	// shrink is how many rows the table holds from the second chunk asked for on, a concurrent delete; zero none.
+	shrink int
 	// served counts the chunks asked for, across every run that shares this table.
 	served int
 	// slices is every slice a chunk was asked for, in order.
@@ -73,6 +75,10 @@ func keyedSnapshot(withKey bool) *schema.Snapshot {
 func (k *keyed) Chunk(ctx context.Context, s driver.Slice) (driver.Sliced, error) {
 	k.session.note(k.describeChunk())
 	k.served++
+
+	if k.shrink > 0 && k.served > 1 {
+		k.rows = k.shrink
+	}
 
 	if k.served == k.slowAt {
 		<-ctx.Done()
@@ -326,6 +332,26 @@ func TestTheFirstChunkMarksTheRunDirtyAndTheLastRecordsItApplied(t *testing.T) {
 	if len(table.slices) != 3 || result.Runs[0].Chunks != 3 || result.Runs[0].Written != 25 {
 		t.Errorf("the run reported %d chunks writing %d rows over %d slices, want 3, 25 and 3",
 			result.Runs[0].Chunks, result.Runs[0].Written, len(table.slices))
+	}
+}
+
+func TestAFirstChunkRetriedAfterItsCommitWaitedRecordsTheRunAtTheOrdinalsThatCommitted(t *testing.T) {
+	opts, _, conn, table := chunked(t, 25, 10)
+	opts.Backoff = Exponential{Base: 100 * time.Millisecond, Cap: time.Second, Retries: 3}
+	conn.commitBusy = 1
+	table.shrink = 5
+
+	if _, err := Apply(t.Context(), conn, opts); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	want := []string{versionAt(0) + " applied 1", versionAt(1) + " applied 2"}
+	if got := outcomes(conn.store.runs); !slices.Equal(got, want) {
+		t.Errorf("the history holds %q, want %q", got, want)
+		t.Log("The first chunk's commit waited out its lock and rolled back its dirty row; the rows")
+		t.Log("were deleted meanwhile, so the retry finished the table in one chunk and wrote no dirty")
+		t.Log("row. The first attempt's marking outlived its rollback and moved every later migration")
+		t.Log("one ordinal on, leaving a gap a resume or a rollback reads as a missing row.")
 	}
 }
 
