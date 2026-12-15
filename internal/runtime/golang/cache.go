@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	stdruntime "runtime"
 	"strings"
 )
 
@@ -15,8 +16,11 @@ const workDir = ".migr"
 // buildDir is where this adapter's generated runner and its binary live, under workDir.
 const buildDir = "go"
 
-// runnerFile is the built binary a Command points at.
+// runnerFile is the built binary a Command points at, without the suffix its platform may need.
 const runnerFile = "runner"
+
+// windowsSuffix is what an executable's name ends in on Windows, where exec.Command finds no file without it.
+const windowsSuffix = ".exe"
 
 // sourceFile is the generated main, at a stable path so a compile error names one an editor opens.
 const sourceFile = "main.go"
@@ -67,7 +71,16 @@ func (c cache) source() string {
 
 // binary is the built runner's path, which is what a Command points at.
 func (c cache) binary() string {
-	return filepath.Join(c.dir, runnerFile)
+	return filepath.Join(c.dir, executable(runnerFile, stdruntime.GOOS))
+}
+
+// executable names a binary as a platform runs it: with the suffix Windows needs, and as given elsewhere.
+func executable(name, goos string) string {
+	if goos == "windows" {
+		return name + windowsSuffix
+	}
+
+	return name
 }
 
 // pkg is the package pattern go build is pointed at, relative to the module it runs in.

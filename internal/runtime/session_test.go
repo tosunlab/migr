@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -545,11 +544,6 @@ func TestARuntimeThatCannotBeStartedIsReportedRatherThanWaitedFor(t *testing.T) 
 	if !strings.Contains(err.Error(), "/nonexistent/runtime") {
 		t.Errorf("the failure does not name what could not be started: %v", err)
 	}
-}
-
-// gone reports whether a process has ended, which is what signal 0 asks the kernel.
-func gone(pid int) bool {
-	return syscall.Kill(pid, 0) != nil
 }
 
 // reportedPid reads the grandchild's pid out of the line the fake wrote to stderr.
