@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/emrebdr/migr/internal/ir"
+	"github.com/emrebdr/migr/internal/schema"
 )
 
 func TestEveryOperationIsEmittedOrAccountedFor(t *testing.T) {
@@ -139,6 +140,33 @@ func renamesAfter(rename, kind ir.Kind) bool {
 	}
 
 	return kind != ir.KindAddCheck && kind != ir.KindRenameTable && kind != ir.KindCreateView
+}
+
+func TestReplacingATablesOnlyColumnAddsTheNewOneFirst(t *testing.T) {
+	only := func(name string) schema.Snapshot {
+		return schema.Snapshot{Tables: []schema.Table{{Name: "tags", Columns: []schema.Column{
+			{Name: name, Type: exact(t, "text"), Nullable: true}}}}}
+	}
+
+	ops, refused := Diff(only("label"), only("name"), Renames{})
+	if len(refused) != 0 {
+		t.Fatalf("replacing a column refused something: %v", describe(refused))
+	}
+
+	undo, err := ir.ReverseAll(ops)
+	if err != nil {
+		t.Fatalf("ReverseAll: %v", err)
+	}
+
+	want := []ir.Kind{ir.KindAddColumn, ir.KindDropColumn}
+
+	for way, list := range map[string]ir.Operations{"forward": ops, "the derived down": undo} {
+		if got := kindsOf(list); !slices.Equal(got, want) {
+			t.Errorf("%s replaces a table's only column as %v, want %v", way, got, want)
+			t.Log("SQLite, MySQL and MariaDB refuse to drop a table's last column, so a list that")
+			t.Log("drops first fails at the server.")
+		}
+	}
 }
 
 func TestEveryOperationSitsOppositeItsOwnInverse(t *testing.T) {
