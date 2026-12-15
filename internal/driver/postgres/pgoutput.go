@@ -45,6 +45,8 @@ type decoder struct {
 	table string
 	// columns are the table's columns as the stream opened, which a relation message must keep.
 	columns []string
+	// key is the table's primary key, which a delete or a key-moving update is matched by.
+	key []string
 	// after is the position every transaction committed at or before was already handed over.
 	after pglogrepl.LSN
 	// relations are the relation messages read, by the id each change names.
@@ -70,8 +72,8 @@ type read struct {
 }
 
 // newDecoder returns a decoder for one table's changes, past a position.
-func newDecoder(table string, columns []string, after pglogrepl.LSN) *decoder {
-	return &decoder{table: table, columns: columns, after: after,
+func newDecoder(table string, columns, key []string, after pglogrepl.LSN) *decoder {
+	return &decoder{table: table, columns: columns, key: key, after: after,
 		relations: map[uint32]*pglogrepl.RelationMessage{}}
 }
 
@@ -200,9 +202,15 @@ func (d *decoder) update(msg *pglogrepl.UpdateMessage) error {
 		return nil
 	}
 
-	removed, err := keyOf(rel, msg.OldTuple)
+	removed, err := d.keyOf(rel, msg.OldTuple)
 	if err != nil {
 		return err
+	}
+
+	if keyKept(removed, change) {
+		d.pending = append(d.pending, change)
+
+		return nil
 	}
 
 	if change.Partial {
@@ -224,7 +232,7 @@ func (d *decoder) delete(msg *pglogrepl.DeleteMessage) error {
 		return nil
 	}
 
-	removed, err := keyOf(rel, msg.OldTuple)
+	removed, err := d.keyOf(rel, msg.OldTuple)
 	if err != nil {
 		return err
 	}
@@ -273,8 +281,8 @@ func rowOf(rel *pglogrepl.RelationMessage, tuple *pglogrepl.TupleData, kind capt
 	return change, nil
 }
 
-// keyOf reads the key a delete or a key-moving update removes, from the columns the relation marks as key.
-func keyOf(rel *pglogrepl.RelationMessage, tuple *pglogrepl.TupleData) (capture.Change, error) {
+// keyOf reads the primary key a delete or a key-moving update removes, out of the old row the change carries.
+func (d *decoder) keyOf(rel *pglogrepl.RelationMessage, tuple *pglogrepl.TupleData) (capture.Change, error) {
 	if tuple == nil || len(tuple.Columns) != len(rel.Columns) {
 		return capture.Change{}, fmt.Errorf("a pgoutput delete of %s carries no key", rel.RelationName)
 	}
@@ -282,7 +290,7 @@ func keyOf(rel *pglogrepl.RelationMessage, tuple *pglogrepl.TupleData) (capture.
 	change := capture.Change{Kind: capture.Delete, Table: rel.RelationName}
 
 	for i, column := range tuple.Columns {
-		if rel.Columns[i].Flags&1 == 0 {
+		if !slices.Contains(d.key, rel.Columns[i].Name) {
 			continue
 		}
 
@@ -299,11 +307,24 @@ func keyOf(rel *pglogrepl.RelationMessage, tuple *pglogrepl.TupleData) (capture.
 		change.Columns, change.Row = append(change.Columns, rel.Columns[i].Name), append(change.Row, value)
 	}
 
-	if len(change.Columns) == 0 {
-		return capture.Change{}, fmt.Errorf("a pgoutput delete of %s names no key column", rel.RelationName)
+	if len(change.Columns) != len(d.key) {
+		return capture.Change{}, fmt.Errorf("a pgoutput delete of %s carries %v of its primary key %v",
+			rel.RelationName, change.Columns, d.key)
 	}
 
 	return change, nil
+}
+
+// keyKept reports an update whose new row holds the key its old one did, which deletes nothing.
+func keyKept(removed, change capture.Change) bool {
+	for i, column := range removed.Columns {
+		at := slices.Index(change.Columns, column)
+		if at >= 0 && *change.Row[at] != *removed.Row[i] {
+			return false
+		}
+	}
+
+	return true
 }
 
 // valueOf reads one column's text, nil for NULL.

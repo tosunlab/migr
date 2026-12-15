@@ -117,8 +117,30 @@ func transaction(lsn uint64, messages ...[]byte) []decoded {
 // peopleColumns are the columns the stream opened with.
 var peopleColumns = []string{"id", "label", "note"}
 
+// peopleKey is the primary key the stream opened with.
+var peopleKey = []string{"id"}
+
+// fullRelationMessage describes people under REPLICA IDENTITY FULL, where pgoutput flags every column as key.
+func fullRelationMessage(columns ...string) []byte {
+	w := wire{}.byte1('R').int32(relationID).text("public").text("people").byte1('f').int16(uint16(len(columns)))
+	for _, name := range columns {
+		w = w.byte1(1).text(name).int32(25).int32(0xffffffff)
+	}
+
+	return w
+}
+
+// updateFull and delFull carry the whole old row, as every update and delete does under REPLICA IDENTITY FULL.
+func updateFull(old, values []*string) []byte {
+	return tuple(tuple(wire{}.byte1('U').int32(relationID).byte1('O'), old...).byte1('N'), values...)
+}
+
+func delFull(old ...*string) []byte {
+	return tuple(wire{}.byte1('D').int32(relationID).byte1('O'), old...)
+}
+
 func TestChangesAreHandedOverAtTheirCommitAndAlreadyAppliedOnesAreSkipped(t *testing.T) {
-	d := newDecoder("people", peopleColumns, 100)
+	d := newDecoder("people", peopleColumns, peopleKey, 100)
 	messages := append(transaction(100, relationMessage(peopleColumns...), insert(s("1"), s("old"), nil)),
 		transaction(200, relationMessage(peopleColumns...), insert(s("2"), s("a"), nil), del(s("1")))...)
 
@@ -144,7 +166,7 @@ func TestChangesAreHandedOverAtTheirCommitAndAlreadyAppliedOnesAreSkipped(t *tes
 }
 
 func TestAReadStopsAtTheCommitThatFillsTheBatch(t *testing.T) {
-	d := newDecoder("people", peopleColumns, 0)
+	d := newDecoder("people", peopleColumns, peopleKey, 0)
 	messages := append(transaction(100, relationMessage(peopleColumns...), insert(s("1"), s("a"), nil),
 		insert(s("2"), s("b"), nil)), transaction(200, insert(s("3"), s("c"), nil))...)
 
@@ -160,7 +182,7 @@ func TestAReadStopsAtTheCommitThatFillsTheBatch(t *testing.T) {
 }
 
 func TestAReadCountsTheMessagesBehindTheCursorSoACappedPeekAsksPastThem(t *testing.T) {
-	d := newDecoder("people", peopleColumns, 100)
+	d := newDecoder("people", peopleColumns, peopleKey, 100)
 	first := transaction(100, relationMessage(peopleColumns...), insert(s("1"), s("old"), nil))
 	second := transaction(200, insert(s("2"), s("a"), nil), insert(s("3"), s("b"), nil))
 	messages := append(append(first, second...), transaction(300, insert(s("4"), s("c"), nil))...)
@@ -179,8 +201,46 @@ func TestAReadCountsTheMessagesBehindTheCursorSoACappedPeekAsksPastThem(t *testi
 	}
 }
 
+func TestAFullReplicaIdentityRowHoldingNullIsMatchedByItsPrimaryKey(t *testing.T) {
+	d := newDecoder("people", peopleColumns, peopleKey, 0)
+	messages := transaction(100, fullRelationMessage(peopleColumns...),
+		updateFull([]*string{s("1"), nil, nil}, []*string{s("1"), s("kept-key"), nil}),
+		updateFull([]*string{s("2"), nil, nil}, []*string{s("20"), nil, nil}),
+		delFull(s("3"), nil, s("x")))
+
+	got, err := d.decode(messages, batchCap)
+	if err != nil {
+		t.Log("Under REPLICA IDENTITY FULL every column is flagged as key, and an old row holding a NULL")
+		t.Log("in any of them stopped the stream for good, on every replay and every resume.")
+		t.Fatalf("decode: %v", err)
+	}
+
+	want := []struct {
+		kind    capture.Kind
+		columns int
+		id      string
+	}{
+		{capture.Update, 3, "1"},
+		{capture.Delete, 1, "2"},
+		{capture.Update, 3, "20"},
+		{capture.Delete, 1, "3"},
+	}
+
+	if len(got.changes) != len(want) {
+		t.Fatalf("decoded %+v, want %d changes", got.changes, len(want))
+	}
+
+	for i, w := range want {
+		change := got.changes[i]
+		if change.Kind != w.kind || len(change.Columns) != w.columns || *change.Row[0] != w.id {
+			t.Errorf("change %d decoded as %s of %v = %v, want a %s of id %s over %d columns",
+				i+1, change.Kind, change.Columns, change.Row, w.kind, w.id, w.columns)
+		}
+	}
+}
+
 func TestAnUpdateLeavingAToastedColumnAloneIsPartialAndAKeyMoveCarriesItsOldKey(t *testing.T) {
-	d := newDecoder("people", peopleColumns, 0)
+	d := newDecoder("people", peopleColumns, peopleKey, 0)
 	messages := transaction(100, relationMessage(peopleColumns...),
 		update(s("1"), s("b"), toast),
 		moved([]*string{s("2"), nil, nil}, []*string{s("9"), s("c"), toast}),
@@ -221,7 +281,7 @@ func TestATruncateOrAReshapedTableStopsTheStream(t *testing.T) {
 		"reshaped": {transaction(100, relationMessage("id", "label", "note", "extra")), errReshaped},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := newDecoder("people", peopleColumns, 0).decode(tc.messages, batchCap)
+			_, err := newDecoder("people", peopleColumns, peopleKey, 0).decode(tc.messages, batchCap)
 			if !errors.Is(err, tc.want) {
 				t.Errorf("decode returned %v, want %v", err, tc.want)
 			}
@@ -230,7 +290,7 @@ func TestATruncateOrAReshapedTableStopsTheStream(t *testing.T) {
 }
 
 func TestAnIdleReadLetsTheSlotAdvancePastEveryOtherTablesWAL(t *testing.T) {
-	stream := &slotStream{decoder: newDecoder("people", peopleColumns, 100)}
+	stream := &slotStream{decoder: newDecoder("people", peopleColumns, peopleKey, 100)}
 
 	batch := stream.batch(read{through: 100}, 5000, startOfAfternoon)
 	if batch.Through != capture.Position(pglogrepl.LSN(5000).String()) || len(batch.Changes) != 0 {
