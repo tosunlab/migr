@@ -511,6 +511,13 @@ func (t *target) timeouts() runtime.Timeouts {
 	}
 }
 
+// installation names the history this target records in, which its change-stream resources are named for.
+func (t *target) installation() string {
+	schema, table := t.cfg.DriverOptions(t.db).Namespace()
+
+	return schema + "." + table
+}
+
 // connect opens the one pinned session everything this command does goes through.
 func (t *target) connect(ctx context.Context, opts *options) (*session, error) {
 	d, conn, err := dial(ctx, opts, t)
@@ -526,6 +533,7 @@ func (t *target) connect(ctx context.Context, opts *options) (*session, error) {
 	options := t.paced(engine.Options{
 		Planner: plan.Planner{Compiler: d, Expander: expanderOf(conn), Rewriter: rewriterOf(conn),
 			Rewrites: t.cfg.Safety.Enabled(), Capabilities: &caps},
+		Installation: t.installation(),
 	}, conn, opts.log)
 	options = t.shadowing(options, d, conn, opts)
 	options.Repairer = repairerOf(conn)
@@ -716,7 +724,7 @@ func (s *session) orphans(ctx context.Context) ([]orphanedSlot, error) {
 		return nil, err
 	}
 
-	return orphansOf(ctx, s.conn, engine.Carried(report), states)
+	return orphansOf(ctx, s.conn, s.options.Installation, engine.Carried(report), states)
 }
 
 // reader narrows a session's store to the half a report may use, so no report can write or Ensure.

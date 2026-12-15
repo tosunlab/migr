@@ -64,6 +64,13 @@ type shadowCase struct {
 func newShadowCase(t *testing.T) *shadowCase {
 	t.Helper()
 
+	return newShadowCaseOf(t, "sh"+digestOf(t.Name()))
+}
+
+// newShadowCaseOf is newShadowCase over a table name the caller chose, which two cases may share.
+func newShadowCaseOf(t *testing.T, table string) *shadowCase {
+	t.Helper()
+
 	dsn := dsnFor(servers[logicalServer].env, servers[logicalServer].dsn)
 	schema := scratchSchema(t, dsn)
 	opts := driver.Options{Schema: schema, HistoryTable: historyTable}
@@ -74,7 +81,7 @@ func newShadowCase(t *testing.T) *shadowCase {
 	}
 
 	sc := &shadowCase{d: d, dsn: dsn, schema: schema, c: historyIn(t, dsn, schema), watch: historyIn(t, dsn, schema),
-		table: "sh" + digestOf(t.Name())}
+		table: table}
 	sc.control = sc.table + "_control"
 
 	t.Cleanup(func() { sc.releaseSlot(t) })
@@ -84,12 +91,17 @@ func newShadowCase(t *testing.T) *shadowCase {
 	return sc
 }
 
+// installation names the case's history, as migr names one installation's: its schema and history table.
+func (sc *shadowCase) installation() string {
+	return sc.schema + "." + historyTable
+}
+
 // releaseSlot drops whatever slot the case's migration made, so a failed case leaves no WAL held.
 func (sc *shadowCase) releaseSlot(t *testing.T) {
 	t.Helper()
 
 	if err := sc.watch.ReleaseCapture(context.WithoutCancel(t.Context()),
-		engine.CaptureName(sc.table, shadowVersion)); err != nil {
+		engine.CaptureName(sc.installation(), sc.table, shadowVersion)); err != nil {
 		t.Errorf("releasing the case's slot: %v", err)
 	}
 }
@@ -136,6 +148,7 @@ func (sc *shadowCase) options(t *testing.T, watch func(engine.ShadowProgress)) e
 	opts.Capture = func(ctx context.Context, req capture.Request) (capture.Stream, error) {
 		return sc.d.Capture(ctx, sc.dsn, req)
 	}
+	opts.Installation = sc.installation()
 	opts.Pacer = engine.Steady{Rows: 500, Pause: 5 * time.Millisecond}
 	opts.CaptureLag = 5 * time.Second
 	opts.MigrationTimeout = shadowCopyBound
@@ -419,7 +432,7 @@ func (sc *shadowCase) checkCutOver(t *testing.T) {
 	}
 
 	if got := sc.scalarOf(t, "SELECT count(*)::text FROM pg_replication_slots WHERE slot_name = $1",
-		engine.CaptureName(sc.table, shadowVersion)); got != "0" {
+		engine.CaptureName(sc.installation(), sc.table, shadowVersion)); got != "0" {
 		t.Errorf("the replication slot outlived the cutover")
 	}
 }
@@ -478,6 +491,34 @@ func TestAColumnTypeChangesThroughAShadowUnderLoadWithNoFailedWriteAndNoLostRow(
 	}
 }
 
+func TestTwoSchemasRunningTheSameShadowMigrationAtOnceEachKeepTheirOwnSlot(t *testing.T) {
+	table := "sh" + digestOf(t.Name())
+
+	for _, tenant := range []string{"tenant a", "tenant b"} {
+		t.Run(tenant, func(t *testing.T) {
+			t.Parallel()
+
+			sc := newShadowCaseOf(t, table)
+			load := sc.startWriters(t)
+			confirmed := sc.confirmOnce(t, 1500*time.Millisecond)
+
+			if _, err := engine.Apply(t.Context(), sc.c, sc.options(t, nil)); err != nil {
+				t.Fatalf("Apply in %s: %v", sc.schema, err)
+			}
+
+			<-confirmed
+			time.Sleep(time.Second)
+			checkLoad(t, load)
+			sc.checkEqual(t)
+			sc.checkCutOver(t)
+		})
+	}
+
+	t.Log("A replication slot's name is unique across the whole server and a publication's across the")
+	t.Log("database, so two schemas deriving one name would each drop and remake the other's slot and")
+	t.Log("read past changes neither applied. The name carries the installation, so each keeps its own.")
+}
+
 func TestAShadowMigrationStoppedMidCopyOrMidHoldCarriesOnFromItsRecordedPosition(t *testing.T) {
 	for name, stop := range map[string]func(engine.ShadowProgress) bool{
 		"mid-copy": func(p engine.ShadowProgress) bool { return p.Stage == history.StageCopying && p.Copied >= 4000 },
@@ -500,7 +541,7 @@ func TestAShadowMigrationStoppedMidCopyOrMidHoldCarriesOnFromItsRecordedPosition
 			}
 
 			if got := sc.scalarOf(t, "SELECT count(*)::text FROM pg_replication_slots WHERE slot_name = $1",
-				engine.CaptureName(sc.table, shadowVersion)); got != "1" {
+				engine.CaptureName(sc.installation(), sc.table, shadowVersion)); got != "1" {
 				t.Fatalf("stopping the run left %s slots, want its own kept for the resume", got)
 			}
 
@@ -540,7 +581,7 @@ func (sc *shadowCase) abandon(t *testing.T) {
 func (sc *shadowCase) checkAbandoned(t *testing.T) {
 	t.Helper()
 
-	name := engine.CaptureName(sc.table, shadowVersion)
+	name := engine.CaptureName(sc.installation(), sc.table, shadowVersion)
 
 	for query, what := range map[string]string{
 		"SELECT count(*)::text FROM pg_replication_slots WHERE slot_name = $1": "replication slot",
@@ -626,7 +667,7 @@ func TestATableAlteredOrTruncatedUnderAHeldShadowStopsTheMigrationNamingIt(t *te
 
 func TestAStartKilledBeforeItsRecordLeavesASlotTheNextRunDropsAndRemakes(t *testing.T) {
 	sc := newShadowCase(t)
-	name := engine.CaptureName(sc.table, shadowVersion)
+	name := engine.CaptureName(sc.installation(), sc.table, shadowVersion)
 
 	stream, err := sc.d.Capture(t.Context(), sc.dsn, capture.Request{Name: name, Tables: []string{sc.table}})
 	if err != nil {
@@ -650,7 +691,7 @@ func TestAStartKilledBeforeItsRecordLeavesASlotTheNextRunDropsAndRemakes(t *test
 
 func TestASlotACutoverLeftAndAStrangersAreToldApartAndOnlyOursIsReleased(t *testing.T) {
 	sc := newShadowCase(t)
-	ours := engine.CaptureName(sc.table, shadowVersion)
+	ours := engine.CaptureName(sc.installation(), sc.table, shadowVersion)
 	stranger := "migr_20990101t000000_" + digestOf(t.Name())
 
 	for _, name := range []string{ours, stranger} {
@@ -691,7 +732,7 @@ func TestASlotACutoverLeftAndAStrangersAreToldApartAndOnlyOursIsReleased(t *test
 		t.Fatalf("CaptureResources: %v", err)
 	}
 
-	orphans := engine.Orphans(resources, nil, nil)
+	orphans := engine.Orphans(resources, nil, nil, sc.installation())
 
 	found := false
 

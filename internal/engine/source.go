@@ -105,6 +105,8 @@ type Options struct {
 	Shadower driver.Shadower
 	// Capture opens the change stream a shadow-table migration keeps its copy current from, nil where none can.
 	Capture Capturer
+	// Installation identifies the history this run records in, which every change-stream resource's name is unique to.
+	Installation string
 	// CaptureLag is the most a change stream may trail before the copy waits for it, and zero never waits.
 	CaptureLag time.Duration
 	// Shadowed is told about every moment of a shadow-table migration, and an unset one tells nobody.

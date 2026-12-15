@@ -39,11 +39,11 @@ type Orphan struct {
 
 // Orphans returns every resource no copying or syncing state owns, saying which are this project's own.
 func Orphans(resources []driver.CaptureResource, states []history.ShadowState,
-	migrations []migration.Migration) []Orphan {
+	migrations []migration.Migration, installation string) []Orphan {
 	var found []Orphan
 
 	for _, resource := range resources {
-		if orphan, left := orphanOf(resource, states, migrations); left {
+		if orphan, left := orphanOf(resource, states, migrations, installation); left {
 			found = append(found, orphan)
 		}
 	}
@@ -53,7 +53,7 @@ func Orphans(resources []driver.CaptureResource, states []history.ShadowState,
 
 // orphanOf judges one resource against the states recorded and the migrations this project carries.
 func orphanOf(resource driver.CaptureResource, states []history.ShadowState,
-	migrations []migration.Migration) (Orphan, bool) {
+	migrations []migration.Migration, installation string) (Orphan, bool) {
 	for _, state := range states {
 		if state.Capture != resource.Name {
 			continue
@@ -67,7 +67,7 @@ func orphanOf(resource driver.CaptureResource, states []history.ShadowState,
 			Why: "its migration cut over, and the run that swapped the copy in stopped before releasing it"}, true
 	}
 
-	if m, named := namedFor(resource.Name, migrations); named {
+	if m, named := namedFor(resource.Name, migrations, installation); named {
 		return Orphan{Resource: resource, Migration: m, Ours: true,
 			Why: "it is named for this migration, which records no shadow-table state -- a start " +
 				"stopped before writing one"}, true
@@ -77,10 +77,10 @@ func orphanOf(resource driver.CaptureResource, states []history.ShadowState,
 		"carries -- another project's, or a history this database no longer holds"}, true
 }
 
-// namedFor returns the migration of this project a derived capture name belongs to, where it belongs to one.
-func namedFor(name string, migrations []migration.Migration) (migration.Migration, bool) {
+// namedFor returns the migration of this installation a derived capture name belongs to, where it belongs to one.
+func namedFor(name string, migrations []migration.Migration, installation string) (migration.Migration, bool) {
 	for _, m := range migrations {
-		if strings.HasPrefix(name, capturePrefix+strings.ToLower(m.Version)+"_") {
+		if strings.HasPrefix(name, captureStem(installation, m.Version)) {
 			return m, true
 		}
 	}
@@ -137,7 +137,7 @@ func (e *executor) releaseOrphans(ctx context.Context, report history.Report,
 
 	var released []ReleasedCapture
 
-	for _, orphan := range Orphans(resources, states, Carried(report)) {
+	for _, orphan := range Orphans(resources, states, Carried(report), e.opts.Installation) {
 		if !orphan.Ours {
 			continue
 		}

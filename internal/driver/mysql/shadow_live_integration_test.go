@@ -584,7 +584,7 @@ func (sc *shadowCase) checkAbandoned(t *testing.T) {
 		t.Errorf("abandoning left the state row behind (%v)", err)
 	}
 
-	id := freeID(engine.CaptureName(sc.table, stagedVersion), nil)
+	id := freeID(engine.CaptureName("", sc.table, stagedVersion), nil)
 
 	listing := "SHOW REPLICAS"
 	if sc.s.variant == MariaDB {

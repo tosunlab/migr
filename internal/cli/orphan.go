@@ -29,7 +29,7 @@ type orphanedSlot struct {
 }
 
 // orphansOf reads every change-stream resource no copying or syncing migration owns, none where the engine keeps none.
-func orphansOf(ctx context.Context, conn driver.Conn, carried []migration.Migration,
+func orphansOf(ctx context.Context, conn driver.Conn, installation string, carried []migration.Migration,
 	states []history.ShadowState) ([]orphanedSlot, error) {
 	keeper, keeps := conn.(driver.CaptureKeeper)
 	if !keeps {
@@ -43,7 +43,7 @@ func orphansOf(ctx context.Context, conn driver.Conn, carried []migration.Migrat
 
 	var found []orphanedSlot
 
-	for _, o := range engine.Orphans(resources, states, carried) {
+	for _, o := range engine.Orphans(resources, states, carried, installation) {
 		found = append(found, orphanedSlotOf(o))
 	}
 

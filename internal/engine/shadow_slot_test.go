@@ -227,22 +227,26 @@ func TestOrphansAreToldApartFromLiveCapturesAndFromStrangers(t *testing.T) {
 	live := history.ShadowState{Version: "20260101T000000", Capture: "migr_20260101t000000_aaaaaaaa", Stage: history.StageSyncing}
 	cut := history.ShadowState{Version: "20260102T000000", Capture: "migr_20260102t000000_bbbbbbbb", Stage: history.StageCutOver}
 
+	tenant := CaptureName("tenant_b.migr_migrations", peopleTable, versionAt(0))
 	resources := []driver.CaptureResource{
 		{Name: live.Capture}, {Name: cut.Capture}, {Name: shadowCapture}, {Name: "migr_20990101t000000_cccccccc"},
+		{Name: tenant},
 	}
 
-	orphans := Orphans(resources, []history.ShadowState{live, cut}, migrations)
+	orphans := Orphans(resources, []history.ShadowState{live, cut}, migrations, "")
 
 	got := map[string]bool{}
 	for _, o := range orphans {
 		got[o.Resource.Name] = o.Ours
 	}
 
-	want := map[string]bool{cut.Capture: true, shadowCapture: true, "migr_20990101t000000_cccccccc": false}
+	want := map[string]bool{cut.Capture: true, shadowCapture: true, "migr_20990101t000000_cccccccc": false,
+		tenant: false}
 	if !maps.Equal(got, want) {
 		t.Errorf("the orphans are %v, want %v", got, want)
 		t.Log("A syncing state owns its slot; a cut-over state's slot and one named for a version of")
-		t.Log("this project with no state are this project's own; anything else is someone else's.")
+		t.Log("this project with no state are this project's own; anything else is someone else's --")
+		t.Log("another schema's slot for the very same migration included.")
 	}
 }
 
@@ -251,8 +255,10 @@ func TestUpReleasesTheSlotsThisProjectLeftAndOnlyThose(t *testing.T) {
 	newApp(w, 2, "")
 	k := &keepingConn{worldConn: connect(t, w)}
 
+	tenant := CaptureName("tenant_b.migr_migrations", peopleTable, versionAt(0))
 	w.slots[shadowCapture] = true
 	w.slots["migr_20990101t000000_cccccccc"] = true
+	w.slots[tenant] = true
 
 	opts := shadowRun(t, k.worldConn)
 
@@ -271,6 +277,10 @@ func TestUpReleasesTheSlotsThisProjectLeftAndOnlyThose(t *testing.T) {
 
 	if !w.slots["migr_20990101t000000_cccccccc"] {
 		t.Error("the run dropped a slot named for a migration this project does not carry")
+	}
+
+	if !w.slots[tenant] {
+		t.Error("the run dropped another schema's slot for the same migration")
 	}
 
 	if !maps.Equal(w.tables[peopleTable], w.truth) {
