@@ -274,6 +274,25 @@ func comparisons(t *testing.T) []comparison {
 // operation validates, that the list inverts, that the engine's own gate permits it, that it is
 // deterministic -- all cover a confirmed rename without any of them naming one.
 
+// staffed is one table whose foreign key references its own key, the column a rename moves.
+func staffed(t *testing.T, key string) schema.Snapshot {
+	t.Helper()
+
+	return schema.Snapshot{Tables: []schema.Table{{
+		Name: "employees",
+		Columns: []schema.Column{
+			{Name: key, Type: exact(t, "int64")},
+			{Name: "manager_id", Type: exact(t, "int64"), Nullable: true},
+		},
+		PrimaryKey: &schema.PrimaryKey{Name: "employees_pkey", Columns: []string{key}},
+		ForeignKeys: []schema.ForeignKey{{
+			Name: "employees_manager_fk", Columns: []string{"manager_id"},
+			ReferencesTable: "employees", ReferencesColumns: []string{key},
+			OnDelete: schema.ActionSetNull, OnUpdate: schema.ActionNoAction,
+		}},
+	}}}
+}
+
 // tableRenamedTo is the two-table schema with the referenced table under another name.
 func tableRenamedTo(t *testing.T, name string) schema.Snapshot {
 	t.Helper()

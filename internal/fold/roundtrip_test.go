@@ -5,6 +5,7 @@ import (
 
 	"github.com/emrebdr/migr/internal/diff"
 	"github.com/emrebdr/migr/internal/fold"
+	"github.com/emrebdr/migr/internal/ir"
 	"github.com/emrebdr/migr/internal/schema"
 )
 
@@ -44,6 +45,40 @@ func TestFoldingADiffOntoItsSourceReachesItsTarget(t *testing.T) {
 	t.Log("a hand-written expectation per operation says only that it matches itself.")
 	t.Log("The comparison goes through Comparable for the reason every caller's does -- a view's")
 	t.Log("body and a check's expression are engine text, and a projection has never seen an engine.")
+}
+
+func TestFoldingADerivedDownOntoTheTargetReachesTheSource(t *testing.T) {
+	for _, one := range comparisons(t) {
+		t.Run(one.name, func(t *testing.T) {
+			ops, refused := diff.Diff(one.from, one.to, one.confirmed)
+
+			for _, problem := range refused {
+				t.Fatalf("the differ would not propose part of this: %s", problem.Describe())
+			}
+
+			undo, err := ir.ReverseAll(ops)
+			if err != nil {
+				t.Fatalf("deriving the down of what the differ emitted: %v", err)
+			}
+
+			reached, unfoldable := fold.Forward(one.to, undo)
+
+			for _, problem := range unfoldable {
+				t.Errorf("the projection could not fold the derived down: %s", problem.Describe())
+			}
+
+			want := one.from.Canonical()
+
+			if reduced := fold.Comparable(want, reached); !reduced.Equal(want) {
+				t.Errorf("folding the derived down did not reach the source\n\nwant:\n%s\n\ngot:\n%s",
+					render(t, want), render(t, reduced))
+			}
+		})
+	}
+
+	t.Log("A migration migr diff writes carries no Down, so its rollback is ir.ReverseAll of its Up.")
+	t.Log("Folding that onto the target has to give the source back, or migr diff run after a")
+	t.Log("rollback proposes changes against a database that is exactly where it started.")
 }
 
 // render prints a snapshot for a failure, which is the whole of what one of these says.
