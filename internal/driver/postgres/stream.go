@@ -41,6 +41,13 @@ const tableColumnsQuery = `SELECT a.attname FROM pg_attribute a
  WHERE a.attrelid = to_regclass(quote_ident($1)) AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
  ORDER BY a.attnum`
 
+// primaryKeyQuery reads a table's primary key columns, in the key's own order.
+const primaryKeyQuery = `SELECT a.attname FROM pg_index i
+ JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, at) ON true
+ JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+ WHERE i.indrelid = to_regclass(quote_ident($1)) AND i.indisprimary
+ ORDER BY k.at`
+
 // Capture opens a stream of one table's committed row changes, decoded from the WAL through a slot of its own.
 func (d *pgDriver) Capture(ctx context.Context, dsn string, req capture.Request) (capture.Stream, error) {
 	if err := req.Validate(); err != nil {
@@ -118,8 +125,13 @@ func (s *slotStream) open(ctx context.Context, from capture.Position) error {
 		return err
 	}
 
+	key, err := s.key(ctx)
+	if err != nil {
+		return err
+	}
+
 	if from == "" {
-		return s.create(ctx, columns)
+		return s.create(ctx, columns, key)
 	}
 
 	at, err := pglogrepl.ParseLSN(string(from))
@@ -133,7 +145,7 @@ func (s *slotStream) open(ctx context.Context, from capture.Position) error {
 	}
 
 	s.start, s.acknowledged, s.gone = at, confirmed, !found
-	s.decoder = newDecoder(s.table, columns, at)
+	s.decoder = newDecoder(s.table, columns, key, at)
 
 	return nil
 }
@@ -157,8 +169,27 @@ func (s *slotStream) columns(ctx context.Context) ([]string, error) {
 	return columns, nil
 }
 
+// key reads the table's primary key, which every change is matched to the shadow by.
+func (s *slotStream) key(ctx context.Context) ([]string, error) {
+	rows, err := s.conn.Query(ctx, primaryKeyQuery, s.table)
+	if err != nil {
+		return nil, fmt.Errorf("reading the primary key of %s for a change stream: %w", s.table, err)
+	}
+
+	key, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading the primary key of %s for a change stream: %w", s.table, err)
+	}
+
+	if len(key) == 0 {
+		return nil, fmt.Errorf("%s has no primary key, which a change stream matches every row by", s.table)
+	}
+
+	return key, nil
+}
+
 // create drops what a start that recorded nothing left, then makes the publication and the slot.
-func (s *slotStream) create(ctx context.Context, columns []string) error {
+func (s *slotStream) create(ctx context.Context, columns, key []string) error {
 	if err := release(ctx, s.conn, s.name); err != nil {
 		return err
 	}
@@ -180,7 +211,7 @@ func (s *slotStream) create(ctx context.Context, columns []string) error {
 	}
 
 	s.start, s.acknowledged = at, at
-	s.decoder = newDecoder(s.table, columns, at)
+	s.decoder = newDecoder(s.table, columns, key, at)
 
 	return nil
 }

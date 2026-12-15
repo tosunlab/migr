@@ -551,6 +551,12 @@
 // the index names and the tables -- and a driver.CaptureKeeper, listing the migr_ slots and the WAL
 // each retains. shadow.go, shadow_catalog.go, stream.go, pgoutput.go and slots.go hold it.
 //
+// A delete, and an update that moved its key, are matched by the table's primary key, which the
+// stream reads from the catalog as it opens -- never by the columns pgoutput flags as key. Under
+// REPLICA IDENTITY FULL every column is flagged and every update and delete carries the whole old
+// row, so a NULL anywhere in it stopped the stream for good, measured on 17. An update whose new row
+// holds its old key deletes nothing.
+//
 // Three things keep a read's cost to one batch, each measured on a CI runner that never caught up
 // without it. A peek, and an advance, decode from the slot's restart point rather than from where
 // migr confirmed, and that point moves only past a RUNNING_XACTS record the background writer logs
