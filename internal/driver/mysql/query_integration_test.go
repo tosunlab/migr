@@ -151,6 +151,52 @@ func TestPerformReportsTheServersOwnCountOfWhatItChanged(t *testing.T) {
 	})
 }
 
+func TestAFloatOrDoubleReadsBackAsTheServerPrintsIt(t *testing.T) {
+	eachServer(t, func(t *testing.T, s server, c *mysqlConn) {
+		table := uniqueName(t) + "_floats"
+
+		dropLater(t, c, table)
+		exec(t, c, "DROP TABLE IF EXISTS "+quote(table))
+		exec(t, c, "CREATE TABLE "+quote(table)+" (id int PRIMARY KEY, f float, d double)")
+		exec(t, c, "INSERT INTO "+quote(table)+" VALUES (1, 1234567, 1234567), (2, 0.000012, 0.000012), "+
+			"(3, 0.0000001, 0.0000001), (4, 1e20, 1e20), (5, 1e14, 1e15), (6, 1.2345678901234567e15, "+
+			"1.2345678901234567e15), (7, 1e-15, 1e-16), (8, 1234565, 0.1e0 + 0.2e0), (9, -1.5, 5e-324), "+
+			"(10, -0e0, -0e0)")
+
+		negativeZero := "-0"
+		if s.variant == MariaDB {
+			negativeZero = "0"
+		}
+
+		want := [][2]string{
+			{"1234570", "1234567"}, {"0.000012", "0.000012"}, {"0.0000001", "0.0000001"}, {"1e20", "1e20"},
+			{"100000000000000", "1e15"}, {"1.23457e15", "1234567890123456.8"},
+			{"0.000000000000001", "1e-16"}, {"1234560", "0.30000000000000004"}, {"-1.5", "5e-324"},
+			{negativeZero, negativeZero},
+		}
+
+		for protocol, q := range map[string]driver.Query{
+			"text":   {SQL: "SELECT f, d FROM " + quote(table) + " ORDER BY id"},
+			"binary": {SQL: "SELECT f, d FROM " + quote(table) + " WHERE id > ? ORDER BY id", Args: []string{"0"}},
+		} {
+			rows, err := c.Query(t.Context(), q)
+			if err != nil {
+				t.Fatalf("Query over the %s protocol: %v", protocol, err)
+			}
+
+			for i, row := range rows.Values {
+				if got := [2]string{*row[0], *row[1]}; got != want[i] {
+					t.Errorf("over the %s protocol, row %d reads back as %q, want %q", protocol, i+1, got, want[i])
+				}
+			}
+		}
+
+		t.Log("Each want is what the mysql and mariadb clients print for the row. go-sql-driver parses a")
+		t.Log("float before migr sees it -- the server's rounded text over the text protocol, the stored")
+		t.Log("value over the binary one -- so both are written back as the server would write them.")
+	})
+}
+
 func TestEveryValueComesBackAsTheServersOwnText(t *testing.T) {
 	eachServer(t, func(t *testing.T, s server, c *mysqlConn) {
 		table := uniqueName(t) + "_values"

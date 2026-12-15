@@ -253,7 +253,9 @@
 //
 // Bytes render \x48656c6c6f, which is what PostgreSQL's text output gives a bytea, so one migration
 // reading one column gets the same answer from any of the three engines. A null is a nil pointer and
-// never an empty string. An unsigned bigint past 2^63 arrives as a uint64 and is rendered whole.
+// never an empty string. An unsigned bigint past 2^63 arrives as a uint64 and is rendered whole. A
+// FLOAT or DOUBLE arrives parsed, over either protocol, and is written back as the server prints it
+// (float.go): 1234570 for a FLOAT holding 1234567, 1e20, 0.000012 -- never Go's 1.234567e+06.
 //
 // Text that is not valid UTF-8 is refused, naming the column, and that check is a
 // forward-compatibility guard rather than a routine one: the server transcodes every text column to
