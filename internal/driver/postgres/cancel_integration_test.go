@@ -44,6 +44,40 @@ func backendBusy(t *testing.T, dsn string, pid uint32) bool {
 	return state == "active"
 }
 
+// waitPoll is how often a watcher asks whether a statement is waiting on its lock yet.
+const waitPoll = 10 * time.Millisecond
+
+// canceledOnceWaiting returns a context canceled once the server shows a backend waiting on a lock, never on a clock.
+func canceledOnceWaiting(t *testing.T, dsn string, pid uint32) context.Context {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+
+	watcher, err := pgx.Connect(t.Context(), dsn)
+	if err != nil {
+		t.Fatalf("connecting the watcher: %v", err)
+	}
+
+	t.Cleanup(func() { _ = watcher.Close(context.WithoutCancel(t.Context())) })
+
+	go func() {
+		defer cancel()
+
+		for ctx.Err() == nil {
+			var waiting bool
+			if err := watcher.QueryRow(ctx, "SELECT coalesce(wait_event_type = 'Lock', false) FROM "+
+				"pg_stat_activity WHERE pid = $1", int32(pid)).Scan(&waiting); err != nil || waiting {
+				return
+			}
+
+			time.Sleep(waitPoll)
+		}
+	}()
+
+	return ctx
+}
+
 // blockedAlter is the statement every case runs, which waits on the holder for far longer than its bound.
 func blockedAlter(table string) string {
 	return "ALTER TABLE " + table + " ADD COLUMN canceled integer"
@@ -164,11 +198,8 @@ func TestACanceledRunLeavesTheMigrationLockFreeAndTheStatementGone(t *testing.T)
 			holder := holdTable(t, dsn, table)
 			pid := session.conn.PgConn().PID()
 
-			ctx, cancel := context.WithTimeout(t.Context(), cancelBound)
-			defer cancel()
-
-			_, err := engine.Apply(ctx, session, retried(t, 0, time.Second))
-			if !errors.Is(err, context.DeadlineExceeded) {
+			_, err := engine.Apply(canceledOnceWaiting(t, dsn, pid), session, retried(t, 0, time.Second))
+			if !errors.Is(err, context.Canceled) {
 				t.Fatalf("Apply returned %v, want the cancellation", err)
 			}
 
