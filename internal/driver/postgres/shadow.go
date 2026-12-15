@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -881,6 +882,11 @@ func (c *pgConn) nameSwaps(ctx context.Context, oid uint32, s driver.Shadow) ([]
 		return nil, fmt.Errorf("reading the indexes of %s: %w", s.Shadow, err)
 	}
 
+	if err := c.checkIndexesFollowed(ctx, oid, shadowOID.oid, s, indexNames(constraints, plain),
+		indexNames(held, heldPlain)); err != nil {
+		return nil, err
+	}
+
 	on := map[string]bool{}
 	for _, con := range held {
 		on[con.name] = true
@@ -911,6 +917,111 @@ func (c *pgConn) nameSwaps(ctx context.Context, oid uint32, s driver.Shadow) ([]
 	}
 
 	return append(retire, adopt...), nil
+}
+
+// indexNames lists the names of a table's constraint indexes and plain indexes together.
+func indexNames(constraints []indexedConstraint, plain []plainIndex) []string {
+	names := make([]string, 0, len(constraints)+len(plain))
+	for _, con := range constraints {
+		names = append(names, con.name)
+	}
+
+	for _, index := range plain {
+		names = append(names, index.name)
+	}
+
+	return names
+}
+
+// checkIndexesFollowed refuses a cutover whose table gained or lost an index after its shadow was created.
+func (c *pgConn) checkIndexesFollowed(ctx context.Context, oid, shadowOID uint32, s driver.Shadow,
+	original, shadow []string) error {
+	expected := map[string]bool{}
+
+	for _, op := range s.Ops {
+		if added, adds := op.(ir.AddIndex); adds {
+			expected[added.Name] = true
+		}
+	}
+
+	var uncopied []string
+
+	for _, name := range original {
+		copied := newIndexName(name, s.Shadow)
+		expected[copied] = true
+
+		if !slices.Contains(shadow, copied) {
+			uncopied = append(uncopied, name)
+		}
+	}
+
+	for _, name := range shadow {
+		if !expected[name] {
+			return fmt.Errorf("%w: an index of %s was dropped after its shadow %s was created, which still "+
+				"carries %s and would bring it back at the cutover -- abandon the migration with migr "+
+				"resolve --rolled-back and run it again", errIndexesChanged, s.Table, s.Shadow, name)
+		}
+	}
+
+	gained, err := c.unexplained(ctx, oid, shadowOID, s, uncopied)
+	if err != nil || len(gained) == 0 {
+		return err
+	}
+
+	return fmt.Errorf("%w: %s gained the index %s after its shadow %s was created, so the cutover would "+
+		"leave it on the retired original -- drop it and add it again once the migration has cut over, or "+
+		"abandon the migration with migr resolve --rolled-back and run it again", errIndexesChanged, s.Table,
+		strings.Join(gained, ", "), s.Shadow)
+}
+
+// unexplained returns the indexes the shadow carries no copy of that the migration's operations did not remove.
+func (c *pgConn) unexplained(ctx context.Context, oid, shadowOID uint32, s driver.Shadow,
+	uncopied []string) ([]string, error) {
+	if len(uncopied) == 0 {
+		return nil, nil
+	}
+
+	kept, err := c.names(ctx, allColumnsQuery, shadowOID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the columns of %s: %w", s.Shadow, err)
+	}
+
+	depends, err := c.pairs(ctx, indexColumnsQuery, oid)
+	if err != nil {
+		return nil, fmt.Errorf("reading the columns the indexes of %s depend on: %w", s.Table, err)
+	}
+
+	var gained []string
+
+	for _, name := range uncopied {
+		if droppedByName(s.Ops, name) || slices.ContainsFunc(depends, func(d [2]string) bool {
+			return d[0] == name && !slices.Contains(kept, d[1])
+		}) {
+			continue
+		}
+
+		gained = append(gained, name)
+	}
+
+	return gained, nil
+}
+
+// droppedByName reports an index or unique constraint one of the migration's operations drops.
+func droppedByName(ops ir.Operations, name string) bool {
+	for _, op := range ops {
+		switch o := op.(type) {
+		case ir.DropIndex:
+			if o.Name == name {
+				return true
+			}
+		case ir.DropUnique:
+			if o.Name == name {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // DropShadow returns the statement dropping the shadow, which is nothing where it does not exist.

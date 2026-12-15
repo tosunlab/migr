@@ -428,6 +428,23 @@ the holder reads, and the holder then cuts over. It exits **2** for a version no
 After the cutover, the original stays under its retired name until a later step drops it, so a
 mistake is recoverable by hand until then.
 
+### Changing the table while its shadow is held
+
+The copy follows the table's rows, not its definition. Change the table's definition while a shadow
+migration is copying or holding, and migr stops rather than swap in a copy that lacks the change:
+
+- **MySQL and MariaDB** stop the stream at the statement and name it: `ALTER TABLE`, `RENAME TABLE`,
+  `DROP TABLE`, `TRUNCATE`, `CREATE INDEX` or `DROP INDEX` on the table.
+- **PostgreSQL** stops the stream at a change to the table's columns or a `TRUNCATE`. An index
+  created or dropped on the table never reaches the stream, so the cutover checks under its lock that
+  every index of the table has its copy, and refuses naming the index that does not.
+
+Either way the copy and its capture are kept, and `migr up` refuses the same way until you settle
+it. On MySQL and MariaDB the statement stays in the log the stream resumes from, so abandon the
+migration with `migr resolve --rolled-back` and run it again. On PostgreSQL you can also undo the
+change instead: drop the index you added (and add it again after the cutover), or recreate the one
+you dropped.
+
 ### What the lag figure means
 
 `migr cutover` shows each waiting migration's **lag**: how far its change stream trailed the end of

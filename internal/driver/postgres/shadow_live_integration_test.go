@@ -142,7 +142,14 @@ func (sc *shadowCase) changes(t *testing.T) ir.Operations {
 func (sc *shadowCase) options(t *testing.T, watch func(engine.ShadowProgress)) engine.Options {
 	t.Helper()
 
-	opts := queueOptions(t, staged{version: shadowVersion, name: "change_" + sc.table, ops: sc.changes(t)})
+	return sc.optionsOf(t, watch, sc.changes(t))
+}
+
+// optionsOf is options over operations the caller chose.
+func (sc *shadowCase) optionsOf(t *testing.T, watch func(engine.ShadowProgress), ops ir.Operations) engine.Options {
+	t.Helper()
+
+	opts := queueOptions(t, staged{version: shadowVersion, name: "change_" + sc.table, ops: ops})
 	opts.Online = migration.Online{shadowVersion: migration.ShadowTable}
 	opts.Shadower = sc.c
 	opts.Capture = func(ctx context.Context, req capture.Request) (capture.Stream, error) {
@@ -662,6 +669,61 @@ func TestATableAlteredOrTruncatedUnderAHeldShadowStopsTheMigrationNamingIt(t *te
 			sc.abandon(t)
 			sc.checkAbandoned(t)
 		})
+	}
+}
+
+func TestAnIndexCreatedOrDroppedUnderAHeldShadowRefusesTheCutoverNamingIt(t *testing.T) {
+	for name, statement := range map[string]func(table string) string{
+		"created": func(table string) string { return "CREATE INDEX extra_idx ON " + quote(table) + " (n)" },
+		"dropped": func(table string) string { return "DROP INDEX " + quote(table+"_label") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			sc := newShadowCase(t)
+			changed := false
+
+			opts := sc.options(t, func(p engine.ShadowProgress) {
+				if p.Holding && !changed {
+					changed = true
+
+					if _, err := sc.watch.conn.Exec(context.Background(), statement(sc.table)); err != nil {
+						t.Errorf("changing the table's indexes under the hold: %v", err)
+					}
+				}
+			})
+			opts.Unattended = true
+
+			_, err := engine.Apply(t.Context(), sc.c, opts)
+			if !errors.Is(err, errIndexesChanged) {
+				t.Fatalf("Apply returned %v, want the cutover refused naming the index", err)
+			}
+
+			sc.abandon(t)
+			sc.checkAbandoned(t)
+		})
+	}
+
+	t.Log("Index DDL never reaches logical decoding, so the stream cannot see it. The cutover pairs")
+	t.Log("every index of the original with its copy under the lock, and a pairing that comes up short")
+	t.Log("either way is an index the swap would silently lose or bring back.")
+}
+
+func TestIndexesTheMigrationItselfDropsDoNotRefuseTheCutover(t *testing.T) {
+	sc := newShadowCase(t)
+	exec(t, sc.c, "CREATE INDEX "+quote(sc.table+"_price")+" ON "+quote(sc.table)+" (price)")
+
+	opts := sc.optionsOf(t, nil, ir.Operations{
+		ir.DropIndex{Table: sc.table, Name: sc.table + "_label"},
+		ir.DropColumn{Table: sc.table, Column: "price"},
+	})
+	opts.Unattended = true
+
+	if _, err := engine.Apply(t.Context(), sc.c, opts); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	if got := sc.scalarOf(t, "SELECT count(*) FROM pg_indexes WHERE tablename = $1 AND indexname <> $2",
+		sc.table, sc.table+"_pkey"); got != "0" {
+		t.Errorf("%s holds %s indexes besides its key after the cutover, want none", sc.table, got)
 	}
 }
 

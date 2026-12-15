@@ -636,26 +636,36 @@ func TestAbandoningAShadowMigrationAtAnyStageLeavesNoCopyNoReaderAndNoState(t *t
 }
 
 func TestATableChangedUnderAHeldShadowStopsTheMigrationNamingTheStatement(t *testing.T) {
-	eachShadowServer(t, func(t *testing.T, sc *shadowCase) {
+	for name, statement := range map[string]string{
+		"altered":       "ALTER TABLE %s ADD COLUMN extra int",
+		"index created": "CREATE INDEX extra_idx ON %s (n)",
+		"index dropped": "DROP INDEX held_idx ON %s",
+	} {
+		t.Run(name, func(t *testing.T) {
+			eachShadowServer(t, func(t *testing.T, sc *shadowCase) {
+				exec(t, sc.c, "CREATE INDEX held_idx ON "+quote(sc.table)+" (label)")
 
-		altered := false
+				changed := false
+				changing := fmt.Sprintf(statement, quote(sc.table))
 
-		_, err := engine.Apply(t.Context(), sc.c, sc.options(t, func(p engine.ShadowProgress) {
-			if p.Holding && !altered {
-				altered = true
+				_, err := engine.Apply(t.Context(), sc.c, sc.options(t, func(p engine.ShadowProgress) {
+					if p.Holding && !changed {
+						changed = true
 
-				if _, err := sc.pool.ExecContext(context.Background(), "ALTER TABLE "+quote(sc.table)+
-					" ADD COLUMN extra int"); err != nil {
-					t.Errorf("altering the table under the hold: %v", err)
+						if _, err := sc.pool.ExecContext(context.Background(), changing); err != nil {
+							t.Errorf("changing the table under the hold: %v", err)
+						}
+					}
+				}))
+				if err == nil || !strings.Contains(err.Error(), "changed under this shadow-table migration") ||
+					!strings.Contains(err.Error(), changing) {
+					t.Fatalf("Apply returned %v, want the stream to stop naming %q", err, changing)
 				}
-			}
-		}))
-		if err == nil || !strings.Contains(err.Error(), "changed under this shadow-table migration") {
-			t.Fatalf("Apply returned %v, want the stream to stop naming the ALTER", err)
-		}
 
-		sc.abandon(t)
-	})
+				sc.abandon(t)
+			})
+		})
+	}
 }
 
 func TestAPositionTheServerPurgedIsRefusedNamingTheRetentionSetting(t *testing.T) {
