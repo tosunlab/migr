@@ -34,3 +34,15 @@ func lockImpact(op ir.Operation) capability.LockImpact {
 		return capability.LockUnknown
 	}
 }
+
+// referencedImpact is what adding a foreign key costs the rest of the database: the rebuild of the table it is added to, which the zero-downtime suite holds to under load where that table is new.
+const referencedImpact = capability.BriefExclusive
+
+// referencing declares what an operation costs the table it references, for a run to charge where its own table is new.
+func referencing(op ir.Operation, v capability.Verdict) capability.Verdict {
+	if _, adds := op.(ir.AddForeignKey); adds {
+		return v.Referencing(referencedImpact)
+	}
+
+	return v
+}

@@ -39,7 +39,7 @@ func (f serverFacts) verdict(op ir.Operation) capability.Verdict {
 		return capability.Unsupported(problem)
 	}
 
-	return capability.Native(f.lockImpact(op))
+	return referencing(op, capability.Native(f.lockImpact(op)))
 }
 
 // checkServer reports what this server cannot do, which the version-blind compiler cannot know.

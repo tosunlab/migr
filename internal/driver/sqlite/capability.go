@@ -47,7 +47,7 @@ func (v serverVersion) verdict(op ir.Operation) capability.Verdict {
 	_, err := compile(op)
 
 	if errors.Is(err, driver.ErrNeedsSession) {
-		return capability.Emulated(rebuildStrategy, lockImpact(op))
+		return referencing(op, capability.Emulated(rebuildStrategy, lockImpact(op)))
 	}
 
 	if err != nil {

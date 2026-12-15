@@ -242,6 +242,47 @@ func TestALowerableVerdictThatCannotBeWrittenIsLeftAsItWas(t *testing.T) {
 	t.Log("rather than an outage.")
 }
 
+func TestWhatAnOperationCostsTheTablesItReferencesIsWhatTheDriverDeclared(t *testing.T) {
+	declared := Native(LongExclusive).Referencing(BriefExclusive)
+	if declared.Referenced() != BriefExclusive || declared.Lock() != LongExclusive {
+		t.Errorf("declared %s for the tables it references, own %s", declared.Referenced(), declared.Lock())
+	}
+
+	if undeclared := Native(LongExclusive); undeclared.Referenced() != LongExclusive {
+		t.Errorf("an undeclared cost for the tables it references reads as %s, want the whole verdict's",
+			undeclared.Referenced())
+		t.Log("A driver that has not said what an operation costs the tables it references has not said")
+		t.Log("it is cheaper than the operation, so the operation's own cost is the honest answer.")
+	}
+}
+
+func TestAReferencedCostThatCannotBeWrittenIsLeftUndeclared(t *testing.T) {
+	tests := map[string]Verdict{
+		"a cost above the verdict's": Native(BriefExclusive).Referencing(TableRewrite),
+		"unknown":                    Native(TableRewrite).Referencing(LockUnknown),
+		"an unrecognized cost":       Native(TableRewrite).Referencing(LockImpact("instant")),
+	}
+
+	for name, got := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got.Referenced() != got.Lock() {
+				t.Errorf("Referencing kept %s for a verdict of %s", got.Referenced(), got.Lock())
+			}
+		})
+	}
+
+	if refused := Unsupported("no").Referencing(LockFree); refused != Unsupported("no") {
+		t.Errorf("a refusal was given a cost for the tables it references: %s", refused)
+	}
+
+	confirmed := Native(TableRewrite).Referencing(LongExclusive).Unless(BriefExclusive, "anything").Confirmed()
+	if confirmed.Referenced() != BriefExclusive {
+		t.Errorf("a verdict confirmed at %s still costs %s for the tables it references",
+			confirmed.Lock(), confirmed.Referenced())
+		t.Log("An operation's whole cost bounds what it costs any one table it locks.")
+	}
+}
+
 func TestALowerableVerdictSendsOnlyItsPessimisticCost(t *testing.T) {
 	got, err := json.Marshal(Native(TableRewrite).Unless(BriefExclusive, "the table allows it"))
 	if err != nil {

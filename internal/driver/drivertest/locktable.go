@@ -269,13 +269,19 @@ func supportOf(v capability.Verdict) string {
 	return string(v.Support())
 }
 
-// declaredOf is the verdict's cost, with the cheaper one a table may earn where the verdict names one.
+// declaredOf is the verdict's cost, with the cheaper ones a table may earn or a new table costs where the verdict names them.
 func declaredOf(v capability.Verdict) string {
-	if v.Condition() == "" {
-		return code(v.Lock())
+	declared := code(v.Lock())
+
+	if v.Condition() != "" {
+		declared += fmt.Sprintf(", or %s where %s", code(v.Lowest()), oneLine(v.Condition()))
 	}
 
-	return fmt.Sprintf("%s, or %s where %s", code(v.Lock()), code(v.Lowest()), oneLine(v.Condition()))
+	if v.Referenced() != v.Lock() {
+		declared += fmt.Sprintf("; %s from a table the migration creates", code(v.Referenced()))
+	}
+
+	return declared
 }
 
 // verdictOf answers the column a reader is looking for: whether clients keep working while it runs.
@@ -285,6 +291,8 @@ func verdictOf(v capability.Verdict, ran capability.LockImpact) string {
 		return "yes"
 	case v.Condition() != "" && v.Lowest().AtMost(capability.BriefExclusive):
 		return "where the table allows"
+	case v.Referenced().AtMost(capability.BriefExclusive):
+		return "from a table the migration creates"
 	default:
 		return "**no**"
 	}

@@ -182,3 +182,15 @@ func alterColumnImpact(op ir.AlterColumn) capability.LockImpact {
 
 	return capability.BriefExclusive
 }
+
+// referencedImpact is what adding a foreign key costs the table it references: its metadata lock, upgraded to update the dictionary, which the zero-downtime suite holds to under load.
+const referencedImpact = capability.BriefExclusive
+
+// referencing declares what an operation costs the table it references, for a run to charge where its own table is new.
+func referencing(op ir.Operation, v capability.Verdict) capability.Verdict {
+	if _, adds := op.(ir.AddForeignKey); adds {
+		return v.Referencing(referencedImpact)
+	}
+
+	return v
+}

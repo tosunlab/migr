@@ -95,7 +95,7 @@ because it opens no database. A migration holding one can't be resumed part way.
 | alter_column, drop default | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_index | native | `long_exclusive` | `long_exclusive` | **no** |
-| add_foreign_key | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
+| add_foreign_key | emulated (table rebuild) | `table_rewrite`; `brief_exclusive` from a table the migration creates | `table_rewrite` | from a table the migration creates |
 | drop_foreign_key | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | add_unique | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_unique | native | `long_exclusive` | `long_exclusive` | **no** |

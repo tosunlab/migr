@@ -189,6 +189,8 @@ type operation struct {
 	Assessed bool `json:"assessed,omitempty"`
 	// NewTable reports an operation whose every locked table this migration creates, which blocks nobody whatever it takes.
 	NewTable bool `json:"new_table,omitempty"`
+	// ReferencesExisting reports an operation on a table this migration creates that locks one it does not, costing what the driver declares for that one.
+	ReferencesExisting bool `json:"references_existing,omitempty"`
 	// OverCeiling reports an operation costing more than safety.max_lock_impact allows.
 	OverCeiling bool `json:"over_ceiling,omitempty"`
 	// Shadowed reports an operation performed through a shadow table, whose statements are not what runs.
@@ -557,24 +559,25 @@ func operationOf(allowed engine.Allowance, step plan.Step) operation {
 	}
 
 	return operation{
-		Index:         step.Index,
-		Kind:          step.Op.Kind(),
-		Support:       verdict.Support(),
-		Strategy:      verdict.Strategy(),
-		Reason:        verdict.Reason(),
-		Destroys:      destroyedSubject(step.Op),
-		Rows:          rowsOf(step.Op),
-		Refused:       !allowed.Permits(step.Op),
-		Deferred:      step.Deferred,
-		Statements:    stmts,
-		NoTransaction: standalone,
-		Rewrite:       rewriteOf(step.Rewrite),
-		Lock:          step.Lock(),
-		Declared:      declaredOf(step),
-		RewritesTable: step.Lock() == capability.TableRewrite,
-		Assessed:      step.Assessed,
-		NewTable:      step.Fresh,
-		Shadowed:      step.Shadowed,
+		Index:              step.Index,
+		Kind:               step.Op.Kind(),
+		Support:            verdict.Support(),
+		Strategy:           verdict.Strategy(),
+		Reason:             verdict.Reason(),
+		Destroys:           destroyedSubject(step.Op),
+		Rows:               rowsOf(step.Op),
+		Refused:            !allowed.Permits(step.Op),
+		Deferred:           step.Deferred,
+		Statements:         stmts,
+		NoTransaction:      standalone,
+		Rewrite:            rewriteOf(step.Rewrite),
+		Lock:               step.Lock(),
+		Declared:           declaredOf(step),
+		RewritesTable:      step.Lock() == capability.TableRewrite,
+		Assessed:           step.Assessed,
+		NewTable:           step.New == plan.AllNew,
+		Shadowed:           step.Shadowed,
+		ReferencesExisting: step.New == plan.OwnNew,
 	}
 }
 
@@ -589,7 +592,7 @@ func shownStatements(step plan.Step) []driver.Statement {
 
 // declaredOf is what a rewritten or chunked operation would have cost as declared, and nothing where that is its cost.
 func declaredOf(step plan.Step) capability.LockImpact {
-	if (step.Rewrite == nil && !step.Chunked) || step.Fresh || step.Verdict.Lock() == step.Lock() {
+	if (step.Rewrite == nil && !step.Chunked) || step.New != plan.Existing || step.Verdict.Lock() == step.Lock() {
 		return ""
 	}
 
@@ -1130,6 +1133,8 @@ func (o operation) describeLock(ceiling capability.LockImpact) string {
 		described += " (through a shadow table: the rename at cutover)"
 	case o.NewTable:
 		described += " (on a table this migration creates)"
+	case o.ReferencesExisting:
+		described += " (on a table this migration creates, locking the existing table it references)"
 	case o.Declared != "" && o.Chunks != nil:
 		described += fmt.Sprintf(" (declared %s, one chunk at a time)", o.Declared)
 	case o.Declared != "":

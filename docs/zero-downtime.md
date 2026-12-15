@@ -113,7 +113,7 @@ row describes, and is judged at that row.
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_index | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
 | drop_index | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
-| add_foreign_key | native | `long_exclusive` | `brief_exclusive`, rewritten (`safety.rewrites.not_valid`) | yes |
+| add_foreign_key | native | `long_exclusive`; `brief_exclusive` from a table the migration creates | `brief_exclusive`, rewritten (`safety.rewrites.not_valid`) | yes |
 | drop_foreign_key | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_unique | native | `long_exclusive` | `brief_exclusive`, rewritten (`safety.rewrites.concurrent_index`) | yes |
 | drop_unique | native | `long_exclusive` | `long_exclusive` | **no** |
@@ -166,7 +166,7 @@ row describes, and is judged at that row.
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_index | native | `brief_exclusive` | `brief_exclusive` | yes |
-| add_foreign_key | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_foreign_key | native | `table_rewrite`; `brief_exclusive` from a table the migration creates | `table_rewrite` | from a table the migration creates |
 | drop_foreign_key | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_unique | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_unique | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -220,7 +220,7 @@ Refused on this server:
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_index | native | `brief_exclusive` | `brief_exclusive` | yes |
-| add_foreign_key | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_foreign_key | native | `table_rewrite`; `brief_exclusive` from a table the migration creates | `table_rewrite` | from a table the migration creates |
 | drop_foreign_key | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_unique | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_unique | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -262,7 +262,7 @@ Refused on this server:
 | alter_column, drop default | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_index | native | `long_exclusive` | `long_exclusive` | **no** |
-| add_foreign_key | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
+| add_foreign_key | emulated (table rebuild) | `table_rewrite`; `brief_exclusive` from a table the migration creates | `table_rewrite` | from a table the migration creates |
 | drop_foreign_key | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | add_unique | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_unique | native | `long_exclusive` | `long_exclusive` | **no** |
@@ -575,9 +575,11 @@ of the same engine and version as production: the verdicts are version-dependent
 enough. It reads no table state, so MySQL's table-dependent costs stay at their worst.
 
 A foreign key also locks the table it references. So a key from a new table to one that already
-exists costs its declared verdict, not nothing: `long_exclusive` on PostgreSQL and `table_rewrite`
-on MySQL and SQLite. That is over `brief_exclusive`, so a migration that creates a table with a key
-to an existing one fails `--require-safe` at the default ceiling.
+exists costs what the driver declares for the referenced table, not nothing: `brief_exclusive` on
+every engine, which the lock tables above list as "from a table the migration creates". A migration
+that creates a table with a key to an existing one therefore passes `--require-safe` at the default
+ceiling. The zero-downtime suite holds each engine to that cost under load. An operation whose
+driver declares no such cost is charged its whole verdict.
 
 A `.sql` project passes only at `table_rewrite`, because every `raw` statement is `unknown`.
 

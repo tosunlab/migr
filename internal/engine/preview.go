@@ -263,7 +263,7 @@ func (e *executor) assessFirst(ctx context.Context, at int, compiled plan.Plan) 
 	var failed []error
 
 	for i, step := range compiled.Steps {
-		if step.Rewrite != nil || step.Fresh || step.Verdict.Condition() == "" {
+		if step.Rewrite != nil || step.New != plan.Existing || step.Verdict.Condition() == "" {
 			continue
 		}
 
