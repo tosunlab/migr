@@ -24,6 +24,12 @@ import (
 // moved: MySQL 8.0 refuses to rename a column a check constraint names (error 3959, measured --
 // MariaDB 11.4 allows it and every other constraint kind allows it on every server), so the check
 // has to be gone before the rename below it. The two ends swap together, so the mirror survives.
+//
+// A column is added before one is dropped, the other place the mirror moved: SQLite, MySQL and
+// MariaDB refuse to drop a table's last column (PostgreSQL alone allows a table of none), so
+// replacing a table's only column has to add the new one first. Every constraint over a dropped
+// column is already gone above it and every one over an added column comes after it, so nothing
+// else depends on the swap. The two ends swap together, so the mirror survives.
 
 // core is every operation this differ emits that is not a rename, in the order it emits them.
 var core = []ir.Kind{
@@ -33,11 +39,11 @@ var core = []ir.Kind{
 	ir.KindDropIndex,
 	ir.KindDropUnique,
 	ir.KindDropPrimaryKey,
-	ir.KindDropColumn,
+	ir.KindAddColumn,
 	ir.KindDropTable,
 	ir.KindAlterColumn,
 	ir.KindCreateTable,
-	ir.KindAddColumn,
+	ir.KindDropColumn,
 	ir.KindAddPrimaryKey,
 	ir.KindAddUnique,
 	ir.KindAddIndex,
