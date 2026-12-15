@@ -15,6 +15,11 @@ databases:
     dsn: ./app.db                 # a file path; an empty DSN is refused
 ```
 
+A relative path is read against the directory holding `migr.yaml`, as `migrations.dir` is, not
+against the directory you run migr from. So `migr --config ../app/migr.yaml status` opens
+`../app/app.db`. This holds for a bare path and for a `file:` URI, and keeps the query string. An
+absolute path, `:memory:`, and a URI with `mode=memory` are used as written.
+
 An empty DSN is refused: SQLite reads one as a private temporary database deleted on exit, so every
 migration would apply to a file nobody can find. `:memory:` is allowed, for tests.
 

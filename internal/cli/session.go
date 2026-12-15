@@ -785,7 +785,10 @@ func (t *target) compiler(opts *options) (driver.Driver, error) {
 		return nil, errNoDrivers
 	}
 
-	d, err := opts.drivers.New(t.db.Driver, t.cfg.DriverOptions(t.db))
+	options := t.cfg.DriverOptions(t.db)
+	options.Dir = t.root
+
+	d, err := opts.drivers.New(t.db.Driver, options)
 	if err != nil {
 		return nil, NewExitError(ExitValidation, fmt.Errorf("databases.%s: %w", t.name, err))
 	}
