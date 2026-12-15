@@ -71,7 +71,7 @@ func registerRequireSafe(cmd *cobra.Command, required *bool) {
 func runPlan(cmd *cobra.Command, opts *options, narrow narrowing, safe safety) (err error) {
 	dir := narrow.direction()
 
-	scope, err := narrow.scope(dir)
+	scope, err := narrow.scope(cmd, dir)
 	if err != nil {
 		return NewExitError(ExitValidation, err)
 	}

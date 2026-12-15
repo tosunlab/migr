@@ -168,17 +168,19 @@ func describeStep(dir ir.Direction) string {
 	return "apply the first N pending migrations"
 }
 
-// scope turns the flags into the selector the engine narrows with, refusing two that disagree.
-func (n narrowing) scope(dir ir.Direction) (engine.Scope, error) {
-	if n.step != 0 && n.to != "" {
+// scope turns the flags given into the selector the engine narrows with, refusing two that disagree.
+func (n narrowing) scope(cmd *cobra.Command, dir ir.Direction) (engine.Scope, error) {
+	step, to := cmd.Flags().Changed("step"), cmd.Flags().Changed("to")
+
+	if step && to {
 		return engine.Scope{}, remedy.With(errBothSelectors, "pass --step or --to, not both")
 	}
 
-	if n.step != 0 {
+	if step {
 		return engine.Steps(n.step), nil
 	}
 
-	if n.to != "" {
+	if to {
 		return engine.To(n.to), nil
 	}
 
@@ -191,7 +193,7 @@ func (n narrowing) scope(dir ir.Direction) (engine.Scope, error) {
 
 // runDirection opens the database a command targets and applies or rolls back against it.
 func runDirection(cmd *cobra.Command, opts *options, narrow narrowing, dir ir.Direction) (err error) {
-	scope, err := narrow.scope(dir)
+	scope, err := narrow.scope(cmd, dir)
 	if err != nil {
 		return NewExitError(ExitValidation, err)
 	}

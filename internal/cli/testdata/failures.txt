@@ -18,6 +18,14 @@ migr: 20260727T153000_add_users.sql already claims version 20260727T153000: vers
 migr: a step count must name at least one migration, and -1 names none -- a run that would act on nothing is a mistyped count rather than a request for one
   next: pass --step 1 or more, or leave the flag out to act on every migration
 
+== migr up --step 0: a step count of zero (exit 2)
+migr: a step count must name at least one migration, and 0 names none -- a run that would act on nothing is a mistyped count rather than a request for one
+  next: pass --step 1 or more, or leave the flag out to act on every migration
+
+== migr up --to : a blank version to stop at (exit 2)
+migr: no migration in this run carries that version: the version to stop at is blank
+  next: pass --to a version, as migr status prints them
+
 == migr up --to 20990101T000000: a version to stop at that nothing carries (exit 2)
 migr: no migration in this run carries that version: "20990101T000000" -- this run reconciled 20260727T153000, 20260727T153001. A version that is not one of those is either a typo or a migration this run was never given, and applying every migration or none of them are both worse answers than stopping
   next: pass --to one of the versions above, as migr status prints them
@@ -117,6 +125,14 @@ migr: these migrations declare phases that cannot be carried out in order:
 20260727T153001_contract_email.go: its phase "step1" of "users.email" waits on "nothing", and no migration here declares that step
   next: make each phase wait on a step another migration of the same change declares, in the order the steps run
 
+== migr down --step 0: a step count of zero (exit 2)
+migr: a step count must name at least one migration, and 0 names none -- a run that would act on nothing is a mistyped count rather than a request for one
+  next: pass --step 1 or more, or leave the flag out to act on every migration
+
+== migr down --to : a blank version to stop at (exit 2)
+migr: no migration in this run carries that version: the version to stop at is blank
+  next: pass --to a version, as migr status prints them
+
 == migr down --to 20260727T153000: a version this database does not carry (exit 1)
 migr: this database does not carry that version: "20260727T153000", so it cannot be left at it -- this database carries no migrations at all. Rolling back to a version that is not applied would have to guess whether you meant to stop before it or to undo everything
   next: pass --to a version this database carries, as migr status lists them, or --step to count back
@@ -144,6 +160,14 @@ migr: --step and --to select differently, so a run takes one of them
 == migr plan --step -1: a step count naming nothing (exit 2)
 migr: a step count must name at least one migration, and -1 names none -- a run that would act on nothing is a mistyped count rather than a request for one
   next: pass --step 1 or more, or leave the flag out to act on every migration
+
+== migr plan --step 0: a step count of zero (exit 2)
+migr: a step count must name at least one migration, and 0 names none -- a run that would act on nothing is a mistyped count rather than a request for one
+  next: pass --step 1 or more, or leave the flag out to act on every migration
+
+== migr plan --to : a blank version to stop at (exit 2)
+migr: no migration in this run carries that version: the version to stop at is blank
+  next: pass --to a version, as migr status prints them
 
 == migr plan: the migration lock (exit 3)
 migr: gave up waiting for the migration lock
@@ -275,6 +299,14 @@ migr: seeds/prodution: a subdirectory of the seeds directory holds the seeds of 
 migr: --step and --to select differently, so a run takes one of them
   next: pass --step or --to, not both
 
+== migr seed --step 0: a step count of zero (exit 2)
+migr: a step count must name at least one migration, and 0 names none -- a run that would act on nothing is a mistyped count rather than a request for one
+  next: pass --step 1 or more, or leave the flag out to act on every migration
+
+== migr seed --to : a blank version to stop at (exit 2)
+migr: no migration in this run carries that version: the version to stop at is blank
+  next: pass --to a version, as migr seed status prints them
+
 == migr seed: the migration lock a seed run takes (exit 3)
 migr: gave up waiting for the migration lock
   next: another migr run holds the migration lock: let it finish and run the command again, or wait longer with lock.timeout in migr.yaml or --lock-timeout
@@ -318,6 +350,14 @@ migr: 20260727T153030_imported.sql: this seed declares that it cannot be undone:
 == migr seed down --step 1 --to 20260727T153000: seed down given both selectors (exit 2)
 migr: --step and --to select differently, so a run takes one of them
   next: pass --step or --to, not both
+
+== migr seed down --step 0: seed down given a step count of zero (exit 2)
+migr: a step count must name at least one migration, and 0 names none -- a run that would act on nothing is a mistyped count rather than a request for one
+  next: pass --step 1 or more, or leave the flag out to act on every migration
+
+== migr seed down --to : seed down given a blank version to stop at (exit 2)
+migr: no migration in this run carries that version: the version to stop at is blank
+  next: pass --to a version, as migr seed status prints them
 
 == migr seed down: the migration lock a seed rollback takes (exit 3)
 migr: gave up waiting for the migration lock
