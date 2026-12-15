@@ -52,11 +52,19 @@ func recordOf(t *testing.T, written record) string {
 	return string(contents)
 }
 
+// helperProcess is this test binary run as a bare process that exits or sleeps, which every platform can start.
+func helperProcess(mode string) *stdexec.Cmd {
+	cmd := stdexec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), asProcess+"="+mode)
+
+	return cmd
+}
+
 // deadPID returns a process id nothing is using, by starting one and waiting for it to finish.
 func deadPID(t *testing.T) int {
 	t.Helper()
 
-	done := stdexec.Command("/bin/sh", "-c", "exit 0")
+	done := helperProcess("exit")
 	if err := done.Run(); err != nil {
 		t.Fatalf("running a process to completion: %v", err)
 	}
@@ -74,7 +82,7 @@ func deadPID(t *testing.T) int {
 func longRunning(t *testing.T) int {
 	t.Helper()
 
-	child := stdexec.Command("/bin/sh", "-c", "sleep 60")
+	child := helperProcess("sleep")
 	if err := child.Start(); err != nil {
 		t.Fatalf("starting a long-running process: %v", err)
 	}
