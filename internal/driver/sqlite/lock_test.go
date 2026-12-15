@@ -284,25 +284,18 @@ func TestTwoInMemoryDatabasesDoNotContendBecauseTheyAreTwoDatabases(t *testing.T
 	held(t, second)
 }
 
-func TestALockFileThatCannotBeCreatedIsNotReportedAsContention(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root writes into a directory whose permissions forbid it, so there is nothing to refuse")
-	}
-
-	dir := t.TempDir()
-	path := filepath.Join(dir, "app.db")
+func TestALockFileThatCannotBeOpenedIsNotReportedAsContention(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
 
 	c := open(t, path, driver.Options{LockWait: impatient})
 
-	if err := os.Chmod(dir, 0o500); err != nil {
-		t.Fatalf("chmod: %v", err)
+	if err := os.Mkdir(lockPath(path), 0o700); err != nil {
+		t.Fatalf("putting a directory where the lock file goes: %v", err)
 	}
-
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
 	_, err := c.Lock(t.Context())
 	if err == nil {
-		t.Fatal("Lock succeeded in a directory nothing may be created in")
+		t.Fatal("Lock succeeded where its lock file is a directory")
 	}
 
 	if errors.Is(err, driver.ErrLockTimeout) {

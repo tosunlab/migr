@@ -256,15 +256,16 @@ jobs:
         if: failure()
         run: docker compose -f test/docker-compose.yml ps
 
-  # Windows is a release target. make lint cross-vets every package for it, and this job runs a Go
-  # migration there: the Go adapter's tests build the generated runner and start it, and the runtime
-  # conformance suite runs real migrations both ways through it. Nothing here touches a database:
-  # SQLite's migration lock has no Windows implementation yet (#85).
+  # Windows is a release target. make lint cross-vets every package for it, and this job runs migr
+  # there: the Go adapter's tests build the generated runner and start it, the runtime conformance
+  # suite runs real migrations both ways through it, the SQLite driver's tests hold its LockFileEx
+  # migration lock to what flock does elsewhere (#85), and migr up and down run against SQLite end to
+  # end, a Go migration among them.
   #
   # autocrlf goes off before checkout, or Git rewrites the conformance fixtures to CRLF and every
   # byte-for-byte comparison fails for a reason that is not the code's.
   windows:
-    name: go runtime (windows)
+    name: windows
     runs-on: windows-latest
     steps:
       - name: Keep line endings as committed
@@ -283,6 +284,12 @@ jobs:
 
       - name: Go runtime tests
         run: go test ./internal/runtime/golang/
+
+      - name: SQLite driver tests
+        run: go test ./internal/driver/sqlite/
+
+      - name: migr up and down against SQLite
+        run: go test ./cmd/migr/ -run "TestTheWholeStackAppliesAndRollsBackAgainstSQLite|TestARebuildAppliesAndRollsBackWithoutLosingWhatItDidNotTouch"
 
   # The example projects (M14-T6), each run as its README says against its own compose.yaml, with
   # this commit's migr and SDKs. Ubuntu only, like every job that starts a database.
