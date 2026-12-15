@@ -105,6 +105,35 @@ func TestARenamedColumnTakesEveryStructuredReferenceWithIt(t *testing.T) {
 	}
 }
 
+func TestARenamedColumnTakesItsOwnTablesForeignKeyWithIt(t *testing.T) {
+	cases := []struct {
+		name     string
+		from, to string
+	}{
+		{"the rename", "id", "employee_id"},
+		{"its inverse", "employee_id", "id"},
+	}
+
+	for _, one := range cases {
+		t.Run(one.name, func(t *testing.T) {
+			ops, refused := Diff(staffed(t, one.from), staffed(t, one.to),
+				Renames{Columns: []ColumnRename{{Table: "employees", From: one.from, To: one.to}}})
+
+			if len(refused) != 0 {
+				t.Fatalf("renaming a self-referenced column refused something: %v", describe(refused))
+			}
+
+			if got := kindsOf(ops); !slices.Equal(got, []ir.Kind{ir.KindRenameColumn}) {
+				t.Errorf("renaming the column a table's own foreign key references took %v, "+
+					"want only the rename", got)
+				t.Log("employees.manager_id references employees.id, and every engine repoints a")
+				t.Log("key's referenced columns when the column it points at is renamed, its own")
+				t.Log("table's key included.")
+			}
+		})
+	}
+}
+
 func TestARenamedTableTakesEveryReferenceToItWithIt(t *testing.T) {
 	ops, refused := Diff(both(t), tableRenamedTo(t, "clients"),
 		Renames{Tables: []TableRename{{From: "users", To: "clients"}}})

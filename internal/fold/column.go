@@ -221,6 +221,9 @@ func renamedWithin(table schema.Table, from, to string) schema.Table {
 
 	table.ForeignKeys = mapped(table.ForeignKeys, func(one schema.ForeignKey) schema.ForeignKey {
 		one.Columns = renamedIn(one.Columns, from, to)
+		if one.ReferencesTable == table.Name {
+			one.ReferencesColumns = renamedIn(one.ReferencesColumns, from, to)
+		}
 
 		return one
 	})

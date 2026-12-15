@@ -66,6 +66,7 @@ func (s Diff) Run(t *testing.T) {
 	s.checkSelf(t, before)
 	s.checkProjected(t, before)
 	s.checkRenamed(t)
+	s.checkSelfRenamed(t)
 }
 
 // M11-T5's own done-when is that the command compares the live database to the desired schema, and
@@ -325,7 +326,7 @@ func (s Diff) read(t *testing.T) schema.Snapshot {
 
 // clear drops what every leg of this suite leaves behind, the referencing tables before the keyed one.
 func (s Diff) clear(ctx context.Context) {
-	for _, table := range []string{s.extra(), s.base().child(), s.moved()} {
+	for _, table := range []string{s.extra(), s.base().child(), s.moved(), s.tree()} {
 		stmts, err := s.Driver.Compile(ir.DropTable{Table: table})
 		if err != nil {
 			continue

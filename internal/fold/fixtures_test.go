@@ -220,6 +220,25 @@ func referencedRenamed(t *testing.T) schema.Snapshot {
 	return renamed.Canonical()
 }
 
+// staffed is one table whose foreign key references its own key, the column a rename moves.
+func staffed(t *testing.T, key string) schema.Snapshot {
+	t.Helper()
+
+	return schema.Snapshot{Tables: []schema.Table{{
+		Name: "employees",
+		Columns: []schema.Column{
+			{Name: key, Type: exact(t, "int64")},
+			{Name: "manager_id", Type: exact(t, "int64"), Nullable: true},
+		},
+		PrimaryKey: &schema.PrimaryKey{Name: "employees_pkey", Columns: []string{key}},
+		ForeignKeys: []schema.ForeignKey{{
+			Name: "employees_manager_fk", Columns: []string{"manager_id"},
+			ReferencesTable: "employees", ReferencesColumns: []string{key},
+			OnDelete: schema.ActionSetNull, OnUpdate: schema.ActionNoAction,
+		}},
+	}}}
+}
+
 // comparisons are every pair the round trip in this package is asserted over.
 func comparisons(t *testing.T) []comparison {
 	t.Helper()
@@ -291,6 +310,10 @@ func comparisons(t *testing.T) []comparison {
 			diff.Renames{Tables: []diff.TableRename{{From: "users", To: "clients"}}}},
 		{"a confirmed rename of a column another table references", both(t), referencedRenamed(t),
 			diff.Renames{Columns: []diff.ColumnRename{{Table: "users", From: "id", To: "user_id"}}}},
+		{"a confirmed rename of a column its own table's foreign key references",
+			staffed(t, "id"), staffed(t, "employee_id"),
+			diff.Renames{Columns: []diff.ColumnRename{
+				{Table: "employees", From: "id", To: "employee_id"}}}},
 		{"a confirmed column rename", both(t),
 			changed(both(t), "users", func(table schema.Table) schema.Table {
 				return rewriting(table, "note", func(column schema.Column) schema.Column {
