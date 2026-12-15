@@ -7,6 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/emrebdr/migr/internal/driver"
 	"github.com/emrebdr/migr/internal/engine"
 	"github.com/emrebdr/migr/internal/ir"
 	"github.com/emrebdr/migr/internal/migration"
@@ -19,7 +20,8 @@ var file = migration.Migration{Version: "20260727T153000", Name: "add_users", Ex
 func sourceOf(t *testing.T, body string) *Source {
 	t.Helper()
 
-	return New(fstest.MapFS{file.Filename(): &fstest.MapFile{Data: []byte(body)}}, "postgres")
+	return New(fstest.MapFS{file.Filename(): &fstest.MapFile{Data: []byte(body)}}, "postgres",
+		driver.StandardLexicon)
 }
 
 // emit asks a source for one direction, failing the test when it refuses.
@@ -226,7 +228,8 @@ func TestTheTemplateThisPackageWritesEmitsNothingAndAuthorsNoDown(t *testing.T) 
 }
 
 func TestAMigrationWithNoFileIsReportedByName(t *testing.T) {
-	_, err := New(fstest.MapFS{}, "postgres").Emit(t.Context(), file, ir.Up, engine.ModeApply)
+	_, err := New(fstest.MapFS{}, "postgres", driver.StandardLexicon).Emit(t.Context(), file, ir.Up,
+		engine.ModeApply)
 	if err == nil {
 		t.Fatal("Emit reported success for a file that is not there")
 	}

@@ -140,6 +140,11 @@ type sqliteDriver struct {
 	dir string
 }
 
+// Lexicon is SQLite's dialect: standard '…' with no backslash escapes, and backticks quoting names.
+func (d *sqliteDriver) Lexicon() driver.Lexicon {
+	return driver.Lexicon{Backticks: true}
+}
+
 // Name returns the driver's registered name.
 func (d *sqliteDriver) Name() string {
 	return Name

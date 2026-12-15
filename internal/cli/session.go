@@ -236,7 +236,12 @@ func merge(into, from migration.Declared) {
 func (t *target) sourceFor(ctx context.Context, opts *options, conn driver.Conn,
 	lang config.Language, mine []migration.Migration) (reading, error) {
 	if !needsRuntime(lang) {
-		return reading{source: sql.New(t.fsys, t.db.Driver)}, nil
+		d, err := t.compiler(opts)
+		if err != nil {
+			return reading{}, err
+		}
+
+		return reading{source: sql.New(t.fsys, t.db.Driver, driver.LexiconOf(d))}, nil
 	}
 
 	adapter, err := runnable(lang, opts.runtimes)
