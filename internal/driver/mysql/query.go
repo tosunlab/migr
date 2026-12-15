@@ -64,7 +64,7 @@ func (c *mysqlConn) readOnly(ctx context.Context, q driver.Query) (out driver.Ro
 
 	defer func() { err = errors.Join(err, discard(tx)) }()
 
-	return readText(ctx, tx, q)
+	return readText(ctx, tx, q, c.version.variant)
 }
 
 // allowWrites puts the session back, on a context that outlives whatever canceled the read.
@@ -122,7 +122,7 @@ func (c *mysqlConn) outsideTransaction(sentinel error) error {
 }
 
 // readText runs the statement and renders every value the server returns as text.
-func readText(ctx context.Context, tx *sql.Tx, q driver.Query) (driver.Rows, error) {
+func readText(ctx context.Context, tx *sql.Tx, q driver.Query, variant Variant) (driver.Rows, error) {
 	rows, err := tx.QueryContext(ctx, q.SQL, bindings(q.Args)...)
 	if err != nil {
 		return driver.Rows{}, classifyRead(err)
@@ -130,7 +130,7 @@ func readText(ctx context.Context, tx *sql.Tx, q driver.Query) (driver.Rows, err
 
 	defer rows.Close()
 
-	out, err := collect(rows)
+	out, err := collect(rows, variant)
 	if err != nil {
 		return driver.Rows{}, err
 	}
@@ -139,7 +139,7 @@ func readText(ctx context.Context, tx *sql.Tx, q driver.Query) (driver.Rows, err
 }
 
 // collect renders every row a result carries as text, which is the only shape this driver returns.
-func collect(rows *sql.Rows) (driver.Rows, error) {
+func collect(rows *sql.Rows, variant Variant) (driver.Rows, error) {
 	columns, err := rows.Columns()
 	if err != nil {
 		return driver.Rows{}, fmt.Errorf("%w: naming the columns: %w", ErrQuery, err)
@@ -153,7 +153,7 @@ func collect(rows *sql.Rows) (driver.Rows, error) {
 	out := driver.Rows{Columns: columns, Values: [][]*string{}}
 
 	for rows.Next() {
-		row, err := textRow(rows, columns, kinds)
+		row, err := textRow(rows, columns, kinds, variant)
 		if err != nil {
 			return driver.Rows{}, err
 		}
@@ -188,8 +188,8 @@ func columnKinds(rows *sql.Rows, columns []string) ([]string, error) {
 	return kinds, nil
 }
 
-// textRow scans one row as whatever the server sent and renders each value as text.
-func textRow(rows *sql.Rows, columns, kinds []string) ([]*string, error) {
+// textRow scans one row as whatever the server sent and renders each value as text, as the server variant prints it.
+func textRow(rows *sql.Rows, columns, kinds []string, variant Variant) ([]*string, error) {
 	scanned := make([]any, len(columns))
 	into := make([]any, len(columns))
 
@@ -204,7 +204,7 @@ func textRow(rows *sql.Rows, columns, kinds []string) ([]*string, error) {
 	row := make([]*string, len(columns))
 
 	for i, value := range scanned {
-		text, err := textValue(columns[i], kinds[i], value)
+		text, err := textValue(columns[i], kinds[i], value, variant)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrQuery, err)
 		}
@@ -216,7 +216,7 @@ func textRow(rows *sql.Rows, columns, kinds []string) ([]*string, error) {
 }
 
 // textValue renders one value the way docs/protocol.md §5 carries it, and nil for a null.
-func textValue(column, kind string, value any) (*string, error) {
+func textValue(column, kind string, value any, variant Variant) (*string, error) {
 	switch v := value.(type) {
 	case nil:
 		return nil, nil
@@ -225,9 +225,9 @@ func textValue(column, kind string, value any) (*string, error) {
 	case uint64:
 		return text(strconv.FormatUint(v, 10)), nil
 	case float64:
-		return text(strconv.FormatFloat(v, 'g', -1, 64)), nil
+		return text(serverFloat(v, false, variant)), nil
 	case float32:
-		return text(strconv.FormatFloat(float64(v), 'g', -1, 32)), nil
+		return text(serverFloat(float64(v), true, variant)), nil
 	case []byte:
 		return bytesValue(column, kind, v)
 	case string:

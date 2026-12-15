@@ -34,7 +34,7 @@ func TestEveryValueThisDriverRendersAndTheOneItRefuses(t *testing.T) {
 		"an empty string": {column: "s", kind: "VARCHAR", value: []byte{}, want: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := textValue(c.column, c.kind, c.value)
+			got, err := textValue(c.column, c.kind, c.value, MySQL)
 			if err != nil {
 				t.Fatalf("textValue: %v", err)
 			}
@@ -63,7 +63,7 @@ func TestEveryValueThisDriverRendersAndTheOneItRefuses(t *testing.T) {
 }
 
 func TestBytesTheLibraryCannotNameAreRefusedRatherThanSilentlyRewritten(t *testing.T) {
-	_, err := textValue("mystery", "", []byte{0x00, 0xff})
+	_, err := textValue("mystery", "", []byte{0x00, 0xff}, MySQL)
 	if !errors.Is(err, ErrNotText) {
 		t.Fatalf("textValue returned %v, want %v", err, ErrNotText)
 	}
@@ -72,7 +72,7 @@ func TestBytesTheLibraryCannotNameAreRefusedRatherThanSilentlyRewritten(t *testi
 		t.Errorf("the refusal does not name the column: %v", err)
 	}
 
-	if _, err := textValue("known", "", []byte("hello")); err != nil {
+	if _, err := textValue("known", "", []byte("hello"), MySQL); err != nil {
 		t.Errorf("valid text under an unnamed type was refused: %v", err)
 	}
 
@@ -85,7 +85,7 @@ func TestBytesTheLibraryCannotNameAreRefusedRatherThanSilentlyRewritten(t *testi
 }
 
 func TestAValueOfAGoTypeThisDriverHasNoRenderingForIsRefused(t *testing.T) {
-	_, err := textValue("odd", "INT", struct{}{})
+	_, err := textValue("odd", "INT", struct{}{}, MySQL)
 	if !errors.Is(err, ErrNotText) {
 		t.Fatalf("textValue returned %v, want %v", err, ErrNotText)
 	}
