@@ -57,7 +57,7 @@ type Step struct {
 	Verdict capability.Verdict
 	// Assessed reports a verdict a session has read the table for, rather than declared at its worst.
 	Assessed bool
-	// Fresh reports an operation on a table this migration creates, which nothing can be waiting on.
+	// Fresh reports an operation whose every locked table this migration creates, which nothing can be waiting on.
 	Fresh bool
 	// Shadowed reports an operation performed through a shadow table, whose one lock is the cutover's rename.
 	Shadowed bool
@@ -117,7 +117,7 @@ func (p Planner) Compile(m migration.Migration, dir ir.Direction,
 			return Plan{}, err
 		}
 
-		step.Fresh = created[TableOf(op)]
+		step.Fresh = fresh(op, created)
 		steps = append(steps, p.rewrite(step, created))
 		noteCreated(created, op)
 	}
@@ -222,6 +222,22 @@ func constrainedTable(op ir.Operation) string {
 		return o.Table
 	default:
 		return ""
+	}
+}
+
+// fresh reports an operation every table of which this migration created, a foreign key's referenced table included.
+func fresh(op ir.Operation, created map[string]bool) bool {
+	if !created[TableOf(op)] {
+		return false
+	}
+
+	switch o := op.(type) {
+	case ir.AddForeignKey:
+		return created[o.ReferencesTable]
+	case ir.DropForeignKey:
+		return o.From != nil && created[o.From.ReferencesTable]
+	default:
+		return true
 	}
 }
 

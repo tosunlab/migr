@@ -187,7 +187,7 @@ type operation struct {
 	RewritesTable bool `json:"rewrites_table,omitempty"`
 	// Assessed reports a verdict the session read the table for, rather than one declared at its worst.
 	Assessed bool `json:"assessed,omitempty"`
-	// NewTable reports an operation on a table this migration creates, which blocks nobody whatever it takes.
+	// NewTable reports an operation whose every locked table this migration creates, which blocks nobody whatever it takes.
 	NewTable bool `json:"new_table,omitempty"`
 	// OverCeiling reports an operation costing more than safety.max_lock_impact allows.
 	OverCeiling bool `json:"over_ceiling,omitempty"`

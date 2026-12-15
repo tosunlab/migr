@@ -84,7 +84,10 @@
 // into Step.Verdict -- nil leaves the verdict zero, which is what migr validate offline compiles
 // with. Step.Lock is the one answer a gate and a plan read: nothing for an operation on a
 // table this migration creates, since nothing can be waiting on it; else the rewrite's cost where
-// the step was rewritten; else the verdict's. The verdict itself stays the declaration, so a plan
+// the step was rewritten; else the verdict's. A foreign key also locks the table it references, so
+// it costs nothing only where the migration created both tables; a key from a new table to an
+// existing one costs its verdict, and one dropped without its recorded definition is never free,
+// since nothing says which table it referenced. The verdict itself stays the declaration, so a plan
 // can say what a rewrite saved, and an expansion keeps it. Assessing a verdict against the table is
 // I/O, so it is the preview's (internal/engine) and never Compile's.
 package plan
