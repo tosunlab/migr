@@ -66,7 +66,7 @@ func runSeed(cmd *cobra.Command, opts *options, narrow narrowing) error {
 // runSeedDirection applies or rolls back seeds, or previews either, once every migration has run.
 func runSeedDirection(cmd *cobra.Command, opts *options, narrow narrowing,
 	dir ir.Direction) (err error) {
-	scope, err := narrow.scope(dir)
+	scope, err := narrow.scope(cmd, dir)
 	if err != nil {
 		return NewExitError(ExitValidation, err)
 	}
