@@ -566,4 +566,11 @@
 // trailed the WAL end by 24 MB after 7 seconds without it, and by at most 1 MB with it. A peek asks
 // for a batch's worth of messages past those it already consumed, rather than the whole backlog. And
 // a batch is replayed in one pipelined round trip.
+//
+// PostgreSQL 14 and older send every other table's transaction through the slot as an empty begin and
+// commit, which 15 stopped doing. A capped peek holding only those carries no change, and handing that
+// over as an empty batch reads as caught up: the cutover's catch-up and an unattended run swapped in a
+// copy without the changes past the cap, measured on 14.25 after 30,000 commits to another table. So
+// a capped peek with no change peeks on past it; a batch comes back empty only once the slot is read to
+// where the WAL ended.
 package postgres
