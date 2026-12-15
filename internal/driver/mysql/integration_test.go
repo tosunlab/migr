@@ -28,12 +28,12 @@ type server struct {
 var servers = []server{
 	{
 		name: "mysql80", env: "MIGR_TEST_MYSQL80_DSN",
-		dsn:     "migr:migr@tcp(127.0.0.1:55480)/migr",
+		dsn:     "migr:migr@tcp(127.0.0.1:25480)/migr",
 		variant: MySQL, major: 8, minor: 0,
 	},
 	{
 		name: "mariadb114", env: "MIGR_TEST_MARIADB114_DSN",
-		dsn:     "migr:migr@tcp(127.0.0.1:55411)/migr",
+		dsn:     "migr:migr@tcp(127.0.0.1:25411)/migr",
 		variant: MariaDB, major: 11, minor: 4,
 	},
 }

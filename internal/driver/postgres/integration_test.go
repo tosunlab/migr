@@ -28,13 +28,13 @@ var servers = []struct {
 	{
 		name:  "postgres16",
 		env:   "MIGR_TEST_PG16_DSN",
-		dsn:   "postgres://migr:migr@127.0.0.1:55416/migr?sslmode=disable",
+		dsn:   "postgres://migr:migr@127.0.0.1:25416/migr?sslmode=disable",
 		major: 16,
 	},
 	{
 		name:  "postgres17",
 		env:   "MIGR_TEST_PG17_DSN",
-		dsn:   "postgres://migr:migr@127.0.0.1:55417/migr?sslmode=disable",
+		dsn:   "postgres://migr:migr@127.0.0.1:25417/migr?sslmode=disable",
 		major: 17,
 	},
 }

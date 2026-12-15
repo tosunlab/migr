@@ -5,6 +5,6 @@ migrations:
 databases:
   default:
     driver: postgres
-    dsn: ${DATABASE_URL:-postgres://app:app@localhost:55433/app?sslmode=disable}
+    dsn: ${DATABASE_URL:-postgres://app:app@localhost:25433/app?sslmode=disable}
 validation:
   allow_destructive: [data_transform, drop_column]   # the backfill rewrites a column, the contract drops one

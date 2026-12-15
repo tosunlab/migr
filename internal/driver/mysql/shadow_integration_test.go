@@ -87,7 +87,7 @@ func TestEachServerDeclaresBinlogCaptureAsItIsConfigured(t *testing.T) {
 			logged)
 	}
 
-	plain := openServer(t, server{name: "mysql80", dsn: "migr_plain:migr_plain@tcp(127.0.0.1:55480)/migr"},
+	plain := openServer(t, server{name: "mysql80", dsn: "migr_plain:migr_plain@tcp(127.0.0.1:25480)/migr"},
 		driver.Options{HistoryTable: uniqueName(t)})
 
 	reason := plain.Capabilities().Capture().Reason()
@@ -103,7 +103,7 @@ func TestEachServerDeclaresBinlogCaptureAsItIsConfigured(t *testing.T) {
 }
 
 // sourceRoot is mysql80's root, which granting a privilege needs and migr never does.
-const sourceRoot = "root:migr@tcp(127.0.0.1:55480)/"
+const sourceRoot = "root:migr@tcp(127.0.0.1:25480)/"
 
 // asRoot runs one statement on mysql80 as its root.
 func asRoot(t *testing.T, stmt string) error {
@@ -132,7 +132,7 @@ func TestAUserWithTheReplicationGrantsIsPermittedCaptureOnMySQL(t *testing.T) {
 		}
 	}
 
-	granted := openServer(t, server{name: "mysql80", dsn: "migr_capture:migr_capture@tcp(127.0.0.1:55480)/migr"},
+	granted := openServer(t, server{name: "mysql80", dsn: "migr_capture:migr_capture@tcp(127.0.0.1:25480)/migr"},
 		driver.Options{HistoryTable: uniqueName(t)})
 
 	if fact := granted.Capabilities().Capture(); !fact.Permitted {

@@ -21,7 +21,7 @@ import (
 const dsnEnv = "MIGR_TEST_PG17_DSN"
 
 // defaultDSN matches test/docker-compose.yml's postgres17 service, which make test-integration runs.
-const defaultDSN = "postgres://migr:migr@127.0.0.1:55417/migr?sslmode=disable"
+const defaultDSN = "postgres://migr:migr@127.0.0.1:25417/migr?sslmode=disable"
 
 // historyTable keeps this suite's runs out of the table the driver's own tests use.
 const historyTable = "migr_e2e_migrations"

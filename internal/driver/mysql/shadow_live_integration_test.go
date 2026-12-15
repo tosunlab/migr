@@ -32,14 +32,14 @@ import (
 // shadowServers are the servers a shadow-table migration runs against: a MySQL recording GTIDs, one not, and a MariaDB.
 var shadowServers = []server{
 	servers[0],
-	{name: "mysql80gtid", env: "MIGR_TEST_MYSQL80GTID_DSN", dsn: "migr:migr@tcp(127.0.0.1:55481)/migr",
+	{name: "mysql80gtid", env: "MIGR_TEST_MYSQL80GTID_DSN", dsn: "migr:migr@tcp(127.0.0.1:25481)/migr",
 		variant: MySQL, major: 8, minor: 0},
 	mariadbBinlog,
 }
 
 // mariadbBinlog is the MariaDB writing a row-format binary log, whose positions are domain-server-seq.
 var mariadbBinlog = server{name: "mariadb114binlog", env: "MIGR_TEST_MARIADB114BINLOG_DSN",
-	dsn: "migr:migr@tcp(127.0.0.1:55412)/migr", variant: MariaDB, major: 11, minor: 4}
+	dsn: "migr:migr@tcp(127.0.0.1:25412)/migr", variant: MariaDB, major: 11, minor: 4}
 
 // The staged migration's version, which every derived name carries, and the rows the table starts with.
 const (

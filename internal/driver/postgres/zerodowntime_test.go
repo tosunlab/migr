@@ -18,8 +18,8 @@ import (
 
 // zdServers are the servers the zero-downtime suite holds this driver to; 17 alone permits capture.
 var zdServers = []struct{ name, env, dsn string }{
-	{"postgres16", "MIGR_TEST_PG16_DSN", "postgres://migr:migr@127.0.0.1:55416/migr?sslmode=disable"},
-	{"postgres17", "MIGR_TEST_PG17_DSN", "postgres://migr:migr@127.0.0.1:55417/migr?sslmode=disable"},
+	{"postgres16", "MIGR_TEST_PG16_DSN", "postgres://migr:migr@127.0.0.1:25416/migr?sslmode=disable"},
+	{"postgres17", "MIGR_TEST_PG17_DSN", "postgres://migr:migr@127.0.0.1:25417/migr?sslmode=disable"},
 }
 
 // zdLoad is the suite's load spelled for PostgreSQL, through connections of its own as an application's would be.

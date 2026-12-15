@@ -42,7 +42,7 @@ services:
       POSTGRES_PASSWORD: migr
       POSTGRES_DB: migr
     ports:
-      - "55416:5432"
+      - "25416:5432"
     volumes:
       - ./initdb-pg:/docker-entrypoint-initdb.d:ro
     healthcheck:
@@ -66,7 +66,7 @@ services:
     volumes:
       - ./standby:/standby:ro
     ports:
-      - "55426:5432"
+      - "25426:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U migr -d migr"]
       interval: 1s
@@ -84,7 +84,7 @@ services:
       POSTGRES_PASSWORD: migr
       POSTGRES_DB: migr
     ports:
-      - "55417:5432"
+      - "25417:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U migr -d migr"]
       interval: 1s
@@ -102,7 +102,7 @@ services:
       MYSQL_PASSWORD: migr
       MYSQL_DATABASE: migr
     ports:
-      - "55480:3306"
+      - "25480:3306"
     volumes:
       - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
@@ -126,7 +126,7 @@ services:
       MYSQL_PASSWORD: migr
       MYSQL_DATABASE: migr_lag
     ports:
-      - "55490:3306"
+      - "25490:3306"
     volumes:
       - ./initdb-replica:/docker-entrypoint-initdb.d:ro
     healthcheck:
@@ -147,7 +147,7 @@ services:
       MYSQL_PASSWORD: migr
       MYSQL_DATABASE: migr
     ports:
-      - "55481:3306"
+      - "25481:3306"
     volumes:
       - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
@@ -167,7 +167,7 @@ services:
       MARIADB_PASSWORD: migr
       MARIADB_DATABASE: migr
     ports:
-      - "55411:3306"
+      - "25411:3306"
     volumes:
       - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
@@ -187,7 +187,7 @@ services:
       MARIADB_PASSWORD: migr
       MARIADB_DATABASE: migr
     ports:
-      - "55412:3306"
+      - "25412:3306"
     volumes:
       - ./initdb-mariadb:/docker-entrypoint-initdb.d:ro
     healthcheck:

@@ -11,7 +11,7 @@ import (
 const mysqlDSNEnv = "MIGR_TEST_MYSQL80_DSN"
 
 // mysqlDefaultDSN matches test/docker-compose.yml's mysql80 service.
-const mysqlDefaultDSN = "migr:migr@tcp(127.0.0.1:55480)/migr"
+const mysqlDefaultDSN = "migr:migr@tcp(127.0.0.1:25480)/migr"
 
 func TestPostgreSQLSQLSplitsOnlyWhereItsOwnQuotingEnds(t *testing.T) {
 	checkDialect(t, dialectCase{

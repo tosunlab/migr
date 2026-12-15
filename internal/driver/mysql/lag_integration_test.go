@@ -19,10 +19,10 @@ import (
 
 // The compose source and replica the lag tests use, and the database the replica replicates alone.
 const (
-	lagSourceDSN  = "migr:migr@tcp(127.0.0.1:55480)/migr_lag"
-	lagReplicaDSN = "migr:migr@tcp(127.0.0.1:55490)/migr_lag"
-	replicaRoot   = "root:migr@tcp(127.0.0.1:55490)/"
-	replicaAddr   = "127.0.0.1:55490"
+	lagSourceDSN  = "migr:migr@tcp(127.0.0.1:25480)/migr_lag"
+	lagReplicaDSN = "migr:migr@tcp(127.0.0.1:25490)/migr_lag"
+	replicaRoot   = "root:migr@tcp(127.0.0.1:25490)/"
+	replicaAddr   = "127.0.0.1:25490"
 )
 
 // lagged paces chunks of 25 rows 300ms apart, long enough for the replica to trail a second behind.
