@@ -99,11 +99,11 @@ func TestAProcessIdThatCouldNotBeOneIsNotAlive(t *testing.T) {
 		t.Error("this process reads as gone")
 	}
 
-	if !alive(1) {
-		t.Error("pid 1 reads as gone")
-		t.Log("It is owned by root and signaling it is refused, which is EPERM rather than")
-		t.Log("ESRCH -- measured. Reading a refused signal as gone would take a lock a running")
-		t.Log("process holds, which is the one mistake this check exists to not make.")
+	if !alive(protectedPID) {
+		t.Errorf("pid %d reads as gone", protectedPID)
+		t.Log("It runs, and this process may not signal it (EPERM rather than ESRCH on Unix, measured)")
+		t.Log("or open it freely (ERROR_ACCESS_DENIED on Windows). Reading a refusal as gone would take")
+		t.Log("a lock a running process holds, which is the one mistake this check exists to not make.")
 	}
 }
 
