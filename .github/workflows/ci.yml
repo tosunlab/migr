@@ -3,9 +3,10 @@
 # identical, and means the multi-module loop is inherited for free -- a bare
 # `go test ./...` here would silently skip the nested sdk/go module.
 #
-# macos-latest is not redundant with ubuntu-latest: GitHub's macOS runners ship
-# GNU Make 3.81, so it is the only leg that exercises the 3.81 compatibility the
-# Makefile was written for.
+# The Makefile is written for GNU Make 3.81, the make macOS ships. A pull request holds it to that on
+# an ubuntu leg running every step under 3.81, built by test/ci/make-3.81.sh and cached. macos-latest
+# runs on every push to main and weekly rather than on pull requests: it failed to get a runner at all
+# in 8 of 40 runs (#69), and a check that is red for the runner's sake teaches re-running over reading.
 
 name: CI
 
@@ -14,6 +15,9 @@ on:
     branches: [main]
   # PR branches are covered here; limiting push to main avoids duplicate runs.
   pull_request:
+  # The weekly run is macOS's other chance to report, between pushes to main.
+  schedule:
+    - cron: "0 6 * * 1"
 
 permissions:
   contents: read
@@ -24,13 +28,17 @@ concurrency:
 
 jobs:
   check:
-    name: check (${{ matrix.os }})
+    name: check (${{ matrix.os }}${{ matrix.make && format(', make {0}', matrix.make) || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
       # A failure on one OS must not hide the other's result.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        make: [""]
+        include:
+          - os: ubuntu-latest
+            make: "3.81"
 
     steps:
       - name: Checkout
@@ -63,6 +71,22 @@ jobs:
       - name: Install SDK dependencies
         run: npm ci
         working-directory: sdk/typescript
+
+      - name: Cache GNU Make ${{ matrix.make }}
+        if: matrix.make == '3.81'
+        id: cache-make
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/make-3.81
+          key: gnu-make-3.81-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('test/ci/make-3.81.sh') }}
+
+      - name: Build GNU Make ${{ matrix.make }}
+        if: matrix.make == '3.81' && steps.cache-make.outputs.cache-hit != 'true'
+        run: test/ci/make-3.81.sh "$HOME/.local/make-3.81"
+
+      - name: Use GNU Make ${{ matrix.make }}
+        if: matrix.make == '3.81'
+        run: echo "$HOME/.local/make-3.81/bin" >> "$GITHUB_PATH"
 
       - name: Report toolchain
         run: |
@@ -111,15 +135,15 @@ jobs:
         run: ./bin/migr
 
       # The site deploys from main alone, so a dead link or a page Vue cannot compile fails here, on the
-      # change that broke it. One OS is enough: the build reads files.
+      # change that broke it. One leg is enough: the build reads files.
       - name: Docs
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.make == ''
         run: make docs
 
       # The release job runs .goreleaser.yaml only on a tag, so a config it would refuse is caught here,
-      # on the change that broke it. One OS is enough: the check reads a file.
+      # on the change that broke it. One leg is enough: the check reads a file.
       - name: Release config
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.make == ''
         uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
