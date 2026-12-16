@@ -27,6 +27,13 @@ func baselineProject(t *testing.T) (string, *fake, *driver.Registry) {
 	return dir, f, drivers
 }
 
+// emptySQLProject stages a project in the sql format with no migrations yet, which nothing writes a baseline in.
+func emptySQLProject(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	return project(t)
+}
+
 // recordedWithoutMigrations stages a database migr has run against, under a project that has lost its migrations.
 func recordedWithoutMigrations(t *testing.T) (string, *fake, *driver.Registry) {
 	t.Helper()
@@ -110,6 +117,11 @@ func TestABaselineRecordsTheMigrationThatCreatesTheLiveSchemaSoNothingIsLeftToRu
 
 	if _, _, err := runDiffing(t, dir, actTypes, drivers, "diff", "--check"); err != nil {
 		t.Errorf("a drift check right after a baseline returned %v, want no gap", err)
+	}
+
+	if _, _, err := runDiffing(t, dir, actTypes, drivers, "baseline"); !errors.Is(err, errProjectStarted) {
+		t.Errorf("a second baseline in the same second returned %v, want the project's migrations named", err)
+		t.Log("The version it would claim is the first one's, and a collision is not why it is refused.")
 	}
 }
 

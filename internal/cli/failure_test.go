@@ -193,7 +193,7 @@ var codes = []coded{
 	{name: "baseline", command: "baseline", stage: baselineProject, want: ExitOK, scripted: true},
 	{name: "a baseline of a project that already has migrations", command: "baseline",
 		stage: appliedGoProjectAfterNoon, want: ExitValidation, scripted: true},
-	{name: "a language nothing writes a baseline in", command: "baseline", stage: stagedApplied,
+	{name: "a language nothing writes a baseline in", command: "baseline", stage: emptySQLProject,
 		want: ExitValidation},
 	{name: "a baseline of a database migr already records", command: "baseline",
 		stage: recordedWithoutMigrations, want: ExitRuntime, scripted: true},

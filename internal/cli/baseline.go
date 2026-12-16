@@ -81,11 +81,6 @@ func runBaseline(cmd *cobra.Command, opts *options, name string) error {
 		return err
 	}
 
-	m, err := claim(opts, t, name)
-	if err != nil {
-		return err
-	}
-
 	found, err := t.discovered(opts)
 	if err != nil {
 		return err
@@ -94,6 +89,11 @@ func runBaseline(cmd *cobra.Command, opts *options, name string) error {
 	if len(found) > 0 {
 		return NewExitError(ExitValidation, remedy.With(fmt.Errorf("%w (%s holds %d)", errProjectStarted,
 			t.cfg.Migrations.Dir, len(found)), "use migr diff to write the migration that brings this database in line"))
+	}
+
+	m, err := claim(opts, t, name)
+	if err != nil {
+		return err
 	}
 
 	ops, err := baselineOperations(cmd.Context(), opts, t)
