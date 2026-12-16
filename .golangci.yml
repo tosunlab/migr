@@ -295,6 +295,15 @@ linters:
           - errcheck
           - noctx
 
+      # The diff/fold property test (#35) generates schema pairs from a seeded
+      # PCG: every pair is a pure function of its seed, which is what invariant #8
+      # asks of planning, and a failure names the seed that replays it. Scoped to
+      # the one file and the one rule, so an unseeded rand anywhere else still fails.
+      - path: ^internal/fold/property_test\.go$
+        text: no randomness
+        linters:
+          - forbidigo
+
 formatters:
   enable:
     - gofmt
