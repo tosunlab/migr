@@ -185,6 +185,15 @@ var refusals = map[Kind][]refused{
 		{why: "a required field is empty", op: Raw{SQL: "SELECT 1"}, says: "driver is required"},
 		{why: "a required field is empty", op: Raw{Driver: "postgres"}, says: "sql is required"},
 	},
+	KindSetComment: {
+		{why: "a required field is empty", op: SetComment{Comment: pointerTo("x")},
+			says: "table is required"},
+		{why: "the comment is empty", op: SetComment{Table: "users", Comment: pointerTo("")},
+			says: "is empty"},
+		{why: "the recorded comment is empty", op: SetComment{
+			Table: "users", From: &CommentDef{Comment: pointerTo("")},
+		}, says: "is empty"},
+	},
 	KindDataCopy: {
 		{why: "a table is copied into itself", op: DataCopy{From: "a", To: "a",
 			Columns: []CopyColumn{{From: "id", To: "id"}}}, says: "into itself"},

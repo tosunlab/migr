@@ -42,6 +42,7 @@ var declared = map[ir.Kind]capability.LockImpact{
 	ir.KindAddIndex:       capability.LongExclusive,
 	ir.KindAddUnique:      capability.LongExclusive,
 	ir.KindAlterColumn:    capability.TableRewrite,
+	ir.KindSetComment:     capability.BriefExclusive,
 	ir.KindAddCheck:       capability.TableRewrite,
 	ir.KindAddForeignKey:  capability.TableRewrite,
 	ir.KindAddPrimaryKey:  capability.TableRewrite,

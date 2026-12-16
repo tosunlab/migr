@@ -66,6 +66,11 @@ var core = []ir.Kind{
 // so drop_check goes above rename_column -- which is also what MySQL 8.0 requires. Everything else a
 // drop records is a column list read off the renamed schema, so those go below it.
 
+// set_comment is self-inverse too, and follows the renames' rule from the other end: it comes last
+// going forward, after every table and column it may name has been created, added or renamed, so
+// ir.ReverseAll puts it first coming back -- while each of those still exists under the name it
+// names, before the drops and the renames back that the rollback then performs.
+
 // order is every operation this differ emits, in the order it emits them.
 var order = slices.Concat(
 	core[:1],
@@ -73,6 +78,7 @@ var order = slices.Concat(
 	core[1:2],
 	[]ir.Kind{ir.KindRenameColumn},
 	core[2:],
+	[]ir.Kind{ir.KindSetComment},
 )
 
 // neverEmitted names every operation this differ does not propose, and why it does not.

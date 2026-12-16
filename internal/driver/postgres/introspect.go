@@ -20,7 +20,8 @@ import (
 // would otherwise propose dropping -- their indexes go with them, not being reported independently.
 const (
 	relationQuery = `
-SELECT c.relkind::text, c.relname, coalesce(pg_get_viewdef(c.oid), ''), c.relispartition
+SELECT c.relkind::text, c.relname, coalesce(pg_get_viewdef(c.oid), ''), c.relispartition,
+       coalesce(obj_description(c.oid, 'pg_class'), '')
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
  WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p', 'v', 'm') AND c.relname NOT IN ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -29,7 +30,7 @@ SELECT c.relkind::text, c.relname, coalesce(pg_get_viewdef(c.oid), ''), c.relisp
 	columnQuery = `
 SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
        coalesce(pg_get_expr(d.adbin, d.adrelid), ''), a.attgenerated::text, a.attidentity::text,
-       coalesce(co.collname, '')
+       coalesce(co.collname, ''), coalesce(col_description(a.attrelid, a.attnum), '')
   FROM pg_attribute a
   JOIN pg_class c ON c.oid = a.attrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -127,6 +128,8 @@ type relation struct {
 	definition string
 	// partition reports whether it is a partition of another table, which no operation creates.
 	partition bool
+	// comment is the comment the catalog records on it, which an empty string says is none.
+	comment string
 }
 
 // assemble joins what the four probes answered into one snapshot, in the order names sort.
@@ -165,7 +168,7 @@ func viewOf(found relation) schema.View {
 func tableOf(found relation, columns []schema.Column, holds *constrained,
 	carries *indexed,
 ) schema.Table {
-	table := schema.Table{Name: found.name, Columns: columns}
+	table := schema.Table{Name: found.name, Columns: columns, Comment: found.comment}
 
 	if holds != nil {
 		table.PrimaryKey, table.Uniques = holds.key, holds.uniques
@@ -227,7 +230,8 @@ func (c *pgConn) readRelations(ctx context.Context) ([]relation, error) {
 	for rows.Next() {
 		var one relation
 
-		if err := rows.Scan(&one.kind, &one.name, &one.definition, &one.partition); err != nil {
+		if err := rows.Scan(&one.kind, &one.name, &one.definition, &one.partition,
+			&one.comment); err != nil {
 			return nil, c.failedProbe("the relations", err)
 		}
 
@@ -248,12 +252,12 @@ func (c *pgConn) readColumns(ctx context.Context) (map[string][]schema.Column, e
 
 	for rows.Next() {
 		var (
-			table, name, native, recorded, generated, identity, collation string
-			notNull                                                       bool
+			table, name, native, recorded, generated, identity, collation, comment string
+			notNull                                                                bool
 		)
 
 		if err := rows.Scan(&table, &name, &native, &notNull, &recorded, &generated, &identity,
-			&collation); err != nil {
+			&collation, &comment); err != nil {
 			return nil, c.failedProbe("the columns", err)
 		}
 
@@ -262,6 +266,7 @@ func (c *pgConn) readColumns(ctx context.Context) (map[string][]schema.Column, e
 			return nil, err
 		}
 
+		column.Comment = comment
 		held[table] = append(held[table], column)
 	}
 

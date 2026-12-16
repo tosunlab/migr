@@ -56,6 +56,8 @@ func statedBy(op ir.Operation, live *schema.Snapshot) []string {
 		return statedCreateView(o, live)
 	case ir.DropView:
 		return presentView(live, o.View)
+	case ir.SetComment:
+		return statedSetComment(o, live)
 	case ir.DataCopy:
 		return statedDataCopy(o, live)
 	case ir.DataBackfill:
@@ -65,6 +67,41 @@ func statedBy(op ir.Operation, live *schema.Snapshot) []string {
 	default:
 		return nil
 	}
+}
+
+// statedSetComment reports a table or column this schema does not hold, or a comment its recorded prior one denies.
+func statedSetComment(op ir.SetComment, live *schema.Snapshot) []string {
+	table, held := live.Table(op.Table)
+	if !held {
+		return absent("table", op.Table)
+	}
+
+	current := table.Comment
+
+	if op.Column != "" {
+		column, found := liveColumn(live, op.Table, op.Column)
+		if found != nil {
+			return found
+		}
+
+		current = column.Comment
+	}
+
+	if op.From == nil {
+		return nil
+	}
+
+	recorded := ""
+	if op.From.Comment != nil {
+		recorded = *op.From.Comment
+	}
+
+	if recorded == current {
+		return nil
+	}
+
+	return []string{fmt.Sprintf("its recorded prior comment is %q and this schema holds %q, so putting "+
+		"it back would restore something that was never there", recorded, current)}
 }
 
 // statedDropTable reports a table this schema does not hold, or one whose recorded shape it denies.

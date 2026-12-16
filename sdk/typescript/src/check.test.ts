@@ -35,6 +35,15 @@ test("a required identifier is present and is not blank", () => {
   );
 });
 
+test("an empty comment is refused, in the operation and in the one it replaced", () => {
+  assert.match(refusal({ op: "set_comment", table: "", comment: "x" }), /table is required/);
+  assert.match(refusal({ op: "set_comment", table: "users", comment: "" }), /"comment" is empty/);
+  assert.match(
+    refusal({ op: "set_comment", table: "users", from: { comment: "" } }),
+    /"from.comment" is empty/,
+  );
+});
+
 test("a list the operation requires is non-empty and names nothing twice", () => {
   assert.match(
     refusal({ op: "add_index", table: "t", name: "i", columns: [] }),

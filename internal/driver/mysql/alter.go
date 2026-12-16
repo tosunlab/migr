@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/tosunlab/migr/internal/driver"
 	"github.com/tosunlab/migr/internal/ir"
@@ -27,6 +28,59 @@ func compileAlterColumn(op ir.AlterColumn) ([]driver.Statement, error) {
 	}
 
 	return one(alterColumn(op.Table, op.Column) + "DROP DEFAULT"), nil
+}
+
+// columnCommentReason states why a column's comment reaches the database before it becomes a statement.
+const columnCommentReason = "MySQL has no statement that changes a column's comment alone: MODIFY " +
+	"COLUMN restates the whole definition, and every attribute it does not restate is dropped. So " +
+	"the column's type, nullability, default and collation are read from the database first and " +
+	"restated beside the new comment"
+
+// compileSetComment renders a table comment MySQL states directly, and sends a column comment to a session.
+func compileSetComment(op ir.SetComment) ([]driver.Statement, error) {
+	if problem := checkSetComment(op); problem != "" {
+		return nil, refuse(op, problem)
+	}
+
+	if op.Column != "" {
+		return nil, driver.NeedsSession(Name, op.Kind(), columnCommentReason)
+	}
+
+	return one(alterTable(op.Table) + "COMMENT = " + commentLiteral(op.Comment)), nil
+}
+
+// checkSetComment reports why MySQL cannot carry the comment this operation sets.
+func checkSetComment(op ir.SetComment) string {
+	if problem := checkIdentifier("table", op.Table); problem != "" {
+		return problem
+	}
+
+	if op.Column != "" {
+		if problem := checkIdentifier("column", op.Column); problem != "" {
+			return problem
+		}
+	}
+
+	return checkCommentText(op.Comment)
+}
+
+// checkCommentText reports a comment MySQL cannot carry, which is one holding a NUL byte.
+func checkCommentText(comment *string) string {
+	if comment != nil && strings.ContainsRune(*comment, 0) {
+		return "the comment holds a NUL byte, which MySQL reads as the end of the quoted literal " +
+			"and then reports a syntax error"
+	}
+
+	return ""
+}
+
+// commentLiteral renders the comment a table carries, and the empty literal MySQL reads as none.
+func commentLiteral(comment *string) string {
+	if comment == nil {
+		return "''"
+	}
+
+	return quoteLiteral(*comment)
 }
 
 // onlyDropsDefault reports the one alteration that names no value, so needs no type to be spelled.
@@ -89,6 +143,8 @@ type redefinition struct {
 	nullable bool
 	// clause is the rendered DEFAULT, empty where the column is to have none.
 	clause string
+	// comment is the column's comment, empty where the column is to carry none.
+	comment string
 }
 
 // render renders the full redefinition MySQL spells a column change as.
@@ -103,6 +159,10 @@ func (r redefinition) render() string {
 
 	if r.clause != "" {
 		definition += " " + r.clause
+	}
+
+	if r.comment != "" {
+		definition += " COMMENT " + quoteLiteral(r.comment)
 	}
 
 	return alterTable(r.table) + "MODIFY COLUMN " + definition

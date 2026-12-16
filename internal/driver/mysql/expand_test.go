@@ -147,7 +147,7 @@ func TestACatalogRowCarryingAnAttributeARedefinitionWouldLoseIsRefused(t *testin
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := checkRestatableColumn(op, c.found)
+			err := checkRestatableColumn(op.Table, op.Column, c.found)
 
 			if !errors.Is(err, ErrRedefine) {
 				t.Fatalf("the column was accepted, or refused with %v", err)
@@ -189,7 +189,7 @@ func TestAColumnThisDriverCouldHaveCreatedIsRestatedRatherThanRefused(t *testing
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := checkRestatableColumn(op, found); err != nil {
+			if err := checkRestatableColumn(op.Table, op.Column, found); err != nil {
 				t.Errorf("a restatable column was refused: %v", err)
 			}
 		})

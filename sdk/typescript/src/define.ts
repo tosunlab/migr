@@ -48,6 +48,12 @@ export interface ViewDef {
   query: string;
 }
 
+/** CommentDef is the comment a set_comment replaced, whose absent text means there was none. */
+export interface CommentDef {
+  /** The prior comment, absent where there was none. */
+  comment?: string;
+}
+
 /** ColumnState is what a column looked like before an alter_column changed it. */
 export interface ColumnState {
   /** The prior logical type, absent when the alteration left the type alone. */

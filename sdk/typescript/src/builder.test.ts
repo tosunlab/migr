@@ -245,6 +245,17 @@ const chains: Record<Kind, Built> = {
       from: { query: "SELECT id FROM users WHERE active" },
     },
   },
+  set_comment: {
+    chain: (s) =>
+      s.table("users").commentColumn("email", "where receipts go").was("the login").apply(),
+    want: {
+      op: "set_comment",
+      table: "users",
+      column: "email",
+      comment: "where receipts go",
+      from: { comment: "the login" },
+    },
+  },
   raw: {
     chain: (s) => s.raw("postgres", "CREATE EXTENSION pgcrypto").apply(),
     want: { op: "raw", driver: "postgres", sql: "CREATE EXTENSION pgcrypto" },

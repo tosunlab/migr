@@ -272,7 +272,7 @@ func (c *mysqlConn) expandOnto(ctx context.Context, op, moved ir.Operation) ([]d
 		return nil, err
 	}
 
-	if err := c.checkRestatable(ctx, altered, found); err != nil {
+	if err := c.checkRestatable(ctx, altered.Table, altered.Column, found); err != nil {
 		return nil, err
 	}
 

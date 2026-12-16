@@ -33,6 +33,7 @@ export { columns } from "./builder.ts";
 export type {
   AlterChange,
   ColumnChange,
+  CommentChange,
   ForeignKeyChange,
   NewColumn,
   NewTable,
@@ -54,6 +55,7 @@ export type {
   CheckDef,
   ColumnState,
   ColumnsDef,
+  CommentDef,
   ForeignKeyDef,
   TableDef,
   ViewDef,
@@ -90,6 +92,7 @@ export type {
   RenameColumn,
   RenameTable,
   Raw,
+  SetComment,
 } from "./operation.ts";
 
 export { check, checkAll } from "./check.ts";

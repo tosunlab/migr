@@ -79,6 +79,8 @@ export function check(op: Operation): void {
       requireName("view", op.view);
 
       return checkViewDef(op.from);
+    case "set_comment":
+      return checkSetComment(op);
     case "raw":
       requireName("driver", op.driver);
 
@@ -89,6 +91,19 @@ export function check(op: Operation): void {
       return checkDataBackfill(op);
     case "data_transform":
       return checkDataTransform(op);
+  }
+}
+
+/** checkSetComment reports a comment naming no table, or carrying an empty text, new or prior. */
+function checkSetComment(op: Extract<Operation, { op: "set_comment" }>): void {
+  requireName("table", op.table);
+
+  if (op.comment === "") {
+    throw new OperationError('"comment" is empty; omit it to remove the comment');
+  }
+
+  if (op.from?.comment === "") {
+    throw new OperationError('"from.comment" is empty; omit it to record no prior comment');
   }
 }
 

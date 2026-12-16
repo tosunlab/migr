@@ -119,6 +119,7 @@ files are unlinked before the lock is released.
 | create_view | native | `lock_free` | `lock_free` | yes |
 | create_view, or replace | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_view | native | `brief_exclusive` | `brief_exclusive` | yes |
+| set_comment | native | `lock_free` | `lock_free` | yes |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |

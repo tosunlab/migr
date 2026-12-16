@@ -203,6 +203,16 @@ var chains = map[Kind]built{
 		},
 		want: Raw{Driver: "postgres", SQL: "CREATE EXTENSION pgcrypto"},
 	},
+	KindSetComment: {
+		chain: func(s *Schema) *builder {
+			return s.Table("users").
+				CommentColumn("email", "where receipts go").Was("the login").build
+		},
+		want: SetComment{
+			Table: "users", Column: "email", Comment: pointerTo("where receipts go"),
+			From: &CommentDef{Comment: pointerTo("the login")},
+		},
+	},
 	KindDataCopy: {
 		chain: func(s *Schema) *builder {
 			return s.Table("users").CopyInto("users_new",

@@ -36,6 +36,10 @@ var declared = map[ir.Kind]capability.LockImpact{
 
 func TestEveryOperationCostsSomethingThisDriverCanName(t *testing.T) {
 	for _, kind := range ir.Kinds() {
+		if unsupported[kind] {
+			continue
+		}
+
 		want, listed := declared[kind]
 		if !listed {
 			t.Fatalf("%s is an operation this driver's lock table says nothing about", kind)

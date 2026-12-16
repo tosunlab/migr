@@ -62,6 +62,8 @@ func Operations(driver string) ir.Operations {
 		ir.DropPrimaryKey{Table: "legacy", Name: "pk_legacy"},
 		ir.CreateView{View: "active_users", Query: "SELECT id FROM users WHERE active"},
 		ir.DropView{View: "active_users"},
+		ir.SetComment{Table: "users", Column: "email", Comment: new("where receipts go, o'clock"),
+			From: &ir.CommentDef{Comment: new("the login")}},
 		ir.Raw{Driver: driver, SQL: rawFixture},
 		ir.DataCopy{From: "users", To: "users_archive", Columns: []ir.CopyColumn{
 			{From: "id", To: "id"}, {From: "email", To: "email_address"},

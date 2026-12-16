@@ -10,10 +10,10 @@ import (
 )
 
 // Version is the newest irVersion this build reads, which is what the engine states at initialize.
-const Version = 3
+const Version = 4
 
 // supported lists every irVersion this build can read, oldest first: each is a superset of the last.
-var supported = []int{1, 2, Version}
+var supported = []int{1, 2, 3, Version}
 
 // ErrNoVersion reports an IR document that carries no irVersion at all.
 var ErrNoVersion = errors.New(`document has no "irVersion" field`)

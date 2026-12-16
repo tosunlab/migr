@@ -121,6 +121,18 @@ func TestAddOperationsPairWithTheirDrops(t *testing.T) {
 			op:   CreateView{View: "v", Query: "SELECT 1"},
 			want: DropView{View: "v"},
 		},
+		{
+			name: "set_comment",
+			op: SetComment{Table: "users", Column: "email", Comment: new("new"),
+				From: &CommentDef{Comment: new("old")}},
+			want: SetComment{Table: "users", Column: "email", Comment: new("old"),
+				From: &CommentDef{Comment: new("new")}},
+		},
+		{
+			name: "set_comment on what had none",
+			op:   SetComment{Table: "users", Comment: new("people"), From: &CommentDef{}},
+			want: SetComment{Table: "users", From: &CommentDef{Comment: new("people")}},
+		},
 	}
 
 	for _, tt := range tests {
@@ -193,6 +205,7 @@ func TestDropsAreIrreversibleWithoutPriorState(t *testing.T) {
 		{name: "drop_check", op: DropCheck{Table: "orders", Name: "ck"}, want: "check expression"},
 		{name: "drop_primary_key", op: DropPrimaryKey{Table: "legacy"}, want: "primary key definition"},
 		{name: "drop_view", op: DropView{View: "v"}, want: "view query"},
+		{name: "set_comment", op: SetComment{Table: "users", Comment: new("people")}, want: "prior comment"},
 	}
 
 	for _, tt := range drops {

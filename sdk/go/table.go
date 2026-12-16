@@ -394,3 +394,50 @@ func (t *Table) CopyInto(to string, columns ...CopyColumn) *Table {
 
 	return t
 }
+
+// Comment sets or replaces the table's own comment, which Was or WasNone makes reversible.
+func (t *Table) Comment(text string) *CommentChange {
+	return t.comment(&SetComment{Table: t.name, Comment: &text})
+}
+
+// CommentColumn sets or replaces a column's comment, which Was or WasNone makes reversible.
+func (t *Table) CommentColumn(column, text string) *CommentChange {
+	return t.comment(&SetComment{Table: t.name, Column: column, Comment: &text})
+}
+
+// Uncomment removes the table's own comment, which Was or WasNone makes reversible.
+func (t *Table) Uncomment() *CommentChange {
+	return t.comment(&SetComment{Table: t.name})
+}
+
+// UncommentColumn removes a column's comment, which Was or WasNone makes reversible.
+func (t *Table) UncommentColumn(column string) *CommentChange {
+	return t.comment(&SetComment{Table: t.name, Column: column})
+}
+
+// comment adds one set_comment and hands back the change that records what it replaced.
+func (t *Table) comment(op *SetComment) *CommentChange {
+	t.build.add(op)
+
+	return &CommentChange{Table: t, op: op}
+}
+
+// CommentChange is a comment being set or removed, and what it may record about the one it replaced.
+type CommentChange struct {
+	*Table
+	op *SetComment
+}
+
+// Was records the comment this change replaced, without which it cannot be undone.
+func (c *CommentChange) Was(prior string) *Table {
+	c.op.From = &CommentDef{Comment: &prior}
+
+	return c.Table
+}
+
+// WasNone records that there was no comment before, which is what inverts setting one.
+func (c *CommentChange) WasNone() *Table {
+	c.op.From = &CommentDef{}
+
+	return c.Table
+}

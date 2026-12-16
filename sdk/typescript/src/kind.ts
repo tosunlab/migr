@@ -21,6 +21,7 @@ export type Kind =
   | "drop_primary_key"
   | "create_view"
   | "drop_view"
+  | "set_comment"
   | "raw"
   | "data_copy"
   | "data_backfill"
@@ -47,6 +48,7 @@ const KINDS = [
   "drop_primary_key",
   "create_view",
   "drop_view",
+  "set_comment",
   "raw",
   "data_copy",
   "data_backfill",
@@ -56,8 +58,15 @@ const KINDS = [
 /** DATA_KINDS are the operations irVersion 2 added, every one of which writes rows rather than schema. */
 const DATA_KINDS: readonly Kind[] = ["data_copy", "data_backfill", "data_transform"];
 
+/** VERSION4_KINDS are the operations irVersion 4 added, each an object the earlier versions could not represent. */
+const VERSION4_KINDS: readonly Kind[] = ["set_comment"];
+
 /** since returns the irVersion that first carries a kind, which an engine must state to read it. */
 export function since(kind: Kind): number {
+  if (VERSION4_KINDS.includes(kind)) {
+    return 4;
+  }
+
   return DATA_KINDS.includes(kind) ? 2 : 1;
 }
 

@@ -29,6 +29,7 @@ const (
 	KindDropPrimaryKey Kind = "drop_primary_key"
 	KindCreateView     Kind = "create_view"
 	KindDropView       Kind = "drop_view"
+	KindSetComment     Kind = "set_comment"
 	KindRaw            Kind = "raw"
 	KindDataCopy       Kind = "data_copy"
 	KindDataBackfill   Kind = "data_backfill"
@@ -45,12 +46,16 @@ var kinds = []Kind{
 	KindAddCheck, KindDropCheck,
 	KindAddPrimaryKey, KindDropPrimaryKey,
 	KindCreateView, KindDropView,
+	KindSetComment,
 	KindRaw,
 	KindDataCopy, KindDataBackfill, KindDataTransform,
 }
 
 // dataKinds are the operations irVersion 2 added, every one of which writes rows rather than schema.
 var dataKinds = []Kind{KindDataCopy, KindDataBackfill, KindDataTransform}
+
+// version4Kinds are the operations irVersion 4 added, each an object the earlier versions recorded as unrepresentable.
+var version4Kinds = []Kind{KindSetComment}
 
 // DataKinds returns every operation that writes rows rather than schema, as a copy.
 func DataKinds() []Kind {
@@ -59,7 +64,10 @@ func DataKinds() []Kind {
 
 // Since returns the irVersion that first carries this kind, which a document must state to hold it.
 func (k Kind) Since() int {
-	if slices.Contains(dataKinds, k) {
+	switch {
+	case slices.Contains(version4Kinds, k):
+		return 4
+	case slices.Contains(dataKinds, k):
 		return 2
 	}
 

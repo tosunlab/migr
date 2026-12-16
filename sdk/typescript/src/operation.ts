@@ -20,6 +20,7 @@ import type {
   CheckDef,
   ColumnState,
   ColumnsDef,
+  CommentDef,
   ForeignKeyDef,
   TableDef,
   ViewDef,
@@ -248,6 +249,19 @@ export interface DropView {
   from?: ViewDef;
 }
 
+/** SetComment sets, replaces or removes the comment on a table, or on one of its columns. */
+export interface SetComment {
+  op: "set_comment";
+  /** The table the comment belongs to, or whose column does. */
+  table: string;
+  /** The column the comment belongs to, omitted for the table's own comment. */
+  column?: string;
+  /** The new comment, omitted to remove it and never empty. */
+  comment?: string;
+  /** The comment this replaced, as an empty object where there was none. */
+  from?: CommentDef;
+}
+
 /** Raw is the driver-scoped escape hatch: SQL run verbatim against the engine it names. */
 export interface Raw {
   op: "raw";
@@ -338,6 +352,7 @@ export type Operation =
   | DropPrimaryKey
   | CreateView
   | DropView
+  | SetComment
   | Raw
   | DataCopy
   | DataBackfill
@@ -421,6 +436,9 @@ const COLUMN_STATE: Shape = [
 /** COPY_COLUMN is one pair data_copy reads and writes. */
 const COPY_COLUMN: Shape = [req("from"), req("to")];
 
+/** COMMENT_DEF is the comment a set_comment replaced, as {} where there was none. */
+const COMMENT_DEF: Shape = [opt("comment")];
+
 /** SHAPES holds every operation's members, in the order docs/ir.md §7.3 lists them. */
 export const SHAPES: Readonly<Record<Kind, Shape>> = {
   create_table: [
@@ -467,6 +485,12 @@ export const SHAPES: Readonly<Record<Kind, Shape>> = {
     opt("from", VIEW_DEF),
   ],
   drop_view: [req("view"), opt("from", VIEW_DEF)],
+  set_comment: [
+    req("table"),
+    opt("column", undefined, EMPTY),
+    opt("comment"),
+    opt("from", COMMENT_DEF),
+  ],
   raw: [req("driver"), req("sql"), opt("no_transaction", undefined, EMPTY)],
   data_copy: [req("from"), req("to"), req("columns", COPY_COLUMN, { list: true })],
   data_backfill: [req("table"), req("column"), req("type"), req("value", DEFAULT)],

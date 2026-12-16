@@ -221,8 +221,9 @@ func TestEveryOperationCompilesAndOnlyTheColumnChangeNeedsADatabase(t *testing.T
 
 		switch {
 		case errors.Is(err, driver.ErrNeedsSession):
-			if kind != ir.KindAlterColumn {
-				t.Errorf("%s asks for a database, and only alter_column has to", kind)
+			if kind != ir.KindAlterColumn && kind != ir.KindSetComment {
+				t.Errorf("%s asks for a database, and only alter_column and a column set_comment have to",
+					kind)
 			}
 
 			emulated++
@@ -236,9 +237,9 @@ func TestEveryOperationCompilesAndOnlyTheColumnChangeNeedsADatabase(t *testing.T
 		}
 	}
 
-	if compiled != len(ir.Kinds())-1 || emulated != 1 {
-		t.Errorf("%d compiled and %d need a database, want %d and 1", compiled, emulated,
-			len(ir.Kinds())-1)
+	if compiled != len(ir.Kinds())-2 || emulated != 2 {
+		t.Errorf("%d compiled and %d need a database, want %d and 2", compiled, emulated,
+			len(ir.Kinds())-2)
 	}
 
 	t.Log("Coverage is derived from ir.Kinds(), so a twenty-first operation fails this the day it is")
@@ -329,6 +330,18 @@ func TestEachOperationIsSpelledTheWayBothServersAccept(t *testing.T) {
 		"alter_column dropping a default alone": {
 			op:   ir.AlterColumn{Table: "users", Column: "n", DropDefault: true},
 			want: "ALTER TABLE `users` ALTER COLUMN `n` DROP DEFAULT;",
+		},
+		"set_comment on a table": {
+			op:   ir.SetComment{Table: "users", Comment: literal("everyone who can sign in")},
+			want: "ALTER TABLE `users` COMMENT = 'everyone who can sign in';",
+		},
+		"set_comment escaping a quote": {
+			op:   ir.SetComment{Table: "users", Comment: literal("o'clock")},
+			want: "ALTER TABLE `users` COMMENT = 'o''clock';",
+		},
+		"set_comment removing a table comment": {
+			op:   ir.SetComment{Table: "users"},
+			want: "ALTER TABLE `users` COMMENT = '';",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

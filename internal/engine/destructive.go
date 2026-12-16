@@ -109,6 +109,12 @@ func Subject(op ir.Operation) string {
 		return o.View
 	case ir.DropView:
 		return o.View
+	case ir.SetComment:
+		if o.Column == "" {
+			return o.Table
+		}
+
+		return qualified(o.Table, o.Column)
 	case ir.Raw:
 		return firstLine(o.SQL)
 	case ir.DataCopy:

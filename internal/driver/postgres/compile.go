@@ -59,6 +59,8 @@ func compile(op ir.Operation) ([]driver.Statement, error) {
 		return compileCreateView(o)
 	case ir.DropView:
 		return compileDropView(o)
+	case ir.SetComment:
+		return compileSetComment(o)
 	case ir.Raw:
 		return compileRaw(o)
 	case ir.DataCopy:
@@ -167,6 +169,50 @@ func checkTableColumn(table, column string) string {
 	}
 
 	return checkIdentifier("column", column)
+}
+
+// compileSetComment renders a comment onto a table or one of its columns, or removes it with NULL.
+func compileSetComment(op ir.SetComment) ([]driver.Statement, error) {
+	if problem := checkSetComment(op); problem != "" {
+		return nil, refuse(op, problem)
+	}
+
+	return one("COMMENT ON " + commentTarget(op) + " IS " + commentText(op.Comment)), nil
+}
+
+// commentTarget names the table or the column a comment is set on, as PostgreSQL spells each.
+func commentTarget(op ir.SetComment) string {
+	if op.Column == "" {
+		return "TABLE " + quote(op.Table)
+	}
+
+	return "COLUMN " + quote(op.Table) + "." + quote(op.Column)
+}
+
+// commentText renders the comment as a string literal, or NULL where there is none to set.
+func commentText(comment *string) string {
+	if comment == nil {
+		return "NULL"
+	}
+
+	return quoteLiteral(*comment)
+}
+
+// checkSetComment reports why PostgreSQL cannot carry a comment, its table or its column.
+func checkSetComment(op ir.SetComment) string {
+	if op.Column == "" {
+		if problem := checkIdentifier("table", op.Table); problem != "" {
+			return problem
+		}
+	} else if problem := checkTableColumn(op.Table, op.Column); problem != "" {
+		return problem
+	}
+
+	if op.Comment != nil {
+		return checkVerbatim("comment", *op.Comment)
+	}
+
+	return ""
 }
 
 // compileRenameColumn renders a column rename, which preserves the data in it.

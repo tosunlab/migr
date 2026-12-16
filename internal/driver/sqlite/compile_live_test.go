@@ -89,6 +89,14 @@ func TestEveryOperationThisDriverCompilesIsAcceptedBySQLite(t *testing.T) {
 	}
 
 	for _, kind := range ir.Kinds() {
+		if unsupported[kind] {
+			if covered[kind] {
+				t.Errorf("%s is refused by this driver and the sequence runs it", kind)
+			}
+
+			continue
+		}
+
 		if covered[kind] == needsRebuild[kind] {
 			t.Errorf("%s is %s and the sequence %s it", kind,
 				refusalOrSupport(needsRebuild[kind]), inclusion(covered[kind]))

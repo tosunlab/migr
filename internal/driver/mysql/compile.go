@@ -59,6 +59,8 @@ func compile(op ir.Operation) ([]driver.Statement, error) {
 		return compileCreateView(o)
 	case ir.DropView:
 		return compileDropView(o)
+	case ir.SetComment:
+		return compileSetComment(o)
 	case ir.Raw:
 		return compileRaw(o)
 	case ir.DataCopy:

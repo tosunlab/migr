@@ -84,6 +84,12 @@ func identities(op ir.Operation) []string {
 		return []string{o.View}
 	case ir.DropView:
 		return []string{o.View}
+	case ir.SetComment:
+		if o.Column == "" {
+			return tableIdentities(o.Table)
+		}
+
+		return tableIdentities(o.Table, o.Column)
 	case ir.DataCopy:
 		return copyIdentities(o)
 	case ir.DataBackfill:

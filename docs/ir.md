@@ -70,18 +70,19 @@ here would create fields that can disagree with their own container.
 
 ### 2.2 `irVersion`
 
-An integer: `1`, `2` or `3`. Each is a **superset** of the one before it. Version 2 added
+An integer: `1`, `2`, `3` or `4`. Each is a **superset** of the one before it. Version 2 added
 [`data_copy`](#data_copy), [`data_backfill`](#data_backfill) and
-[`data_transform`](#data_transform); version 3 added [`raw`](#raw)'s `no_transaction`. So a consumer
-that reads 3 reads every document 1 or 2 can hold.
+[`data_transform`](#data_transform); version 3 added [`raw`](#raw)'s `no_transaction`; version 4
+added [`set_comment`](#set_comment). So a consumer that reads 4 reads every document 1, 2 or 3 can
+hold.
 
 **A producer states the oldest version that carries every operation in the document**: `1` for a
 document of schema operations alone, `2` for one holding a data operation, `3` for one holding a
-`raw` that sets `no_transaction`. A version is therefore a property of an operation's *fields* as
-well as of its kind. A version-1 document keeps its exact bytes, and an engine that reads only 1
-keeps reading it. A document stating a version that does not carry one of its operations —
-`irVersion` 1 holding `data_copy`, or `2` holding `"no_transaction": true` — is refused, naming the
-operation and the version it needs.
+`raw` that sets `no_transaction`, `4` for one holding `set_comment`. A version is therefore a
+property of an operation's *fields* as well as of its kind. A version-1 document keeps its exact
+bytes, and an engine that reads only 1 keeps reading it. A document stating a version that does
+not carry one of its operations — `irVersion` 1 holding `data_copy`, or `2` holding
+`"no_transaction": true` — is refused, naming the operation and the version it needs.
 
 It is the one `camelCase` key in an otherwise `snake_case` format. That is deliberate rather than
 an oversight: both SDKs and every applied migration's checksum name it that way, so renaming the key
@@ -354,6 +355,7 @@ reason. See [§8](#8-reversal).
 | **CheckDef** | `expression` (string) | `drop_check` |
 | **ViewDef** | `query` (string) | `create_view`, `drop_view` |
 | **ColumnState** | `type`, `nullable`, `default`, `no_default` — all optional | `alter_column` |
+| **CommentDef** | `comment` (string, omitted where there was none) | `set_comment` |
 
 `ColumnsDef` is shared by index, unique, and primary key because all three are literally a list of
 columns. That is type reuse, not three spellings of one fact.
@@ -408,6 +410,7 @@ The two never appear on the same operation, so the type is always determined by 
 | [`drop_primary_key`](#drop_primary_key) | no | `add_primary_key` | ColumnsDef |
 | [`create_view`](#create_view) | no | `drop_view`, or a restoring `create_view` | ViewDef |
 | [`drop_view`](#drop_view) | yes | `create_view` | ViewDef |
+| [`set_comment`](#set_comment) | no | itself, restoring `from` | CommentDef |
 | [`raw`](#raw) | yes | *none* | — |
 | [`data_copy`](#data_copy) | no | *none* | — |
 | [`data_backfill`](#data_backfill) | no | *none* | — |
@@ -422,8 +425,8 @@ fills NULLs, so neither overwrites a value. `ir.DestructiveKinds()` is that list
 
 > The set began at seventeen. `drop_unique`, `drop_check` and `drop_primary_key` were added because
 > without them adding one of those constraints could never be rolled back. `irVersion` 1's set is
-> twenty; version 2 added the three data operations, making twenty-three, and version 3 added a
-> field to `raw` and no operation.
+> twenty; version 2 added the three data operations, making twenty-three, version 3 added a
+> field to `raw` and no operation, and version 4 added `set_comment`, making twenty-four.
 
 ### 7.2 Conventions the format does not enforce
 
@@ -1015,6 +1018,42 @@ is information, and dropping one without recording `from` discards it permanentl
   "op": "drop_view",
   "view": "active_users",
   "from": { "query": "SELECT id FROM users WHERE active" }
+}
+```
+
+---
+
+### `set_comment`
+
+Sets, replaces or removes the comment on a table, or on one of its columns. Carried from
+`irVersion` 4.
+
+- **Destructive:** no
+- **Inverse:** a `set_comment` restoring `from.comment`, or removing the comment where `from`
+  records none. Irreversible without `from`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `table` | string | yes | |
+| `column` | string | no | Omitted for the table's own comment. |
+| `comment` | string | no | The new comment. Omitted to remove it. Never empty. |
+| `from` | [CommentDef](#65-recorded-prior-state--the-from-payloads) | no | The comment this replaced, as `{}` where there was none. Required for reversal. |
+
+An empty `comment` is refused, in the operation and in `from`. Every engine that stores comments
+reads an empty one as no comment at all, so allowing it would give one state two spellings, and a
+schema would diff against itself.
+
+A commented table or column is created first and commented after: `create_table` and `add_column`
+carry no comment of their own, so the differ emits `set_comment` after them. Where an engine
+stores no comments, the operation is `Unsupported` there with a reason, never ignored.
+
+```json
+{
+  "op": "set_comment",
+  "table": "users",
+  "column": "email",
+  "comment": "where receipts go",
+  "from": {}
 }
 ```
 

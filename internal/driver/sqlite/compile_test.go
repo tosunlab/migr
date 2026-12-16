@@ -265,7 +265,7 @@ func compilable(t *testing.T) []ir.Operation {
 	var ops []ir.Operation
 
 	for _, kind := range ir.Kinds() {
-		if !needsRebuild[kind] {
+		if !needsRebuild[kind] && !unsupported[kind] {
 			ops = append(ops, representative(t, kind))
 		}
 	}

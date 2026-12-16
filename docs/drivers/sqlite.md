@@ -106,6 +106,7 @@ because it opens no database. A migration holding one can't be resumed part way.
 | create_view | native | `brief_exclusive` | `brief_exclusive` | yes |
 | create_view, or replace | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_view | native | `brief_exclusive` | `brief_exclusive` | yes |
+| set_comment | unsupported | — | — | — |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -114,4 +115,5 @@ because it opens no database. A migration holding one can't be resumed part way.
 Refused on this server:
 
 - **add_column, default evaluated per row (uuid)**: column "nickname" defaults to uuid(), and SQLite links no UUID function: the extension that provides one is not compiled into this library. The hex(randomblob()) idiom would write a generator into the schema rather than name one, so this driver refuses instead -- generate the value in the application, or use string(36)
+- **set_comment**: SQLite stores no comment on a table or a column: its catalog keeps a table's CREATE statement and nothing beside it, so a comment written into that text would be read back as nothing and the next diff would propose it again
 <!-- /migr:lock-table -->

@@ -18,11 +18,21 @@ const storageImpact = capability.LongExclusive
 // rawImpact is permanent rather than pending: the framework cannot know what a raw statement does.
 const rawImpact = capability.LockUnknown
 
+// commentImpact is lock_free: COMMENT ON takes ShareUpdateExclusiveLock, which conflicts with no
+// reader (AccessShareLock) or writer (RowExclusiveLock), so clients doing DML never wait on it.
+//
+// Measured on 16 and 17: inside an open transaction, COMMENT ON TABLE and COMMENT ON COLUMN each took
+// one ShareUpdateExclusiveLock on the table and nothing stronger, and a concurrent INSERT and SELECT
+// on the same table both committed without blocking while the comment's transaction stayed open.
+const commentImpact = capability.LockFree
+
 // lockImpact reports what an operation costs a live database on the server that was detected.
 func (f serverFacts) lockImpact(op ir.Operation) capability.LockImpact {
 	switch o := op.(type) {
 	case ir.CreateTable:
 		return capability.LockFree
+	case ir.SetComment:
+		return commentImpact
 	case ir.CreateView:
 		return viewImpact(o)
 	case ir.AddColumn:
