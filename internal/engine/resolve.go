@@ -382,8 +382,6 @@ func (e *executor) finishResume(ctx context.Context, item queued, settled Resolu
 func (e *executor) resumeChunked(ctx context.Context, item queued, ready prepared,
 	cp history.Checkpoint, ask Repair,
 ) (Resolution, error) {
-	e.from = 0
-
 	if err := checkChunkResume(ready, item.recorded, cp); err != nil {
 		return Resolution{}, e.fail(item, plan.Plan{}, err)
 	}
@@ -462,12 +460,12 @@ func (e *executor) prepareResume(ctx context.Context, item queued, dir ir.Direct
 		return prepared{}, e.fail(item, plan.Plan{}, err)
 	}
 
-	e.from, e.recheck = rec.LastStatement, rec.LastStatement+1
-
 	ready, err := e.compileFor(ctx, item, dir, emitted)
 	if err != nil {
 		return prepared{}, e.fail(item, plan.Plan{}, err)
 	}
+
+	ready.skip, ready.recheck = rec.LastStatement, rec.LastStatement+1
 
 	if ready.sum.IR != rec.Checksum.IR {
 		return prepared{}, e.fail(item, plan.Plan{},

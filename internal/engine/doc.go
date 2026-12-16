@@ -414,8 +414,10 @@
 // so and names the two repairs that are. A migration holding an operation this engine compiles as it
 // runs is not resumable either, for the same reason one layer in.
 //
-// The skip is executor.from, read by exec as the statements it counts through and does not send, so a
-// resume that stops again records an absolute index rather than one relative to itself. Where from
+// The skip is prepared.skip, which perform hands the migration's own migrationRun as its from: exec
+// counts through those statements and does not send them, so a resume that stops again records an
+// absolute index rather than one relative to itself. A migrationRun is made for each migration, so
+// no skip, position or repair outlives the migration it belongs to. Where from
 // equals the whole count -- a dirty row naming every statement, which means the commit or the
 // history write failed -- nothing is executed and the Applied row the bookkeeping never got
 // to is recorded instead.

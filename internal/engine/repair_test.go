@@ -123,13 +123,15 @@ func resumeAt(t *testing.T, answer driver.Repaired) (*recorder, *fakeRepairer, R
 	}
 
 	conn.store.table = true
-	e.batch, e.from, e.recheck = 1, 1, 2
+	e.batch = 1
 
 	ready, err := e.compileFor(t.Context(), queued{migration: migrationAt(t, 0), ordinal: 1}, ir.Up,
 		Emitted{Operations: operations("aBc")})
 	if err != nil {
 		t.Fatalf("compileFor: %v", err)
 	}
+
+	ready.skip, ready.recheck = 1, 2
 
 	run, err := e.perform(t.Context(), ready)
 	if err != nil {
