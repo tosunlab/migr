@@ -111,19 +111,19 @@ func splits(compiled plan.Plan) bool {
 }
 
 // runMigration runs a migration part by part, reporting how many statements a failure left behind.
-func (e *executor) runMigration(ctx context.Context, ready *prepared, rec *history.Record) (int32, error) {
-	e.committed = e.from
+func (m *migrationRun) runMigration(ctx context.Context, ready *prepared, rec *history.Record) (int32, error) {
+	m.committed = m.from
 	parts := partsOf(ready.compiled.Steps)
 
 	for i, p := range parts {
-		if i < len(parts)-1 && p.known && p.last > 0 && p.last <= e.from {
-			e.position = p.last
+		if i < len(parts)-1 && p.known && p.last > 0 && p.last <= m.from {
+			m.position = p.last
 
 			continue
 		}
 
-		if err := e.runPart(ctx, ready, rec, p, i == len(parts)-1); err != nil {
-			return e.durable(err), err
+		if err := m.runPart(ctx, ready, rec, p, i == len(parts)-1); err != nil {
+			return m.durable(err), err
 		}
 	}
 
@@ -131,30 +131,30 @@ func (e *executor) runMigration(ctx context.Context, ready *prepared, rec *histo
 }
 
 // runPart runs one part, in a transaction of its own or bare.
-func (e *executor) runPart(ctx context.Context, ready *prepared, rec *history.Record, p part, last bool) error {
+func (m *migrationRun) runPart(ctx context.Context, ready *prepared, rec *history.Record, p part, last bool) error {
 	if p.transactional {
-		return e.runTransactional(ctx, ready, rec, p, last)
+		return m.runTransactional(ctx, ready, rec, p, last)
 	}
 
-	return e.runBare(ctx, ready, rec, p, last)
+	return m.runBare(ctx, ready, rec, p, last)
 }
 
 // runTransactional runs a part inside one transaction, which commits the row saying how far it got.
-func (e *executor) runTransactional(ctx context.Context, ready *prepared, rec *history.Record, p part,
+func (m *migrationRun) runTransactional(ctx context.Context, ready *prepared, rec *history.Record, p part,
 	last bool,
 ) error {
 	marked := false
 
-	err := e.transact(ctx, func(ctx context.Context) error {
-		if err := e.runPieces(ctx, ready, p); err != nil {
+	err := m.transact(ctx, func(ctx context.Context) error {
+		if err := m.runPieces(ctx, ready, p); err != nil {
 			return err
 		}
 
 		if last {
-			return e.recorder(rec)(ctx)
+			return m.recorder(rec)(ctx)
 		}
 
-		wrote, err := e.markPart(ctx, rec)
+		wrote, err := m.markPart(ctx, rec)
 		marked = wrote
 
 		return err
@@ -163,23 +163,23 @@ func (e *executor) runTransactional(ctx context.Context, ready *prepared, rec *h
 		return err
 	}
 
-	e.advance(ready, rec, marked)
+	m.advance(ready, rec, marked)
 
 	return nil
 }
 
 // runPieces runs what one part holds, compiling a step against the database where it was deferred.
-func (e *executor) runPieces(ctx context.Context, ready *prepared, p part) error {
+func (m *migrationRun) runPieces(ctx context.Context, ready *prepared, p part) error {
 	for _, pc := range p.pieces {
 		if pc.to < 0 {
-			if err := e.runStep(ctx, ready, pc.at); err != nil {
+			if err := m.runStep(ctx, ready, pc.at); err != nil {
 				return err
 			}
 
 			continue
 		}
 
-		if err := e.exec(ctx, ready.compiled.Steps[pc.at].Op, ready.compiled.Steps[pc.at].Statements[pc.from:pc.to]); err != nil {
+		if err := m.exec(ctx, ready.compiled.Steps[pc.at].Op, ready.compiled.Steps[pc.at].Statements[pc.from:pc.to]); err != nil {
 			return err
 		}
 	}
@@ -188,19 +188,19 @@ func (e *executor) runPieces(ctx context.Context, ready *prepared, p part) error
 }
 
 // runBare runs a part outside any transaction, recording how far it got after every statement.
-func (e *executor) runBare(ctx context.Context, ready *prepared, rec *history.Record, p part, last bool) error {
+func (m *migrationRun) runBare(ctx context.Context, ready *prepared, rec *history.Record, p part, last bool) error {
 	for i, pc := range p.pieces {
-		if err := e.exec(ctx, ready.compiled.Steps[pc.at].Op, ready.compiled.Steps[pc.at].Statements[pc.from:pc.to]); err != nil {
+		if err := m.exec(ctx, ready.compiled.Steps[pc.at].Op, ready.compiled.Steps[pc.at].Statements[pc.from:pc.to]); err != nil {
 			return err
 		}
 
 		final := last && i == len(p.pieces)-1
 
-		if e.position <= e.committed && !final {
+		if m.position <= m.committed && !final {
 			continue
 		}
 
-		if err := e.recordBare(ctx, ready, rec, final); err != nil {
+		if err := m.recordBare(ctx, ready, rec, final); err != nil {
 			return err
 		}
 	}
@@ -209,38 +209,38 @@ func (e *executor) runBare(ctx context.Context, ready *prepared, rec *history.Re
 }
 
 // recordBare writes the row after a statement that ran outside a transaction: applied where it was the last.
-func (e *executor) recordBare(ctx context.Context, ready *prepared, rec *history.Record, final bool) error {
+func (m *migrationRun) recordBare(ctx context.Context, ready *prepared, rec *history.Record, final bool) error {
 	if final {
-		if err := e.recorder(rec)(ctx); err != nil {
+		if err := m.recorder(rec)(ctx); err != nil {
 			return err
 		}
 
-		e.committed = e.position
+		m.committed = m.position
 
 		return nil
 	}
 
-	marked, err := e.markPart(ctx, rec)
+	marked, err := m.markPart(ctx, rec)
 	if err != nil {
 		return err
 	}
 
-	e.advance(ready, rec, marked)
+	m.advance(ready, rec, marked)
 
 	return nil
 }
 
 // markPart writes the dirty row saying how far a migration got, where it got further than the last one said.
-func (e *executor) markPart(ctx context.Context, rec *history.Record) (bool, error) {
-	if e.position <= e.committed {
+func (m *migrationRun) markPart(ctx context.Context, rec *history.Record) (bool, error) {
+	if m.position <= m.committed {
 		return false, nil
 	}
 
 	marker := *rec
-	marker.Duration = elapsed(marker.AppliedAt, e.opts.Clock())
+	marker.Duration = elapsed(marker.AppliedAt, m.opts.Clock())
 
-	if err := e.markDirty(ctx, marker, e.position, errSplit); err != nil {
-		return false, fmt.Errorf("recording that statement %d of %s ran: %w", e.position,
+	if err := m.markDirty(ctx, marker, m.position, errSplit); err != nil {
+		return false, fmt.Errorf("recording that statement %d of %s ran: %w", m.position,
 			marker.Version, err)
 	}
 
@@ -248,12 +248,12 @@ func (e *executor) markPart(ctx context.Context, rec *history.Record) (bool, err
 }
 
 // advance notes that what a part ran is committed, and moves the row's ordinal past one it wrote.
-func (e *executor) advance(ready *prepared, rec *history.Record, marked bool) {
-	e.committed = e.position
+func (m *migrationRun) advance(ready *prepared, rec *history.Record, marked bool) {
+	m.committed = m.position
 
 	if marked {
-		e.shift++
-		rec.Ordinal = e.ordinalOf(ready.item)
+		m.shift++
+		rec.Ordinal = m.ordinalOf(ready.item)
 	}
 }
 

@@ -244,13 +244,15 @@ func TestAPartTheRunAlreadyCommittedIsSkippedWholeOnAResume(t *testing.T) {
 	}
 
 	conn.store.table = true
-	e.batch, e.from = 1, 2
+	e.batch = 1
 
 	ready, err := e.compileFor(t.Context(), queued{migration: migrationAt(t, 0), ordinal: 1}, ir.Up,
 		Emitted{Operations: operations("aBc")})
 	if err != nil {
 		t.Fatalf("compileFor: %v", err)
 	}
+
+	ready.skip = 2
 
 	if _, err := e.perform(t.Context(), ready); err != nil {
 		t.Fatalf("perform: %v", err)

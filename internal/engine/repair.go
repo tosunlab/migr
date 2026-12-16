@@ -58,16 +58,16 @@ func rerunnable(err error) bool {
 }
 
 // repairAfter asks the session to clean up after a statement outside any transaction failed, on a context Ctrl-C has not ended.
-func (e *executor) repairAfter(ctx context.Context, op ir.Operation, stmt driver.Statement, err error) error {
-	if e.opts.Repairer == nil || !stmt.NoTransaction {
+func (m *migrationRun) repairAfter(ctx context.Context, op ir.Operation, stmt driver.Statement, err error) error {
+	if m.opts.Repairer == nil || !stmt.NoTransaction {
 		return err
 	}
 
-	bound, cancel := bounded(context.WithoutCancel(ctx), e.opts.ConcurrentTimeout, errConcurrentTimeout)
+	bound, cancel := bounded(context.WithoutCancel(ctx), m.opts.ConcurrentTimeout, errConcurrentTimeout)
 	defer cancel()
 
-	repaired, repairErr := e.opts.Repairer.Repair(bound, op, stmt, driver.AfterFailure, err)
-	e.reportCleanup(stmt, driver.AfterFailure, repaired, repairErr)
+	repaired, repairErr := m.opts.Repairer.Repair(bound, op, stmt, driver.AfterFailure, err)
+	m.reportCleanup(stmt, driver.AfterFailure, repaired, repairErr)
 
 	switch {
 	case repairErr != nil:
@@ -80,49 +80,41 @@ func (e *executor) repairAfter(ctx context.Context, op ir.Operation, stmt driver
 }
 
 // repairBefore asks the session to repair what a stopped run left before a resume reruns its statement, reporting work already done.
-func (e *executor) repairBefore(ctx context.Context, op ir.Operation, stmt driver.Statement) (bool, error) {
-	if e.recheck == 0 || e.position != e.recheck {
+func (m *migrationRun) repairBefore(ctx context.Context, op ir.Operation, stmt driver.Statement) (bool, error) {
+	if m.recheck == 0 || m.position != m.recheck {
 		return false, nil
 	}
 
-	e.recheck = 0
+	m.recheck = 0
 
-	if e.opts.Repairer == nil || !stmt.NoTransaction {
+	if m.opts.Repairer == nil || !stmt.NoTransaction {
 		return false, nil
 	}
 
-	bound, cancel := bounded(ctx, e.opts.ConcurrentTimeout, errConcurrentTimeout)
+	bound, cancel := bounded(ctx, m.opts.ConcurrentTimeout, errConcurrentTimeout)
 	defer cancel()
 
-	repaired, err := e.opts.Repairer.Repair(bound, op, stmt, driver.BeforeResume, nil)
-	e.reportCleanup(stmt, driver.BeforeResume, repaired, err)
+	repaired, err := m.opts.Repairer.Repair(bound, op, stmt, driver.BeforeResume, nil)
+	m.reportCleanup(stmt, driver.BeforeResume, repaired, err)
 
 	if err != nil {
-		return false, fmt.Errorf("repairing what the stopped run left before carrying it on: %w", e.timedOut(bound, err))
+		return false, fmt.Errorf("repairing what the stopped run left before carrying it on: %w", m.timedOut(bound, err))
 	}
 
 	return repaired.Done, nil
 }
 
 // reportCleanup keeps and tells whoever is listening about a repair that ran something, or that failed.
-func (e *executor) reportCleanup(stmt driver.Statement, when driver.RepairTime, repaired driver.Repaired, err error) {
+func (m *migrationRun) reportCleanup(stmt driver.Statement, when driver.RepairTime, repaired driver.Repaired, err error) {
 	if repaired.Action == "" && err == nil {
 		return
 	}
 
-	cleanup := Cleanup{Migration: e.current, Position: e.position, Statement: stmt, When: when,
+	cleanup := Cleanup{Migration: m.current, Position: m.position, Statement: stmt, When: when,
 		Action: repaired.Action, Done: repaired.Done, Err: err}
-	e.repairs = append(e.repairs, cleanup)
+	m.repairs = append(m.repairs, cleanup)
 
-	if e.opts.Repaired != nil {
-		e.opts.Repaired(cleanup)
+	if m.opts.Repaired != nil {
+		m.opts.Repaired(cleanup)
 	}
-}
-
-// takeRepairs returns the running migration's repairs and starts the next one's list empty.
-func (e *executor) takeRepairs() []Cleanup {
-	taken := e.repairs
-	e.repairs = nil
-
-	return taken
 }

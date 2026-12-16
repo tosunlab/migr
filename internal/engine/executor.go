@@ -30,22 +30,32 @@ type executor struct {
 	mode Mode
 	// batch is what every run in this invocation is recorded under.
 	batch int64
-	// position counts statements within one migration, continuing across its runs.
-	position int32
-	// from is how many of a migration's statements a resume skips, and zero for every other run.
-	from int32
-	// current is the migration whose statements are running, which a repair report names.
-	current migration.Migration
-	// repairs are what the running migration's statements were cleaned up after, until its run is reported.
-	repairs []Cleanup
-	// recheck is the position a resume reruns first, where whatever a stopped run left is repaired, and zero for none.
-	recheck int32
-	// committed is how many of a migration's statements are durable, which every part it finishes moves on.
-	committed int32
 	// shift is how many ordinals the rows of chunked runs in progress took beyond their own.
 	shift int32
 	// released reports that this batch's release is recorded, which happens once per batch.
 	released bool
+}
+
+// migrationRun is one migration's statements being run, made afresh for each migration so where one stands never reaches the next.
+type migrationRun struct {
+	*executor
+	// current is the migration whose statements are running, which a repair report names.
+	current migration.Migration
+	// position counts the migration's statements, continuing across its attempts.
+	position int32
+	// from is how many of the migration's statements this attempt skips: a resume's, then whatever a retry left durable.
+	from int32
+	// recheck is the position a resume reruns first, where whatever a stopped run left is repaired, and zero for none.
+	recheck int32
+	// committed is how many of the migration's statements are durable, which every part it finishes moves on.
+	committed int32
+	// repairs are what the migration's statements were cleaned up after.
+	repairs []Cleanup
+}
+
+// running starts the run of one prepared migration, from where a stopped run left it if it is a resume.
+func (e *executor) running(ready prepared) *migrationRun {
+	return &migrationRun{executor: e, current: ready.item.migration, from: ready.skip, recheck: ready.recheck}
 }
 
 // ordinalOf returns the ordinal a queued migration's row is written at, after any chunked run's own.
@@ -162,6 +172,10 @@ type prepared struct {
 	sum checksum.Checksum
 	// direct are the statements the migration runs itself, which only a question ever holds.
 	direct []driver.Query
+	// skip is how many statements a stopped run already ran, which a resume does not send again; zero for any other run.
+	skip int32
+	// recheck is the position a resume reruns first, repairing whatever the stopped run left; zero for any other run.
+	recheck int32
 }
 
 // prepare hashes what a migration emitted, compiles it, and refuses what cannot run atomically.
@@ -200,8 +214,6 @@ func (e *executor) compileFor(_ context.Context, item queued, dir ir.Direction,
 
 // perform runs one prepared migration, recording it inside the transaction it runs in.
 func (e *executor) perform(ctx context.Context, ready prepared) (Run, error) {
-	defer e.clearSkip()
-
 	if ready.compiled.Direction == ir.Up && e.shadows(ready.item.migration) {
 		return e.performShadow(ctx, ready, nil)
 	}
@@ -211,14 +223,14 @@ func (e *executor) perform(ctx context.Context, ready prepared) (Run, error) {
 	}
 
 	rec := e.newRecord(ready)
-	start := e.from
+	run := e.running(ready)
 
 	bound, cancel := e.migrationBound(ctx)
 	defer cancel()
 
 	e.announceRewrites(ready.compiled)
 
-	survived, retried, err := e.runRetrying(bound, &ready, &rec)
+	survived, retried, err := run.runRetrying(bound, &ready, &rec)
 	err = e.timedOut(bound, err)
 
 	if err != nil {
@@ -229,12 +241,12 @@ func (e *executor) perform(ctx context.Context, ready prepared) (Run, error) {
 	return Run{
 		Migration:  ready.item.migration,
 		Ordinal:    rec.Ordinal,
-		Statements: ready.compiled.Len() - start,
+		Statements: ready.compiled.Len() - ready.skip,
 		Started:    rec.AppliedAt,
 		Duration:   rec.Duration,
 		Retries:    retried,
 		Rewritten:  ready.compiled.Rewritten(),
-		Repairs:    e.takeRepairs(),
+		Repairs:    run.repairs,
 	}, nil
 }
 
@@ -254,17 +266,16 @@ func (e *executor) announceRewrites(compiled plan.Plan) {
 }
 
 // runRetrying runs a migration, trying it again after a lock wait spent for as long as the backoff allows.
-func (e *executor) runRetrying(ctx context.Context, ready *prepared, rec *history.Record,
+func (m *migrationRun) runRetrying(ctx context.Context, ready *prepared, rec *history.Record,
 ) (int32, int, error) {
 	var tried attempts
 
 	original := slices.Clone(ready.compiled.Steps)
-	e.current = ready.item.migration
 
 	for {
-		e.position = 0
+		m.position = 0
 
-		survived, err := e.runMigration(ctx, ready, rec)
+		survived, err := m.runMigration(ctx, ready, rec)
 		if err == nil {
 			return 0, tried.retries, nil
 		}
@@ -273,7 +284,7 @@ func (e *executor) runRetrying(ctx context.Context, ready *prepared, rec *histor
 			return survived, tried.retries, notRetriedBare(err)
 		}
 
-		again, waitErr := e.backoff(ctx, &tried, Retry{Migration: ready.item.migration,
+		again, waitErr := m.backoff(ctx, &tried, Retry{Migration: ready.item.migration,
 			Direction: ready.compiled.Direction, Statement: statementOf(err), Err: err})
 		if waitErr != nil {
 			return survived, tried.retries, errors.Join(err, waitErr)
@@ -283,22 +294,17 @@ func (e *executor) runRetrying(ctx context.Context, ready *prepared, rec *histor
 			return survived, tried.retries, tried.exhausted(err)
 		}
 
-		e.rewind(ready, original, survived)
+		m.rewind(ready, original, survived)
 	}
 }
 
 // rewind sets up the next attempt past what survived, compiling again every step the rollback undid.
-func (e *executor) rewind(ready *prepared, original []plan.Step, survived int32) {
-	e.from = survived
+func (m *migrationRun) rewind(ready *prepared, original []plan.Step, survived int32) {
+	m.from = survived
 
-	if e.conn.Capabilities().TransactionalDDL() {
+	if m.conn.Capabilities().TransactionalDDL() {
 		ready.compiled.Steps = restoredAfter(ready.compiled.Steps, original, survived)
 	}
-}
-
-// clearSkip ends a migration's skip with its run, so the next migration in the queue starts at its first statement.
-func (e *executor) clearSkip() {
-	e.from = 0
 }
 
 // restoredAfter keeps every step whose statements all survived and puts the rest back as they were compiled.
@@ -326,7 +332,7 @@ func (e *executor) checkRunnable(ready prepared) error {
 		return nil
 	}
 
-	if int(e.from) >= len(ready.compiled.Statements()) && ready.compiled.Deferred() == 0 {
+	if int(ready.skip) >= len(ready.compiled.Statements()) && ready.compiled.Deferred() == 0 {
 		return fmt.Errorf("%w, so running it would report success for a schema change that never "+
 			"happened", ErrNothingToRun)
 	}
@@ -340,11 +346,11 @@ func nothingToUndo(compiled plan.Plan) bool {
 }
 
 // runStep compiles one operation where it was deferred, and runs the statements it is.
-func (e *executor) runStep(ctx context.Context, ready *prepared, at int) error {
+func (m *migrationRun) runStep(ctx context.Context, ready *prepared, at int) error {
 	step := ready.compiled.Steps[at]
 
 	if step.Deferred {
-		expanded, err := e.expand(ctx, ready.compiled.Migration, step)
+		expanded, err := m.expand(ctx, ready.compiled.Migration, step)
 		if err != nil {
 			return err
 		}
@@ -353,7 +359,7 @@ func (e *executor) runStep(ctx context.Context, ready *prepared, at int) error {
 		step = expanded
 	}
 
-	return e.exec(ctx, step.Op, step.Statements)
+	return m.exec(ctx, step.Op, step.Statements)
 }
 
 // expand compiles one deferred operation, holding it to statements this migration's transaction takes.
@@ -372,45 +378,45 @@ func (e *executor) expand(ctx context.Context, m migration.Migration, step plan.
 }
 
 // durable reports how many of a migration's statements survive a failure in the part it stopped in.
-func (e *executor) durable(err error) int32 {
-	if e.conn.Capabilities().TransactionalDDL() {
-		return e.committed
+func (m *migrationRun) durable(err error) int32 {
+	if m.conn.Capabilities().TransactionalDDL() {
+		return m.committed
 	}
 
-	return max(e.committed, e.reached(err))
+	return max(m.committed, m.reached(err))
 }
 
 // reached reports the position the failing run got to, which is one before the statement that failed.
-func (e *executor) reached(err error) int32 {
+func (m *migrationRun) reached(err error) int32 {
 	var failure *StatementError
 	if errors.As(err, &failure) {
 		return failure.Position - 1
 	}
 
-	return e.position
+	return m.position
 }
 
 // exec runs one operation's statements in order, skipping what has already run and naming the one that failed.
-func (e *executor) exec(ctx context.Context, op ir.Operation, stmts []driver.Statement) error {
+func (m *migrationRun) exec(ctx context.Context, op ir.Operation, stmts []driver.Statement) error {
 	for _, stmt := range stmts {
-		e.position++
+		m.position++
 
-		if e.resumed() {
+		if m.resumed() {
 			continue
 		}
 
-		done, err := e.repairBefore(ctx, op, stmt)
+		done, err := m.repairBefore(ctx, op, stmt)
 		if err != nil {
-			return &StatementError{Position: e.position, Statement: stmt, Err: err}
+			return &StatementError{Position: m.position, Statement: stmt, Err: err}
 		}
 
 		if done {
 			continue
 		}
 
-		if err := e.execBounded(ctx, stmt); err != nil {
-			if err = e.repairAfter(ctx, op, stmt, err); err != nil {
-				return &StatementError{Position: e.position, Statement: stmt, Err: err}
+		if err := m.execBounded(ctx, stmt); err != nil {
+			if err = m.repairAfter(ctx, op, stmt, err); err != nil {
+				return &StatementError{Position: m.position, Statement: stmt, Err: err}
 			}
 		}
 	}
@@ -427,8 +433,8 @@ func (e *executor) execBounded(ctx context.Context, stmt driver.Statement) error
 }
 
 // resumed reports a statement a stopped run already succeeded at, which this run counts but skips.
-func (e *executor) resumed() bool {
-	return e.position <= e.from
+func (m *migrationRun) resumed() bool {
+	return m.position <= m.from
 }
 
 // newRecord builds the row this run will be written as, leaving the store to stamp its outcome.
