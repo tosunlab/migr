@@ -271,26 +271,40 @@ func TestReplacingAViewSaysSo(t *testing.T) {
 	}
 }
 
-func TestAnEnumColumnIsRefusedWhereverItAppears(t *testing.T) {
+func TestAnEnumColumnIsDeferredToTheSessionWhereverItAppears(t *testing.T) {
 	enum := mustType(t, "enum(draft,live)")
+	str := mustType(t, "string(16)")
 	column := ir.Column{Name: "status", Type: enum}
 
 	ops := []ir.Operation{
 		ir.CreateTable{Table: "posts", Columns: []ir.Column{column}},
 		ir.AddColumn{Table: "posts", Column: column},
 		ir.AlterColumn{Table: "posts", Column: "status", Type: &enum},
+		ir.AlterColumn{Table: "posts", Column: "status", Type: &str,
+			From: &ir.ColumnState{Type: &enum}},
+		ir.DropColumn{Table: "posts", Column: "status", From: &column},
+		ir.DropTable{Table: "posts", From: &ir.TableDef{Columns: []ir.Column{column}}},
 	}
 
 	for _, op := range ops {
-		if refusal := refusalFor(t, op); !strings.Contains(refusal.Reason, enumBlocker) {
-			t.Errorf("%s: the refusal %q does not say what supporting it would need",
-				op.Kind(), refusal.Reason)
+		if _, err := compile(op); !errors.Is(err, driver.ErrNeedsSession) {
+			t.Errorf("%s compiled with %v, want it deferred to the session", op.Kind(), err)
 		}
 	}
 
-	t.Log("The refusal is per payload rather than per kind: create_table is supported, and this")
-	t.Log("particular create_table is not. capability.Rule takes the whole operation for exactly")
-	t.Log("this reason, so the declaration can say the same thing.")
+	t.Log("An enum is a type this driver owns per column, created, altered and dropped with it,")
+	t.Log("which Compile alone cannot do -- so these defer to Expand against the database.")
+}
+
+func TestAnArrayOfEnumIsRefusedRatherThanDeferred(t *testing.T) {
+	arrayOfEnum := mustType(t, "array(enum(draft,live))")
+
+	refusal := refusalFor(t, ir.AddColumn{Table: "posts",
+		Column: ir.Column{Name: "tags", Type: arrayOfEnum, Nullable: true}})
+
+	if !strings.Contains(refusal.Reason, "array of an enum") {
+		t.Errorf("the refusal %q does not say an array of an enum is the problem", refusal.Reason)
+	}
 }
 
 func TestAStoredGeneratedColumnRendersItsExpression(t *testing.T) {

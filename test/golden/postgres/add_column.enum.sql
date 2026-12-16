@@ -1,0 +1,1 @@
+-- migr:needs-session add_column: a column's enum type is owned by this driver and created, altered and dropped with the column, which it does against the database

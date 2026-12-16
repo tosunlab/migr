@@ -98,4 +98,8 @@ func (c *pgConn) Close(ctx context.Context) error {
 }
 
 // compile-time proof that this session satisfies the contract every driver's session is held to.
-var _ driver.Conn = (*pgConn)(nil)
+var (
+	_ driver.Conn     = (*pgConn)(nil)
+	_ driver.Expander = (*pgConn)(nil)
+	_ driver.Assessor = (*pgConn)(nil)
+)

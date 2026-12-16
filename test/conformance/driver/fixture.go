@@ -216,7 +216,7 @@ var inexactTypes = map[schema.Kind]string{
 	schema.KindJSON:    "SQLite declares text, json and enum all as text, whose best answer is text",
 	schema.KindTimestampTZ: "MySQL and MariaDB declare timestamp and timestamptz both as " +
 		"datetime(6), whose best answer is timestamp",
-	schema.KindEnum:  "PostgreSQL refuses it outright, so no fixture can carry it on every engine",
+	schema.KindEnum:  "SQLite declares it as text, so it reads back as text, which no other engine does",
 	schema.KindArray: "MySQL and SQLite refuse it outright, so no fixture can carry it on every engine",
 }
 

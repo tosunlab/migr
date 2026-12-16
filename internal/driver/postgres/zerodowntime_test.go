@@ -112,7 +112,7 @@ func (zdLoad) Raw() string {
 	return "SELECT 1"
 }
 
-// Drop drops each named view or table where it exists.
+// Drop drops each named view or table where it exists, and the enum types migr owned on their behalf.
 func (l zdLoad) Drop(ctx context.Context, tables ...string) error {
 	for _, table := range tables {
 		if err := l.pool.exec(ctx, "DROP VIEW IF EXISTS "+quote(table)+" CASCADE"); err != nil &&
@@ -125,8 +125,23 @@ func (l zdLoad) Drop(ctx context.Context, tables ...string) error {
 		}
 	}
 
-	return nil
+	return l.pool.exec(ctx, dropOwnedEnumsSQL)
 }
+
+// dropOwnedEnumsSQL drops every enum type migr marked its own in the namespace, which a table drop leaves behind.
+const dropOwnedEnumsSQL = `DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+           WHERE n.nspname = current_schema() AND t.typtype = 'e'
+             AND coalesce(obj_description(t.oid, 'pg_type'), '') = 'migr: owned enum'
+  LOOP
+    BEGIN
+      EXECUTE 'DROP TYPE IF EXISTS ' || quote_ident(r.typname);
+    EXCEPTION WHEN dependent_objects_still_exist THEN NULL;
+    END;
+  END LOOP;
+END $$;`
 
 // Sum returns the sum of a table's n.
 func (l zdLoad) Sum(ctx context.Context, table string) (int64, error) {

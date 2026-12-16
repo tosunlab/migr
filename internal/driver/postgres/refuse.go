@@ -9,9 +9,6 @@ import (
 	"github.com/tosunlab/migr/internal/schema"
 )
 
-// enumBlocker names what the v1 IR would need before an enum could be supported at all.
-const enumBlocker = "an operation that owns the type"
-
 // refuse builds this driver's refusal to compile an operation, for a reason found in its payload.
 func refuse(op ir.Operation, reason string) error {
 	return driver.Unsupported(Name, op.Kind(), reason)
@@ -61,6 +58,10 @@ func checkColumn(c ir.Column) string {
 
 	field := fmt.Sprintf("column %q", c.Name)
 
+	if c.Type.Kind() == schema.KindEnum {
+		return checkEnumScalar(field, c)
+	}
+
 	if problem := checkType(field, c.Type); problem != "" {
 		return problem
 	}
@@ -70,6 +71,25 @@ func checkColumn(c ir.Column) string {
 	}
 
 	if problem := checkGenerated(field, c.Generated); problem != "" {
+		return problem
+	}
+
+	if c.Comment != nil {
+		return checkVerbatim(field+" comment", *c.Comment)
+	}
+
+	return ""
+}
+
+// checkEnumScalar validates an enum column's payload, which the owned-type path renders, less its deferred type.
+func checkEnumScalar(field string, c ir.Column) string {
+	if c.Generated != nil {
+		return fmt.Sprintf("%s is a generated enum column, which this driver does not carry: it owns "+
+			"the column's enum type and a generated column computes its own value -- do one or the "+
+			"other", field)
+	}
+
+	if problem := checkDefault(field, c.Default); problem != "" {
 		return problem
 	}
 
@@ -99,7 +119,7 @@ func checkGenerated(field string, g *ir.Generated) string {
 func checkType(field string, t schema.Type) string {
 	switch t.Kind() {
 	case schema.KindEnum:
-		return describeEnum(field, t)
+		return describeEnumInArray(field, t)
 	case schema.KindArray:
 		return checkArray(field, t)
 	default:
@@ -107,13 +127,11 @@ func checkType(field string, t schema.Type) string {
 	}
 }
 
-// describeEnum states why an enum needs an object no operation in the v1 IR owns.
-func describeEnum(field string, t schema.Type) string {
-	return fmt.Sprintf("%s is %s, and a PostgreSQL enum is a CREATE TYPE object that no operation "+
-		"in the v1 IR owns: nothing would drop it, so applying a migration, rolling it back, and "+
-		"applying it again fails on a type that already exists. Supporting it needs %s, which is "+
-		"an IR change rather than a driver one; use string(n) with a check constraint meanwhile",
-		field, t, enumBlocker)
+// describeEnumInArray reports a bare enum reaching the type check, which a scalar one is deferred past and only an array's element or a safety net reaches.
+func describeEnumInArray(field string, t schema.Type) string {
+	return fmt.Sprintf("%s is %s: this driver owns one enum type per column, and an array of an enum "+
+		"would need a type shared across its elements that no column owns -- use string(n) with a "+
+		"check constraint", field, t)
 }
 
 // checkArray reports an array PostgreSQL would flatten, or an element it cannot carry.

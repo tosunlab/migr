@@ -43,6 +43,12 @@ const copyGroup = 100
 
 // Shadows reports why an operation cannot be performed through a shadow table on PostgreSQL.
 func (c *pgConn) Shadows(op ir.Operation) error {
+	if _, err := compile(op); errors.Is(err, driver.ErrNeedsSession) {
+		return errors.New("an enum column's type is owned by this driver and created, altered or " +
+			"dropped with the column against the database, which a shadow's CREATE and cutover do not " +
+			"carry -- run an enum change in place rather than through a shadow")
+	}
+
 	switch op.(type) {
 	case ir.AddColumn, ir.DropColumn, ir.AlterColumn, ir.AddIndex, ir.DropIndex, ir.AddCheck, ir.DropCheck,
 		ir.DropUnique:
@@ -1029,10 +1035,26 @@ func (c *pgConn) DropShadow(s driver.Shadow) ([]driver.Statement, error) {
 	return one("DROP TABLE IF EXISTS " + quote(s.Shadow)), nil
 }
 
-// DropRetired returns the statement dropping the retired original, which is nothing where it is gone.
+// DropRetired drops the retired original and any owned enum type the drop leaves with no column of its own.
 func (c *pgConn) DropRetired(s driver.Shadow) ([]driver.Statement, error) {
-	return one("DROP TABLE IF EXISTS " + quote(s.Retired)), nil
+	return []driver.Statement{
+		{SQL: "DROP TABLE IF EXISTS " + quote(s.Retired) + terminator},
+		{SQL: dropOrphanedOwnedEnums},
+	}, nil
 }
+
+// dropOrphanedOwnedEnums drops every enum type migr owns that no table, foreign table or composite type still holds.
+const dropOrphanedOwnedEnums = `DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT t.oid, t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+           WHERE n.nspname = current_schema() AND t.typtype = 'e'
+             AND coalesce(obj_description(t.oid, 'pg_type'), '') = 'migr: owned enum'
+             AND NOT EXISTS (SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+                             WHERE a.atttypid = t.oid AND NOT a.attisdropped
+                               AND c.relkind IN ('r', 'p', 'f', 'c') AND NOT c.relispartition)
+  LOOP EXECUTE 'DROP TYPE IF EXISTS ' || quote_ident(r.typname); END LOOP;
+END $$;`
 
 // compile-time proof that this session changes a table through a shadow.
 var _ driver.Shadower = (*pgConn)(nil)

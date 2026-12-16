@@ -92,22 +92,13 @@ func TestJSONMapsToTheCanonicalRepresentation(t *testing.T) {
 	}
 }
 
-func TestAnEnumIsRefusedForTheObjectNobodyWouldDrop(t *testing.T) {
+func TestABareEnumReachingTheTypeCheckExplainsTheOwnedTypeDesign(t *testing.T) {
 	problem := checkType("column \"status\"", mustType(t, "enum(draft,live)"))
 
-	if problem == "" {
-		t.Fatal("an enum column compiled")
-	}
-
-	if !strings.Contains(problem, enumBlocker) {
-		t.Errorf("the refusal %q does not say what supporting it would need", problem)
-	}
-
-	if strings.Contains(problem, "M3-") {
-		t.Errorf("the refusal %q names a task, and no task will fix this", problem)
-		t.Log("The v1 IR has no operation that owns a CREATE TYPE object, so this is an IR change")
-		t.Log("rather than a driver one. Naming a milestone task would promise work nobody has")
-		t.Log("scheduled and would go stale the moment that task shipped without it.")
+	if !strings.Contains(problem, "one enum type per column") {
+		t.Errorf("the message %q does not explain the owned-type design", problem)
+		t.Log("A scalar enum column is deferred to Expand before the type check, so this message")
+		t.Log("is reached only for an enum inside an array or as a safety net; it says why.")
 	}
 }
 

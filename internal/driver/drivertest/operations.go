@@ -34,6 +34,14 @@ func Variants() []Variant {
 		{Label: "generated_virtual", Op: ir.AddColumn{Table: "users", Column: ir.Column{
 			Name: "email_lower", Type: typeOf("string(255)"), Nullable: true,
 			Generated: &ir.Generated{Expression: "lower(email)", Storage: ir.StorageVirtual}}}},
+		{Label: "enum", Op: ir.AddColumn{Table: "users", Column: ir.Column{
+			Name: "status", Type: typeOf("enum(active,banned)"), Default: ir.Literal("active")}}},
+		{Label: "enum_append", Op: ir.AlterColumn{Table: "users", Column: "status",
+			Type: pointerTo(typeOf("enum(active,banned,deleted)")),
+			From: &ir.ColumnState{Type: pointerTo(typeOf("enum(active,banned)"))}}},
+		{Label: "enum_remove", Op: ir.AlterColumn{Table: "users", Column: "status",
+			Type: pointerTo(typeOf("enum(active)")),
+			From: &ir.ColumnState{Type: pointerTo(typeOf("enum(active,banned)"))}}},
 	}
 }
 

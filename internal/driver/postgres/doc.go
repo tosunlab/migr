@@ -15,7 +15,8 @@
 // Four probes over current_schema(), which is asked for rather than assumed: migr.yaml need not
 // name a schema, and an unset one leaves the search path to the server. Every type this driver emits
 // reads back exactly -- this is the only one of the three engines whose native map has no
-// collisions, and only because it refuses enum outright. Two measurements decided the SQL. Joining
+// collisions. An enum reads back as an exact enum(...) from its labels in enumsortorder, whatever
+// the type is named and whether or not migr owns it. Two measurements decided the SQL. Joining
 // pg_constraint on conindid alone double-counts, because a foreign key's conindid names the index on
 // the *referenced* side, so the parent's own key comes back twice; and generate_subscripts over
 // indkey is 0-based, int2vector's lower bound being zero.
@@ -326,16 +327,25 @@
 // only Docker reaches. The integration run stays: it holds the declaration a live server produced
 // to what that server's driver compiles, which is a different claim.
 //
+// # Enum columns are owned types
+//
+// A PostgreSQL enum is a CREATE TYPE object, which no neutral operation names. This driver owns one
+// enum type per enum column, on that column's behalf: it creates the type with the column and drops
+// it with the column, and marks it with COMMENT ON TYPE 'migr: owned enum' so it never alters or
+// drops a type a user made and shares. The type's name -- a free <table>_<column>, with the first
+// unused numeric suffix -- is never part of the snapshot, so a rename needs no type rename and
+// ColumnType.Equal compares the enum by its labels alone. These operations defer to Expand, which
+// needs the database to pick the name and read ownership: create_table and add_column create the
+// type; drop_column and drop_table drop each owned type nothing else uses; and alter_column either
+// appends labels in place with ALTER TYPE ADD VALUE, where the type is migr's own and this column
+// alone uses it, or rebuilds through text to a fresh owned type. An array of an enum is refused: a
+// type shared across an array's elements is not a type a column can own.
+//
 // # Refusals are per payload, not per kind
 //
-// PostgreSQL supports create_table. It does not support the one with an enum column. Five refusals
-// have that shape, and capability.Rule takes the whole operation so the declaration can say the
-// same thing:
+// PostgreSQL supports create_table. It does not support every payload of it, and capability.Rule
+// takes the whole operation so the declaration can say the same thing:
 //
-//   - an enum type, which needs a CREATE TYPE object no v1 operation owns — nothing would drop it,
-//     so apply, roll back, and apply again fails on a type that already exists. Permanent: the
-//     blocker is an IR change rather than a driver one, so the reason names what is missing rather
-//     than a task
 //   - a uuid column default on a server with no gen_random_uuid, which the declaration knows and
 //     the version-blind compiler does not
 //   - a nested array, because PostgreSQL declares array dimensions and does not enforce them:
@@ -393,7 +403,7 @@
 //	text        text           float32/64    real/double precision     json        jsonb
 //	bool        boolean        decimal(p,s)  numeric(p,s)              binary      bytea
 //	date        date           timestamp     timestamp                 array(of)   <of>[]
-//	time        time           timestamptz   timestamptz               enum(...)   refused
+//	time        time           timestamptz   timestamptz               enum(...)   an owned type
 //
 // json maps to jsonb rather than json: PostgreSQL's json type stores the source text, preserving
 // whitespace, key order, and duplicate keys, so two equal documents are different values and
