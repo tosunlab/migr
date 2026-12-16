@@ -273,7 +273,7 @@ migr: this run reaches a step of a change carried out across deploys, and names 
 
 == migr diff: a language nothing writes a generated migration in (exit 2)
 migr: migrations.language: sql: nothing here writes a generated migration in that language (expected one of: go, typescript). Nor would there be anything to write about: every statement in a .sql migration reaches the database as a raw operation, whose effect on the schema migr cannot read, so the schema those migrations describe cannot be read off them at all
-  next: write the migration by hand: migr diff reads Go and TypeScript projects only
+  next: write the migration by hand: migr generates migrations in Go and TypeScript projects only
 
 == migr diff: a diff over a database with migrations still to run (exit 1)
 migr: this database is not the one the migrations describe -- nothing says which of them it already holds, and a diff folds every migration forward: this database has no migration history table
@@ -310,6 +310,35 @@ migr: 20260727T153000_add_users.sql: what the migrations describe cannot be read
 
 A migration whose effect migr cannot read leaves every schema after it unknowable, and diffing against a partial reading would propose dropping whatever it built. Every .sql migration is one of these
   next: write the change in Go or TypeScript, whose operations migr can read, if this project is to be diffed
+
+== migr baseline: a baseline of a project that already has migrations (exit 2)
+migr: a baseline starts a project, and this one already has migrations (migrations holds 1)
+  next: use migr diff to write the migration that brings this database in line
+
+== migr baseline: a language nothing writes a baseline in (exit 2)
+migr: migrations.language: sql: nothing here writes a generated migration in that language (expected one of: go, typescript). Nor would there be anything to write about: every statement in a .sql migration reaches the database as a raw operation, whose effect on the schema migr cannot read, so the schema those migrations describe cannot be read off them at all
+  next: write the migration by hand: migr generates migrations in Go and TypeScript projects only
+
+== migr baseline: a baseline of a database migr already records (exit 1)
+migr: this database already has a migration history
+  next: use migr diff to write the migration that brings it in line with the migrations
+
+== migr baseline: a baseline of a database holding nothing (exit 1)
+migr: this database holds no table or view, so there is no schema to baseline
+  next: start the project with migr create instead
+
+== migr baseline: a baseline of a database holding what no operation expresses (exit 1)
+migr: this database holds what no migration operation expresses, so a baseline would build something else on every fresh database:
+  create_table on "legacy": its column "body" cannot be carried: its type reads back as unknown (tsvector), which names no logical type at all, so no operation can carry it -- and nothing else on that table is proposed either
+  next: change or drop each object named, or adopt this database by writing its first migration by hand
+
+== migr baseline: a baseline whose migration does not rebuild the database (exit 1)
+migr: this database does not hold the schema the migration describes: closing the gap between the live schema and what 20260727T153000_baseline.go describes would take: add_column scripted.note
+  next: the migration migr wrote, now removed, does not rebuild this database's schema exactly, which is a bug in migr: report it, naming the operations above
+
+== migr baseline: the migration lock a baseline records under (exit 3)
+migr: gave up waiting for the migration lock
+  next: another migr run holds the migration lock: let it finish and run the command again, or wait longer with lock.timeout in migr.yaml or --lock-timeout
 
 == migr seed: a seed run over migrations still to run (exit 1)
 migr: this database is not ready to seed -- none of the 2 migrations has run, and a seed runs against the schema every migration leaves, never between two of them: this database has no migration history table

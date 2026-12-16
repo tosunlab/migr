@@ -135,6 +135,22 @@ Nothing else changes. Each driver's page lists what it supports, what each opera
 database, and what it refuses: [PostgreSQL](drivers/postgres.md),
 [MySQL and MariaDB](drivers/mysql.md), [SQLite](drivers/sqlite.md).
 
+If the database already has tables that migr didn't create, start the project with `migr baseline`
+instead of a first migration. It reads the live schema, writes one migration that creates it, in a
+Go or TypeScript project, and records that migration as applied without running it:
+
+```
+$ migr baseline
+wrote migrations/20260801T090000_baseline.go
+  5 operations: create_table, create_table, add_unique, add_index, add_foreign_key
+recorded it as applied in default (batch 1): the database already holds it, so nothing ran
+```
+
+From then on, `migr up` runs only the migrations you add, and a fresh database built from the
+migrations gets the same schema. `migr baseline` needs a project with no migrations and a database
+with no migr history. It refuses a database that holds something no migration operation expresses,
+such as a column type migr has no logical type for, and names each one.
+
 ## Choose a language
 
 SQL is the quickest start, but a `.sql` migration is raw engine SQL. migr can't read it, so it can't
