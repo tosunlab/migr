@@ -91,6 +91,8 @@ func (f *folder) fold(at int32, op ir.Operation) {
 		f.createView(at, o)
 	case ir.DropView:
 		f.dropView(at, o)
+	case ir.SetComment:
+		f.setComment(at, o)
 	case ir.Raw:
 		f.refuse(at, o.Kind(), o.Driver, unfoldable)
 	case ir.DataCopy:

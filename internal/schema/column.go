@@ -280,6 +280,8 @@ type Column struct {
 	Nullable bool `json:"nullable"`
 	// Default is what the column defaults to, absent where it defaults to nothing.
 	Default *ColumnDefault `json:"default,omitempty"`
+	// Comment is the column's comment, empty where it has none or the engine stores none.
+	Comment string `json:"comment,omitempty"`
 	// Beyond marks a column the v1 operation set cannot express, generated and identity ones alike.
 	Beyond *Unrepresented `json:"beyond,omitempty"`
 }
@@ -311,6 +313,7 @@ func (c Column) Equal(other Column) bool {
 		c.Type.Equal(other.Type) &&
 		c.Nullable == other.Nullable &&
 		c.Default.Equal(other.Default) &&
+		c.Comment == other.Comment &&
 		c.Beyond.Equal(other.Beyond)
 }
 

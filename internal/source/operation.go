@@ -45,6 +45,8 @@ func chainOf(op ir.Operation) (Chain, error) {
 		return createView(o), nil
 	case ir.DropView:
 		return dropView(o), nil
+	case ir.SetComment:
+		return setComment(o), nil
 	case ir.Raw:
 		return Chain{}, ErrNotRenderable
 	case ir.DataCopy, ir.DataBackfill, ir.DataTransform:
@@ -56,7 +58,11 @@ func chainOf(op ir.Operation) (Chain, error) {
 
 // createTable writes a new table, whose key is stated inline rather than as an operation.
 func createTable(op ir.CreateTable) Chain {
-	links := make([]Call, 0, len(op.Columns)+2)
+	links := make([]Call, 0, len(op.Columns)+3)
+
+	if op.Comment != nil {
+		links = append(links, call("Commented", Literal(*op.Comment)))
+	}
 
 	for _, column := range op.Columns {
 		links = append(links, columnLinks(column)...)
@@ -86,6 +92,10 @@ func columnLinks(column ir.Column) []Call {
 		links = append(links, call("Default", defaultArg(column.Default)))
 	}
 
+	if column.Comment != nil {
+		links = append(links, call("Commented", Literal(*column.Comment)))
+	}
+
 	return links
 }
 
@@ -105,6 +115,10 @@ func addColumn(op ir.AddColumn) Chain {
 
 	if op.Column.Default != nil {
 		links = append(links, call("Default", defaultArg(op.Column.Default)))
+	}
+
+	if op.Column.Comment != nil {
+		links = append(links, call("Commented", Literal(*op.Column.Comment)))
 	}
 
 	return table(op.Table, links...)
@@ -245,6 +259,41 @@ func priorQuery(held *ir.ViewDef) []Call {
 	return []Call{call("Was", Literal(held.Query))}
 }
 
+// A comment is set or removed by one of four calls, and the one it replaced is a bare string, an
+// absence stated by WasNone, or nothing -- the same shape both SDKs give it.
+
+// setComment writes a comment being set or removed, and records the one it replaced.
+func setComment(op ir.SetComment) Chain {
+	return table(op.Table, append(commentCall(op), priorComment(op.From)...)...)
+}
+
+// commentCall names the method one set_comment is: with or without text, over a column or the table.
+func commentCall(op ir.SetComment) []Call {
+	switch {
+	case op.Column != "" && op.Comment != nil:
+		return []Call{call("CommentColumn", Name(op.Column), Literal(*op.Comment))}
+	case op.Column != "":
+		return []Call{call("UncommentColumn", Name(op.Column))}
+	case op.Comment != nil:
+		return []Call{call("Comment", Literal(*op.Comment))}
+	default:
+		return []Call{call("Uncomment")}
+	}
+}
+
+// priorComment writes the comment a set_comment recorded: a string, an absence, or nothing.
+func priorComment(held *ir.CommentDef) []Call {
+	if held == nil {
+		return nil
+	}
+
+	if held.Comment == nil {
+		return []Call{call("WasNone")}
+	}
+
+	return []Call{call("Was", Literal(*held.Comment))}
+}
+
 // defaultArg writes a default as the one of the two things it is: a literal, or a neutral function.
 func defaultArg(held *ir.Default) Arg {
 	if held.Literal != nil {
@@ -271,6 +320,10 @@ func columnFields(column ir.Column) []Field {
 		fields = append(fields, Field{Member: "Default", Value: defaultArg(column.Default)})
 	}
 
+	if column.Comment != nil {
+		fields = append(fields, Field{Member: "Comment", Value: Comment(*column.Comment)})
+	}
+
 	return fields
 }
 
@@ -289,6 +342,10 @@ func tableDefFields(held *ir.TableDef) []Field {
 
 	if len(held.PrimaryKey) > 0 {
 		fields = append(fields, Field{Member: "PrimaryKey", Value: Names(held.PrimaryKey)})
+	}
+
+	if held.Comment != nil {
+		fields = append(fields, Field{Member: "Comment", Value: Comment(*held.Comment)})
 	}
 
 	return fields

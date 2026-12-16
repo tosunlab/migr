@@ -107,6 +107,10 @@ func checkCreateTable(op ir.CreateTable) string {
 		return problem
 	}
 
+	if problem := checkCommentText(op.Comment); problem != "" {
+		return problem
+	}
+
 	for _, column := range op.Columns {
 		if problem := checkColumn(column); problem != "" {
 			return problem
@@ -175,7 +179,11 @@ func checkColumn(c ir.Column) string {
 		return problem
 	}
 
-	return checkLabelDefault(field, c.Type, c.Default)
+	if problem := checkLabelDefault(field, c.Type, c.Default); problem != "" {
+		return problem
+	}
+
+	return checkCommentText(c.Comment)
 }
 
 // checkType reports why MySQL cannot carry a logical type, and nothing when it can.

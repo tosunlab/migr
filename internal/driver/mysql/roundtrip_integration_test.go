@@ -129,7 +129,8 @@ func buildScript(t *testing.T, f fixture) ir.Operations {
 	t.Helper()
 
 	return append(ir.Operations{
-		ir.CreateTable{Table: f.users, Columns: usersColumns(t), PrimaryKey: []string{"id"}},
+		ir.CreateTable{Table: f.users, Columns: usersColumns(t), PrimaryKey: []string{"id"},
+			Comment: new("every account")},
 		ir.CreateTable{Table: f.orders, Columns: everyMappableColumn(t)},
 		ir.AddColumn{Table: f.orders, Column: addedNote(t)},
 		ir.AlterColumn{
@@ -189,6 +190,10 @@ func keyedScript(t *testing.T, f fixture) ir.Operations {
 			OrReplace: true,
 			From:      &ir.ViewDef{Query: f.firstViewQuery()},
 		},
+		ir.SetComment{Table: f.orders, Comment: new("probe orders"), From: &ir.CommentDef{}},
+		ir.SetComment{Table: f.orders, Comment: new("probe orders, o'clock"),
+			From: &ir.CommentDef{Comment: new("probe orders")}},
+		ir.SetComment{Table: f.orders, Column: "id", Comment: new("the key"), From: &ir.CommentDef{}},
 	}
 }
 
@@ -263,10 +268,12 @@ func droppedScript(t *testing.T, f fixture) ir.Operations {
 			From:   pointerToColumn(droppedColumn(t)),
 		},
 		ir.RenameTable{From: f.orders, To: f.archive},
-		ir.DropTable{Table: f.archive, From: &ir.TableDef{Columns: archiveColumns(t)}},
+		ir.DropTable{Table: f.archive, From: &ir.TableDef{Columns: archiveColumns(t),
+			Comment: new("probe orders, o'clock")}},
 		ir.DropTable{
 			Table: f.users,
-			From:  &ir.TableDef{Columns: usersColumns(t), PrimaryKey: []string{"id"}},
+			From: &ir.TableDef{Columns: usersColumns(t), PrimaryKey: []string{"id"},
+				Comment: new("every account")},
 		},
 	}
 }
@@ -278,11 +285,11 @@ func script(t *testing.T, f fixture) ir.Operations {
 	return append(buildScript(t, f), teardownScript(t, f)...)
 }
 
-// usersColumns is the referenced table, kept small so the foreign key is the point of it.
+// usersColumns is the referenced table whose id carries a comment the create_table renders inline.
 func usersColumns(t *testing.T) []ir.Column {
 	t.Helper()
 
-	return []ir.Column{{Name: "id", Type: liveType(t, "uuid")}}
+	return []ir.Column{{Name: "id", Type: liveType(t, "uuid"), Comment: new("the surrogate key")}}
 }
 
 // addedNote is the column as add_column adds it, before alter_column widens and pins it.
@@ -316,16 +323,22 @@ func droppedColumn(t *testing.T) ir.Column {
 	}
 }
 
-// archiveColumns is what the table holds when drop_table records it: one column gone, one renamed in.
+// archiveColumns is what drop_table records: one column gone, one renamed in, id's build comment kept.
 func archiveColumns(t *testing.T) []ir.Column {
 	t.Helper()
 
 	var kept []ir.Column
 
 	for _, column := range everyMappableColumn(t) {
-		if column.Name != droppedColumnName {
-			kept = append(kept, column)
+		if column.Name == droppedColumnName {
+			continue
 		}
+
+		if column.Name == "id" {
+			column.Comment = new("the key")
+		}
+
+		kept = append(kept, column)
 	}
 
 	return append(kept, widenedNote(t))

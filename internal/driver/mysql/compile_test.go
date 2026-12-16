@@ -221,8 +221,9 @@ func TestEveryOperationCompilesAndOnlyTheColumnChangeNeedsADatabase(t *testing.T
 
 		switch {
 		case errors.Is(err, driver.ErrNeedsSession):
-			if kind != ir.KindAlterColumn {
-				t.Errorf("%s asks for a database, and only alter_column has to", kind)
+			if kind != ir.KindAlterColumn && kind != ir.KindSetComment {
+				t.Errorf("%s asks for a database, and only alter_column and a column set_comment have to",
+					kind)
 			}
 
 			emulated++
@@ -236,9 +237,9 @@ func TestEveryOperationCompilesAndOnlyTheColumnChangeNeedsADatabase(t *testing.T
 		}
 	}
 
-	if compiled != len(ir.Kinds())-1 || emulated != 1 {
-		t.Errorf("%d compiled and %d need a database, want %d and 1", compiled, emulated,
-			len(ir.Kinds())-1)
+	if compiled != len(ir.Kinds())-2 || emulated != 2 {
+		t.Errorf("%d compiled and %d need a database, want %d and 2", compiled, emulated,
+			len(ir.Kinds())-2)
 	}
 
 	t.Log("Coverage is derived from ir.Kinds(), so a twenty-first operation fails this the day it is")
@@ -330,6 +331,18 @@ func TestEachOperationIsSpelledTheWayBothServersAccept(t *testing.T) {
 			op:   ir.AlterColumn{Table: "users", Column: "n", DropDefault: true},
 			want: "ALTER TABLE `users` ALTER COLUMN `n` DROP DEFAULT;",
 		},
+		"set_comment on a table": {
+			op:   ir.SetComment{Table: "users", Comment: literal("everyone who can sign in")},
+			want: "ALTER TABLE `users` COMMENT = 'everyone who can sign in';",
+		},
+		"set_comment escaping a quote": {
+			op:   ir.SetComment{Table: "users", Comment: literal("o'clock")},
+			want: "ALTER TABLE `users` COMMENT = 'o''clock';",
+		},
+		"set_comment removing a table comment": {
+			op:   ir.SetComment{Table: "users"},
+			want: "ALTER TABLE `users` COMMENT = '';",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := compileOne(t, c.op); got != c.want {
@@ -343,6 +356,53 @@ func TestEachOperationIsSpelledTheWayBothServersAccept(t *testing.T) {
 	t.Log("is DROP INDEX, which works on every version of both servers where DROP CONSTRAINT arrived")
 	t.Log("in MySQL 8.0.19. And drop_check is DROP CONSTRAINT, because DROP CHECK is error 1064 on")
 	t.Log("MariaDB 11.4.13 -- measured, and the reverse of the case above.")
+}
+
+func TestInlineCommentsAreRenderedWhereAFullColumnOrTableIs(t *testing.T) {
+	for name, c := range map[string]struct {
+		op   ir.Operation
+		want string
+	}{
+		"add_column carrying a comment": {
+			op: ir.AddColumn{Table: "users", Column: ir.Column{Name: "n",
+				Type: mustType(t, "int32"), Nullable: true, Comment: literal("the note")}},
+			want: "ALTER TABLE `users` ADD COLUMN `n` int COMMENT 'the note';",
+		},
+		"add_column carrying a default and a comment": {
+			op: ir.AddColumn{Table: "users", Column: ir.Column{Name: "n",
+				Type: mustType(t, "string(64)"), Nullable: true, Default: ir.Literal("anon"),
+				Comment: literal("o'clock")}},
+			want: "ALTER TABLE `users` ADD COLUMN `n` varchar(64) CHARACTER SET utf8mb4 " +
+				"COLLATE utf8mb4_bin DEFAULT 'anon' COMMENT 'o''clock';",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := compileOne(t, c.op); got != c.want {
+				t.Errorf("compiled\n%s\nwant\n%s", got, c.want)
+			}
+		})
+	}
+
+	t.Log("A comment on a new column with a default is one statement, no restatement, so the column")
+	t.Log("the parent's differ emits inline reaches the server intact -- the case set_comment cannot")
+	t.Log("reach, since changing a defaulted column's comment alone would need a MODIFY.")
+}
+
+func TestACreateTableCarriesItsOwnAndItsColumnsComments(t *testing.T) {
+	got := compileOne(t, ir.CreateTable{Table: "users", Comment: literal("everyone who signs in"),
+		Columns: []ir.Column{
+			{Name: "id", Type: mustType(t, "uuid")},
+			{Name: "email", Type: mustType(t, "string(255)"), Comment: literal("o'clock")},
+		}, PrimaryKey: []string{"id"}})
+
+	if !strings.Contains(got, "`email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin "+
+		"NOT NULL COMMENT 'o''clock'") {
+		t.Errorf("the column comment is not rendered inline:\n%s", got)
+	}
+
+	if !strings.HasSuffix(got, "COMMENT = 'everyone who signs in';") {
+		t.Errorf("the table comment is not rendered as a table option:\n%s", got)
+	}
 }
 
 func TestAnIdentifierMySQLWouldRefuseIsRefusedHereWithAReason(t *testing.T) {

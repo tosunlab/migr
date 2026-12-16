@@ -82,6 +82,7 @@ type Column struct {
 	Type     schema.Type `json:"type"`
 	Nullable bool        `json:"nullable"`
 	Default  *Default    `json:"default,omitempty"`
+	Comment  *string     `json:"comment,omitempty"`
 }
 
 // Validate reports whether the column names itself and carries a usable type.
@@ -95,6 +96,10 @@ func (c Column) Validate() error {
 	}
 
 	if err := c.Default.Validate(); err != nil {
+		return fmt.Errorf("column %q: %w", c.Name, err)
+	}
+
+	if err := checkComment(c.Comment); err != nil {
 		return fmt.Errorf("column %q: %w", c.Name, err)
 	}
 

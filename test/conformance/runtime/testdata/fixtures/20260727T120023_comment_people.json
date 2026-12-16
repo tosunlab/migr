@@ -1,0 +1,10 @@
+{
+  "up": [
+    {"op":"set_comment","table":"people","comment":"everyone who signed up","from":{}},
+    {"op":"set_comment","table":"people","column":"note","comment":"a note about the account","from":{"comment":"the note"}}
+  ],
+  "down": [
+    {"op":"set_comment","table":"people","column":"note","comment":"the note","from":{"comment":"a note about the account"}},
+    {"op":"set_comment","table":"people","from":{"comment":"everyone who signed up"}}
+  ]
+}

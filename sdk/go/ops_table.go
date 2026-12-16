@@ -14,6 +14,8 @@ type CreateTable struct {
 	Columns []Column `json:"columns"`
 	// PrimaryKey names the key columns inline, which is how a new table states its key.
 	PrimaryKey []string `json:"primary_key,omitempty"`
+	// Comment is the table's comment, omitted when it has none and never empty.
+	Comment *string `json:"comment,omitempty"`
 }
 
 // Kind names this operation, which is create_table.
@@ -48,6 +50,10 @@ func (o CreateTable) check() error {
 		}
 
 		seen[c.Name] = true
+	}
+
+	if err := checkComment(o.Comment); err != nil {
+		return err
 	}
 
 	return checkKeyColumns("primary_key", o.PrimaryKey, seen)

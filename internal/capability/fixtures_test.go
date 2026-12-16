@@ -60,6 +60,7 @@ func everyOperation(t *testing.T) ir.Operations {
 		ir.DropPrimaryKey{Table: "legacy", Name: "pk_legacy"},
 		ir.CreateView{View: "active_users", Query: "SELECT id FROM users WHERE active"},
 		ir.DropView{View: "active_users"},
+		ir.SetComment{Table: "users", From: &ir.CommentDef{}},
 		ir.Raw{Driver: "postgres", SQL: "CREATE EXTENSION IF NOT EXISTS pgcrypto"},
 		ir.DataCopy{From: "users", To: "users_new", Columns: []ir.CopyColumn{
 			{From: "id", To: "id"}}},

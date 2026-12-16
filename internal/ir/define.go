@@ -11,6 +11,7 @@ import (
 type TableDef struct {
 	Columns    []Column `json:"columns"`
 	PrimaryKey []string `json:"primary_key,omitempty"`
+	Comment    *string  `json:"comment,omitempty"`
 }
 
 // Validate reports whether the definition can rebuild a table.
@@ -21,6 +22,10 @@ func (d *TableDef) Validate() error {
 
 	if len(d.Columns) == 0 {
 		return errors.New("from.columns must list at least one column")
+	}
+
+	if err := checkComment(d.Comment); err != nil {
+		return fmt.Errorf("from: %w", err)
 	}
 
 	seen := make(map[string]bool, len(d.Columns))

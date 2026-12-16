@@ -164,6 +164,8 @@ func sampleOperation(t *testing.T, kind ir.Kind) (ir.Operation, bool) {
 		ir.KindDropForeignKey: ir.DropForeignKey{Table: "t", Name: "f"},
 		ir.KindCreateView:     ir.CreateView{View: "v", Query: "SELECT 1"},
 		ir.KindDropView:       ir.DropView{View: "v"},
+		ir.KindSetComment: ir.SetComment{Table: "t", Column: "c", Comment: new("why"),
+			From: &ir.CommentDef{Comment: new("was")}},
 	}
 
 	op, ok := held[kind]

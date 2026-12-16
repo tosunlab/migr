@@ -47,8 +47,44 @@ func (s Snapshot) named(suffix string) string { return s.Prefix + "_" + suffix }
 // expression default -- because no two engines render one the same way and nothing compares them.
 // Seven logical types are absent, and inexactTypes states why each one is.
 
+// The comments are the one part of the fixture an engine may lack, and their presence is the driver's
+// own declaration rather than this suite's knowledge of engines: where set_comment is allowed, the
+// fixture comments a table and a column and every such driver must read both back; where it is not,
+// neither is written and none is expected. The commented column carries no default, since MySQL
+// changes a comment only by restating the column and refuses to restate a default it cannot read.
+
+// Two comments the fixture writes wherever the driver keeps comments.
+const (
+	// parentComment is the parent table's.
+	parentComment = "every parent, o'clock"
+	// textComment is the child's text column's.
+	textComment = "free text"
+)
+
+// commentsHeld reports whether this driver declares it keeps comments, which decides whether the fixture writes any.
+func (s Snapshot) commentsHeld() bool {
+	return s.Conn.Capabilities().Resolve(ir.SetComment{Table: s.parent(), Comment: new(parentComment)}).Allowed()
+}
+
+// comments are the fixture's two comments, written after the tables they name.
+func (s Snapshot) comments() ir.Operations {
+	if !s.commentsHeld() {
+		return nil
+	}
+
+	return ir.Operations{
+		ir.SetComment{Table: s.parent(), Comment: new(parentComment), From: &ir.CommentDef{}},
+		ir.SetComment{Table: s.child(), Column: textColumn, Comment: new(textComment), From: &ir.CommentDef{}},
+	}
+}
+
 // fixture is the schema every driver must read back as the same snapshot.
 func (s Snapshot) fixture(t *testing.T) ir.Operations {
+	return append(s.structure(t), s.comments()...)
+}
+
+// structure is the fixture's tables, keys, indexes and references, which every engine holds.
+func (s Snapshot) structure(t *testing.T) ir.Operations {
 	return ir.Operations{
 		ir.CreateTable{Table: s.parent(), Columns: []ir.Column{
 			{Name: keyColumn, Type: parse(t, "int64")},
@@ -90,6 +126,24 @@ func (s Snapshot) childColumns(t *testing.T) []ir.Column {
 
 // expected is the snapshot every driver must read the fixture back as, column types normalized.
 func (s Snapshot) expected(t *testing.T) schema.Snapshot {
+	held := s.expectedStructure(t)
+	if !s.commentsHeld() {
+		return held
+	}
+
+	held.Tables[0].Comment = parentComment
+
+	for i := range held.Tables[1].Columns {
+		if held.Tables[1].Columns[i].Name == textColumn {
+			held.Tables[1].Columns[i].Comment = textComment
+		}
+	}
+
+	return held
+}
+
+// expectedStructure is the snapshot the fixture's structure reads back as, before any comment.
+func (s Snapshot) expectedStructure(t *testing.T) schema.Snapshot {
 	return schema.Snapshot{Tables: []schema.Table{
 		{
 			Name: s.parent(),

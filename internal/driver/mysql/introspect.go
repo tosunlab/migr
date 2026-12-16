@@ -17,7 +17,8 @@ import (
 // parameters are the tables migr records its own runs, seeds and checkpoints in, folded the way the
 // catalog holds them -- a differ would otherwise propose dropping them.
 const (
-	tableQuery = "SELECT TABLE_NAME, TABLE_TYPE, coalesce(TABLE_COLLATION, '') " +
+	tableQuery = "SELECT TABLE_NAME, TABLE_TYPE, coalesce(TABLE_COLLATION, ''), " +
+		"coalesce(TABLE_COMMENT, '') " +
 		"FROM information_schema.TABLES " +
 		"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME NOT IN (?, ?, ?, ?, ?, ?, ?, ?) ORDER BY TABLE_NAME"
 
@@ -25,7 +26,7 @@ const (
 		"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME NOT IN (?, ?, ?, ?, ?, ?, ?, ?)"
 
 	columnsQuery = "SELECT c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_TYPE, c.IS_NULLABLE, " +
-		"c.COLUMN_DEFAULT, c.EXTRA, coalesce(c.COLLATION_NAME, '') " +
+		"c.COLUMN_DEFAULT, c.EXTRA, coalesce(c.COLLATION_NAME, ''), coalesce(c.COLUMN_COMMENT, '') " +
 		"FROM information_schema.COLUMNS c " +
 		"JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA " +
 		"AND t.TABLE_NAME = c.TABLE_NAME " +
@@ -121,6 +122,8 @@ type tableRow struct {
 	kind string
 	// collation is the table's own default, which is what a column's own is compared against.
 	collation string
+	// comment is the table's own comment, empty where it carries none.
+	comment string
 }
 
 // readCatalog runs every probe this snapshot is built from, in the order the assembly needs them.
@@ -179,6 +182,7 @@ func (r *catalog) assemble() *schema.Snapshot {
 func (r *catalog) tableOf(found tableRow) schema.Table {
 	table := schema.Table{
 		Name:    found.name,
+		Comment: found.comment,
 		Columns: r.columns[found.name],
 		Checks:  r.checks[found.name],
 	}
@@ -224,7 +228,7 @@ func (c *mysqlConn) readTables(ctx context.Context) ([]tableRow, error) {
 	for rows.Next() {
 		var one tableRow
 
-		if err := rows.Scan(&one.name, &one.kind, &one.collation); err != nil {
+		if err := rows.Scan(&one.name, &one.kind, &one.collation, &one.comment); err != nil {
 			return nil, c.failedProbe("the tables", err)
 		}
 
@@ -299,12 +303,12 @@ func (c *mysqlConn) readColumnRow(rows *sql.Rows, collations map[string]string,
 	absorbed map[string]bool,
 ) (string, schema.Column, error) {
 	var (
-		table, name, native, nullable, extra, collation string
-		recorded                                        *string
+		table, name, native, nullable, extra, collation, comment string
+		recorded                                                 *string
 	)
 
 	if err := rows.Scan(&table, &name, &native, &nullable, &recorded, &extra,
-		&collation); err != nil {
+		&collation, &comment); err != nil {
 		return "", schema.Column{}, c.failedProbe("the columns", err)
 	}
 
@@ -319,6 +323,7 @@ func (c *mysqlConn) readColumnRow(rows *sql.Rows, collations map[string]string,
 		Type:     typed,
 		Nullable: nullable == nullableYes,
 		Default:  columnDefault(recorded, extra, c.version.Variant()),
+		Comment:  comment,
 		Beyond:   marked(columnFindings(extra, collation, collations[table])),
 	}, nil
 }

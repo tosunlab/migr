@@ -10,10 +10,10 @@ import (
 )
 
 // Version is the newest irVersion this build reads, which is what the engine states at initialize.
-const Version = 3
+const Version = 4
 
 // supported lists every irVersion this build can read, oldest first: each is a superset of the last.
-var supported = []int{1, 2, Version}
+var supported = []int{1, 2, 3, Version}
 
 // ErrNoVersion reports an IR document that carries no irVersion at all.
 var ErrNoVersion = errors.New(`document has no "irVersion" field`)
@@ -93,16 +93,26 @@ func Since(op Operation) int {
 		return noTransactionSince
 	}
 
+	if carriesComment(op) {
+		return commentSince
+	}
+
 	return op.Kind().Since()
 }
 
+// commentSince is the irVersion that first carries a comment, inline or through set_comment.
+const commentSince = 4
+
 // sinceWhat names what an operation needs a newer version for: its kind, or the field that raised it.
 func sinceWhat(op Operation) string {
-	if Since(op) > op.Kind().Since() {
-		return string(op.Kind()) + " carrying no_transaction"
+	switch {
+	case Since(op) <= op.Kind().Since():
+		return string(op.Kind())
+	case carriesComment(op):
+		return string(op.Kind()) + " carrying a comment"
 	}
 
-	return string(op.Kind())
+	return string(op.Kind()) + " carrying no_transaction"
 }
 
 // NewerError reports an operation a document or a session's stated version does not yet carry.

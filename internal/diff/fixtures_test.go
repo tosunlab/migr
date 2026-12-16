@@ -207,6 +207,21 @@ type comparison struct {
 // from -- so a twenty-first operation fails that test until it is either emitted here or named in
 // neverEmitted with the reason.
 
+// commentedUsers is users with a comment on the table and on its note column, either left empty for none.
+func commentedUsers(t *testing.T, table, note string) schema.Snapshot {
+	t.Helper()
+
+	return changed(users(t), "users", func(held schema.Table) schema.Table {
+		held.Comment = table
+
+		return rewriting(held, "note", func(column schema.Column) schema.Column {
+			column.Comment = note
+
+			return column
+		})
+	})
+}
+
 // comparisons are every pair the properties in this package are asserted over.
 func comparisons(t *testing.T) []comparison {
 	t.Helper()
@@ -247,6 +262,19 @@ func comparisons(t *testing.T) []comparison {
 
 				return table
 			}), Renames{}},
+		{"comments arrive and change", commentedUsers(t, "people", "old memo"),
+			commentedUsers(t, "everyone who signs in", "free text"), Renames{}},
+		{"comments go", commentedUsers(t, "people", "old memo"), users(t), Renames{}},
+		{"a commented table arrives", empty(), commentedUsers(t, "people", "free text"), Renames{}},
+		{"a comment on a column renamed with it", commentedUsers(t, "", "old memo"),
+			changed(commentedUsers(t, "", "the memo"), "users", func(table schema.Table) schema.Table {
+				return rewriting(table, "note", func(column schema.Column) schema.Column {
+					column.Name = "memo"
+
+					return column
+				})
+			}),
+			Renames{Columns: []ColumnRename{{Table: "users", From: "note", To: "memo"}}}},
 		{"a view arrives", users(t), withView(t, "SELECT id FROM users"), Renames{}},
 		{"a view goes", withView(t, "SELECT id FROM users"), users(t), Renames{}},
 		{"a view's body moves",

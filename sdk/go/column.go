@@ -48,6 +48,11 @@ func Actions() []ReferentialAction {
 	return slices.Clone(actions)
 }
 
+// Comment wraps a comment for the Comment field a recorded Column or TableDef carries.
+func Comment(text string) *string {
+	return &text
+}
+
 // Default is a column default: either a literal or a neutral function, never both.
 type Default struct {
 	// Literal is a constant value, always carried as a string so a round trip cannot retype it.
@@ -98,6 +103,8 @@ type Column struct {
 	Nullable bool `json:"nullable"`
 	// Default is the column's default, omitted when it has none.
 	Default *Default `json:"default,omitempty"`
+	// Comment is the column's comment, omitted when it has none and never empty.
+	Comment *string `json:"comment,omitempty"`
 }
 
 // check reports a column that names itself with no name, or carries no usable type.
@@ -111,6 +118,10 @@ func (c Column) check() error {
 	}
 
 	if err := c.Default.check(); err != nil {
+		return fmt.Errorf("column %q: %w", c.Name, err)
+	}
+
+	if err := checkComment(c.Comment); err != nil {
 		return fmt.Errorf("column %q: %w", c.Name, err)
 	}
 

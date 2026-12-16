@@ -40,6 +40,7 @@ import type {
   DropView,
   Operation,
   Raw,
+  SetComment,
   Transform,
 } from "./operation.ts";
 import type { Type } from "./type.ts";
@@ -132,12 +133,28 @@ export interface TableChain {
   transform(column: string, type: Type, from: string, fn: Transform): TableChain;
   /** Inserts every row of this table into another, column by named column. */
   copyInto(to: string, ...columns: CopyColumn[]): TableChain;
+  /** Sets or replaces the table's own comment, which was or wasNone makes reversible. */
+  comment(text: string): CommentChange;
+  /** Sets or replaces a column's comment, which was or wasNone makes reversible. */
+  commentColumn(column: string, text: string): CommentChange;
+  /** Removes the table's own comment, which was or wasNone makes reversible. */
+  uncomment(): CommentChange;
+  /** Removes a column's comment, which was or wasNone makes reversible. */
+  uncommentColumn(column: string): CommentChange;
 }
 
 /** Recorded is a change that may record what it replaced, so that a rollback can restore it. */
 export interface Recorded<T> extends TableChain {
   /** Records what the operation replaced; without it the operation cannot be undone. */
   was(prior: T): TableChain;
+}
+
+/** CommentChange is a comment being set or removed, and what it may record about the one it replaced. */
+export interface CommentChange extends TableChain {
+  /** Records the comment this change replaced, without which it cannot be undone. */
+  was(prior: string): TableChain;
+  /** Records that there was no comment before, which is what inverts setting one. */
+  wasNone(): TableChain;
 }
 
 /** ColumnChange is a column being added to an existing table, and the modifiers it accepts. */
@@ -148,6 +165,8 @@ export interface ColumnChange extends TableChain {
   notNull(): ColumnChange;
   /** Gives the column a default, built with literal or call. */
   default(value: Default): ColumnChange;
+  /** Gives the added column its own comment, carried inline rather than as a later set_comment. */
+  commented(text: string): ColumnChange;
 }
 
 /** AlterChange is a change to an existing column, and what it may record about the prior state. */
@@ -188,6 +207,8 @@ export interface NewTable {
   column(name: string, type: Type): NewColumn;
   /** States the new table's key inline, which is how a new table states one. */
   primaryKey(...columns: string[]): NewTable;
+  /** Gives the new table its own comment, carried inline rather than as a later set_comment. */
+  commented(text: string): NewTable;
 }
 
 /** NewColumn is a column of a table being created, and the modifiers it accepts. */
@@ -198,6 +219,8 @@ export interface NewColumn extends NewTable {
   notNull(): NewColumn;
   /** Gives the column a default, built with literal or call. */
   default(value: Default): NewColumn;
+  /** Gives the column its own comment, which a created table carries inline. */
+  commented(text: string): NewColumn;
 }
 
 /** ViewChain is a change to a view, built up and then applied in one call. */
@@ -262,6 +285,11 @@ export function tableChain(build: Builder): TableChain {
 
       return chain;
     },
+    comment: (text: string) => commentChange(chain, build, { comment: text }),
+    commentColumn: (column: string, text: string) =>
+      commentChange(chain, build, { column, comment: text }),
+    uncomment: () => commentChange(chain, build, {}),
+    uncommentColumn: (column: string) => commentChange(chain, build, { column }),
     drop: () => {
       const op: DropTable = { op: "drop_table", table: build.name };
       build.add(op);
@@ -384,6 +412,29 @@ export function tableChain(build: Builder): TableChain {
   return chain;
 }
 
+/** commentChange adds one set_comment and returns the change that records what it replaced. */
+function commentChange(
+  chain: TableChain,
+  build: Builder,
+  of: { column?: string; comment?: string },
+): CommentChange {
+  const op: SetComment = { op: "set_comment", table: build.name, ...of };
+  build.add(op);
+
+  return extend(chain, {
+    was: (prior: string): TableChain => {
+      op.from = { comment: prior };
+
+      return chain;
+    },
+    wasNone: (): TableChain => {
+      op.from = {};
+
+      return chain;
+    },
+  });
+}
+
 /** recorded returns a change that may record what it replaced, over the chain that built it. */
 function recorded<T>(chain: TableChain, record: (prior: T) => void): Recorded<T> {
   const change: Recorded<T> = extend(chain, {
@@ -412,6 +463,11 @@ function columnChange(chain: TableChain, column: Column): ColumnChange {
     },
     default: (value: Default): ColumnChange => {
       column.default = value;
+
+      return change;
+    },
+    commented: (text: string): ColumnChange => {
+      column.comment = text;
 
       return change;
     },
@@ -508,6 +564,11 @@ export function newTableChain(build: Builder, op: CreateTable): NewTable {
 
       return chain;
     },
+    commented: (text: string) => {
+      op.comment = text;
+
+      return chain;
+    },
   };
 
   return chain;
@@ -528,6 +589,11 @@ function newColumn(chain: NewTable, column: Column): NewColumn {
     },
     default: (value: Default): NewColumn => {
       column.default = value;
+
+      return change;
+    },
+    commented: (text: string): NewColumn => {
+      column.comment = text;
 
       return change;
     },

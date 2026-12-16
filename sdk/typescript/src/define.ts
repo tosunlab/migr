@@ -14,6 +14,8 @@ export interface TableDef {
   columns: Column[];
   /** The key columns, omitted when the table had none. */
   primary_key?: string[];
+  /** The table's comment, omitted when it had none and never empty. */
+  comment?: string;
 }
 
 /** ColumnsDef is a bare column list: the definition of an index, unique, or primary key. */
@@ -46,6 +48,12 @@ export interface CheckDef {
 export interface ViewDef {
   /** The view's own SQL, which is engine dialect and does not port. */
   query: string;
+}
+
+/** CommentDef is the comment a set_comment replaced, whose absent text means there was none. */
+export interface CommentDef {
+  /** The prior comment, absent where there was none. */
+  comment?: string;
 }
 
 /** ColumnState is what a column looked like before an alter_column changed it. */

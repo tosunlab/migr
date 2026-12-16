@@ -127,6 +127,7 @@ As compose runs it, with the binary log on.
 | create_view | native | `lock_free` | `lock_free` | yes |
 | create_view, or replace | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_view | native | `brief_exclusive` | `brief_exclusive` | yes |
+| set_comment | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -170,6 +171,7 @@ As compose runs it, with the binary log off.
 | create_view | native | `lock_free` | `lock_free` | yes |
 | create_view, or replace | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_view | native | `brief_exclusive` | `brief_exclusive` | yes |
+| set_comment | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |

@@ -1,0 +1,1 @@
+-- migr:needs-session set_comment: MySQL has no statement that changes a column's comment alone: MODIFY COLUMN restates the whole definition, and every attribute it does not restate is dropped. So the column's type, nullability, default and collation are read from the database first and restated beside the new comment

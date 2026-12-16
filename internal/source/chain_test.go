@@ -99,7 +99,9 @@ func representative(t *testing.T, kind ir.Kind) (ir.Operation, bool) {
 		ir.KindDropForeignKey: ir.DropForeignKey{Table: "t", Name: "f"},
 		ir.KindCreateView:     ir.CreateView{View: "v", Query: "SELECT 1"},
 		ir.KindDropView:       ir.DropView{View: "v"},
-		ir.KindRaw:            ir.Raw{Driver: "sqlite", SQL: "ANALYZE"},
+		ir.KindSetComment: ir.SetComment{Table: "t", Column: "c",
+			Comment: pointerTo("why"), From: &ir.CommentDef{Comment: pointerTo("was")}},
+		ir.KindRaw: ir.Raw{Driver: "sqlite", SQL: "ANALYZE"},
 		ir.KindDataCopy: ir.DataCopy{From: "t", To: "u", Columns: []ir.CopyColumn{
 			{From: "id", To: "id"}}},
 		ir.KindDataBackfill: ir.DataBackfill{Table: "t", Column: "c",

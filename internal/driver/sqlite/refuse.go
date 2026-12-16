@@ -23,6 +23,23 @@ const rebuildReason = "This is performed by a " + rebuildStrategy + ": copy the 
 	"table's current definition out of sqlite_schema, which is why it is compiled against the " +
 	"database rather than by Compile alone"
 
+// noComments is why SQLite refuses a comment: it has nowhere to keep one that a schema could read back.
+const noComments = "SQLite stores no comment on a table or a column: its catalog keeps a table's " +
+	"CREATE statement and nothing beside it, so a comment written into that text would be read " +
+	"back as nothing and the next diff would propose it again"
+
+// commented reports an operation that would write a comment, which this engine has nowhere to keep.
+func commented(op ir.Operation) bool {
+	switch o := op.(type) {
+	case ir.CreateTable:
+		return o.Comment != nil || slices.ContainsFunc(o.Columns, func(c ir.Column) bool { return c.Comment != nil })
+	case ir.AddColumn:
+		return o.Column.Comment != nil
+	default:
+		return false
+	}
+}
+
 // refuse builds this driver's refusal to compile an operation, for a reason found in its payload.
 func refuse(op ir.Operation, reason string) error {
 	return driver.Unsupported(Name, op.Kind(), reason)

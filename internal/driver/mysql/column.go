@@ -14,7 +14,18 @@ func columnDefinition(c ir.Column) string {
 		definition += " " + clause
 	}
 
+	definition += commentClause(c.Comment)
+
 	return definition
+}
+
+// commentClause renders a column's comment, and nothing where it carries none.
+func commentClause(comment *string) string {
+	if comment == nil {
+		return ""
+	}
+
+	return " COMMENT " + quoteLiteral(*comment)
 }
 
 // defaultClause renders a column's default, and nothing when it has none.

@@ -42,6 +42,13 @@
 // means in every SDK -- see docs/ir.md §7.2, where the convention lives because it has
 // to be one convention rather than one per language.
 //
+// A comment arrives two ways. Comment on a Table is set_comment, a change to the comment on
+// a table or column that already exists, and takes Was or WasNone. Commented on a column
+// being defined -- Column of a created table, or AddColumn -- or on a NewTable gives the
+// object its comment inline, which is how a newly commented object carries one: one
+// operation, not a create followed by a set_comment. The TypeScript SDK spells the two
+// comment and commented, which its type system forces apart where Go's method set does not.
+//
 // The structs the builder produces are exported and can be constructed by hand, and
 // Schema.Apply takes them directly. The builder is sugar over that, never a second path:
 // a chain and the operation written out emit the same bytes.

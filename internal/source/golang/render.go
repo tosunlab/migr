@@ -149,7 +149,7 @@ func written(chain source.Chain) (string, error) {
 // qualifier reports a call that says more about the one before it rather than doing its own thing.
 func qualifier(method string) bool {
 	switch method {
-	case "Null", "NotNull", "Default", "DropDefault", "Type":
+	case "Null", "NotNull", "Default", "DropDefault", "Type", "Commented":
 		return true
 	default:
 		return false
@@ -189,6 +189,8 @@ func argument(arg source.Arg, spread bool) (string, error) {
 		return quoted(string(held)), nil
 	case source.Literal:
 		return quoted(string(held)), nil
+	case source.Comment:
+		return "migr.Comment(" + quoted(string(held)) + ")", nil
 	case source.Names:
 		return names(held, spread), nil
 	case source.Logical:

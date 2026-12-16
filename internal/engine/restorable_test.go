@@ -192,6 +192,12 @@ func TestAnOperationNamingSomethingThatIsNotThereIsStated(t *testing.T) {
 			Name: "fk", Columns: []string{"id"}, ReferencesTable: "orders",
 			ReferencesColumns: []string{"id"}}, "which this schema does not hold"},
 		{"a view this schema does not hold", ir.DropView{View: "listing"}, "holds no view"},
+		{"a comment on a table this schema does not hold", ir.SetComment{Table: "orders",
+			Comment: new("sales")}, "holds no table"},
+		{"a comment on a column this table does not hold", ir.SetComment{Table: "users", Column: "gone",
+			Comment: new("lost")}, "holds no column"},
+		{"a recorded prior comment this schema denies", ir.SetComment{Table: "users", Comment: new("people"),
+			From: &ir.CommentDef{Comment: new("customers")}}, "never there"},
 	}
 
 	for _, one := range cases {
@@ -441,6 +447,7 @@ func representativeOperations(t *testing.T) ir.Operations {
 		ir.DropForeignKey{Table: "t", Name: "f"},
 		ir.CreateView{View: "v", Query: "SELECT 1"},
 		ir.DropView{View: "v"},
+		ir.SetComment{Table: "t", Column: "c", Comment: new("the c"), From: &ir.CommentDef{}},
 		ir.Raw{Driver: "postgres", SQL: "SELECT 1"},
 		ir.DataCopy{From: "t", To: "u", Columns: []ir.CopyColumn{{From: "c", To: "c"}}},
 		ir.DataBackfill{Table: "t", Column: "c", Type: mustType(t, "int64"), Value: ir.Literal("1")},
@@ -802,5 +809,28 @@ func TestADroppedForeignKeyMovesTheSideItReferenced(t *testing.T) {
 	if found := Unrestorable(bare, live); len(found) == 0 {
 		t.Error("a drop that recorded nothing of the key still moved the referenced side")
 		t.Log("An unrecorded drop names nothing extra, there being nothing to restore it from.")
+	}
+}
+
+func TestACommentOnWhatItsOwnMigrationCreatesOrRenamesIsNotJudgedAgainstTheStartingSchema(t *testing.T) {
+	live := usersSchema(t)
+
+	created := ir.Operations{
+		ir.CreateTable{Table: "orders", Columns: []ir.Column{{Name: "id", Type: mustType(t, "int64")}}},
+		ir.SetComment{Table: "orders", Comment: new("sales"), From: &ir.CommentDef{}},
+		ir.SetComment{Table: "orders", Column: "id", Comment: new("the key"), From: &ir.CommentDef{}},
+	}
+	if found := Unrestorable(created, live); len(found) != 0 {
+		t.Errorf("comments on a table the same migration creates were reported: %v", details(found))
+		t.Log("The table does not exist until the operation before them runs, so judging them against")
+		t.Log("the schema the run starts from refuses every generated migration that comments a new table.")
+	}
+
+	renamed := ir.Operations{
+		ir.RenameColumn{Table: "users", From: "email", To: "mail"},
+		ir.SetComment{Table: "users", Column: "mail", Comment: new("where receipts go"), From: &ir.CommentDef{}},
+	}
+	if found := Unrestorable(renamed, live); len(found) != 0 {
+		t.Errorf("a comment on a column the same migration renames was reported: %v", details(found))
 	}
 }

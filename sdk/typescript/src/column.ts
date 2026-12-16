@@ -47,6 +47,8 @@ export interface Column {
   nullable?: boolean;
   /** The column's default, omitted when it has none. */
   default?: Default;
+  /** The column's comment, omitted when it has none and never empty. */
+  comment?: string;
 }
 
 /** literal returns a default holding the given constant, which the IR always carries as a string. */

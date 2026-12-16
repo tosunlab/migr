@@ -16,7 +16,7 @@ import (
 // coalesce on the two nullable columns is M9-T1's finding again: MySQL reports an ordinary column's
 // generation expression as the empty string and MariaDB as null.
 const columnQuery = "SELECT COLUMN_TYPE, DATA_TYPE, IS_NULLABLE, EXTRA, " +
-	"coalesce(COLLATION_NAME, ''), COLUMN_DEFAULT " +
+	"coalesce(COLLATION_NAME, ''), COLUMN_DEFAULT, COLUMN_COMMENT " +
 	"FROM information_schema.COLUMNS " +
 	"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?"
 
@@ -61,26 +61,56 @@ type existingColumn struct {
 	collation string
 	// hasDefault is whether the column carries a default a redefinition would have to restate.
 	hasDefault bool
+	// comment is the column's own comment, which a redefinition must restate or silently drop.
+	comment string
 }
 
 // Expand returns the statements one emulated operation becomes against this database.
 func (c *mysqlConn) Expand(ctx context.Context, op ir.Operation) ([]driver.Statement, error) {
-	altered, ok := op.(ir.AlterColumn)
-	if !ok {
+	switch o := op.(type) {
+	case ir.AlterColumn:
+		return c.expandAlterColumn(ctx, o)
+	case ir.SetComment:
+		return c.expandSetComment(ctx, o)
+	default:
 		return nil, fmt.Errorf("%w: %s is not an operation this driver compiles against the "+
 			"database, and only the ones it declares emulated reach here", ErrRedefine, op.Kind())
 	}
+}
 
+// expandAlterColumn restates a column as MODIFY COLUMN against the definition the catalog holds.
+func (c *mysqlConn) expandAlterColumn(ctx context.Context, altered ir.AlterColumn,
+) ([]driver.Statement, error) {
 	found, err := c.readColumn(ctx, altered.Table, altered.Column)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := c.checkRestatable(ctx, altered, found); err != nil {
+	if err := c.checkRestatable(ctx, altered.Table, altered.Column, found); err != nil {
 		return nil, err
 	}
 
 	restated, err := restate(altered, found)
+	if err != nil {
+		return nil, err
+	}
+
+	return one(restated.render()), nil
+}
+
+// expandSetComment restates a column with its new comment, every other attribute read from the catalog.
+func (c *mysqlConn) expandSetComment(ctx context.Context, op ir.SetComment,
+) ([]driver.Statement, error) {
+	found, err := c.readColumn(ctx, op.Table, op.Column)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := c.checkRestatable(ctx, op.Table, op.Column, found); err != nil {
+		return nil, err
+	}
+
+	restated, err := restateComment(op, found)
 	if err != nil {
 		return nil, err
 	}
@@ -119,10 +149,11 @@ func (c *mysqlConn) scanColumn(rows *sql.Rows, table, column string) (existingCo
 		return existingColumn{}, false, nil
 	}
 
-	var declared, data, nullable, extra, coll string
+	var declared, data, nullable, extra, coll, comment string
 	var recorded *string
 
-	if err := rows.Scan(&declared, &data, &nullable, &extra, &coll, &recorded); err != nil {
+	if err := rows.Scan(&declared, &data, &nullable, &extra, &coll, &recorded,
+		&comment); err != nil {
 		return existingColumn{}, false, c.redefineFailure(table, column, "reading the column", err)
 	}
 
@@ -133,6 +164,7 @@ func (c *mysqlConn) scanColumn(rows *sql.Rows, table, column string) (existingCo
 		extra:      unrestatableExtra(extra),
 		collation:  coll,
 		hasDefault: c.carriesDefault(recorded),
+		comment:    comment,
 	}, true, nil
 }
 
@@ -151,46 +183,47 @@ func (c *mysqlConn) carriesDefault(recorded *string) bool {
 }
 
 // checkRestatable refuses a column carrying anything a redefinition would drop without saying so.
-func (c *mysqlConn) checkRestatable(ctx context.Context, op ir.AlterColumn,
+func (c *mysqlConn) checkRestatable(ctx context.Context, table, column string,
 	found existingColumn,
 ) error {
-	if err := checkRestatableColumn(op, found); err != nil {
+	if err := checkRestatableColumn(table, column, found); err != nil {
 		return err
 	}
 
-	return c.checkInlineCheck(ctx, op)
+	return c.checkInlineCheck(ctx, table, column)
 }
 
 // checkRestatableColumn refuses what one catalog row alone says cannot be restated faithfully.
-func checkRestatableColumn(op ir.AlterColumn, found existingColumn) error {
+func checkRestatableColumn(table, column string, found existingColumn) error {
 	if found.extra != "" {
-		return cannotRestate(op, fmt.Sprintf("the catalog records %q for it, which a redefinition "+
-			"restates nothing of: auto_increment, an ON UPDATE clause, and a generated column's "+
-			"VIRTUAL or STORED marker all appear here, and each would be dropped", found.extra))
+		return cannotRestate(table, column, fmt.Sprintf("the catalog records %q for it, which a "+
+			"redefinition restates nothing of: auto_increment, an ON UPDATE clause, and a generated "+
+			"column's VIRTUAL or STORED marker all appear here, and each would be dropped",
+			found.extra))
 	}
 
-	return checkCollation(op, found)
+	return checkCollation(table, column, found)
 }
 
 // checkCollation refuses a column comparing under something other than what this driver pins.
-func checkCollation(op ir.AlterColumn, found existingColumn) error {
+func checkCollation(table, column string, found existingColumn) error {
 	if found.collation == "" || found.collation == collation {
 		return nil
 	}
 
-	return cannotRestate(op, fmt.Sprintf("it compares under %s where this driver declares %s, and "+
-		"a redefinition must restate a collation: restating this driver's would change what equality "+
-		"and uniqueness mean on a column the operation only asked to retype", found.collation,
+	return cannotRestate(table, column, fmt.Sprintf("it compares under %s where this driver declares "+
+		"%s, and a redefinition must restate a collation: restating this driver's would change what "+
+		"equality and uniqueness mean on a column the operation only asked to retype", found.collation,
 		collation))
 }
 
 // checkInlineCheck refuses a column whose own check constraint a redefinition would drop.
-func (c *mysqlConn) checkInlineCheck(ctx context.Context, op ir.AlterColumn) error {
+func (c *mysqlConn) checkInlineCheck(ctx context.Context, table, column string) error {
 	if c.version.variant != MariaDB {
 		return nil
 	}
 
-	count, err := c.countInlineChecks(ctx, op.Table, op.Column)
+	count, err := c.countInlineChecks(ctx, table, column)
 	if err != nil {
 		return err
 	}
@@ -199,7 +232,7 @@ func (c *mysqlConn) checkInlineCheck(ctx context.Context, op ir.AlterColumn) err
 		return nil
 	}
 
-	return cannotRestate(op, "a check constraint is recorded under the column's own name, which is "+
+	return cannotRestate(table, column, "a check constraint is recorded under the column's own name, which is "+
 		"how MariaDB records a check written on the column -- including the json_valid one every json "+
 		"column carries, json being a longtext there. A redefinition drops it and the column stops "+
 		"being validated at all: measured, invalid JSON was accepted afterwards. MySQL holds a check "+
@@ -243,15 +276,15 @@ func (c *mysqlConn) missingColumn(table, column string) error {
 }
 
 // cannotRestate reports a column carrying something a full redefinition would drop without saying so.
-func cannotRestate(op ir.AlterColumn, because string) error {
-	return &RedefineError{Table: op.Table, Column: op.Column, Detail: because +
+func cannotRestate(table, column, because string) error {
+	return &RedefineError{Table: table, Column: column, Detail: because +
 		". MySQL changes a column only by restating its whole definition, so this driver refuses " +
 		"rather than emit a statement that quietly loses it"}
 }
 
 // cannotRestateDefault reports a default the operation did not replace and the catalog cannot spell back.
-func cannotRestateDefault(op ir.AlterColumn) error {
-	return &RedefineError{Table: op.Table, Column: op.Column, Detail: "it carries a default this " +
+func cannotRestateDefault(table, column string) error {
+	return &RedefineError{Table: table, Column: column, Detail: "it carries a default this " +
 		"operation does not replace, and a redefinition drops every attribute it does not restate. " +
 		"What the default is cannot be read back faithfully: MySQL reports a string default as the " +
 		"raw value and MariaDB as a quoted literal, and MySQL renders an expression default with " +
@@ -267,6 +300,7 @@ func restate(op ir.AlterColumn, found existingColumn) (redefinition, error) {
 		declared: found.declared,
 		collate:  found.collation != "",
 		nullable: found.nullable,
+		comment:  found.comment,
 	}
 
 	if op.Type != nil {
@@ -288,6 +322,31 @@ func restate(op ir.AlterColumn, found existingColumn) (redefinition, error) {
 	return out, nil
 }
 
+// restateComment restates a column with its new comment, every other attribute kept as the catalog holds it.
+func restateComment(op ir.SetComment, found existingColumn) (redefinition, error) {
+	if found.hasDefault {
+		return redefinition{}, cannotRestateDefault(op.Table, op.Column)
+	}
+
+	return redefinition{
+		table:    op.Table,
+		column:   op.Column,
+		declared: found.declared,
+		collate:  found.collation != "",
+		nullable: found.nullable,
+		comment:  derefComment(op.Comment),
+	}, nil
+}
+
+// derefComment reads the comment text a set_comment carries, empty where it removes the comment.
+func derefComment(comment *string) string {
+	if comment == nil {
+		return ""
+	}
+
+	return *comment
+}
+
 // restatedDefault renders the default the redefinition carries, refusing one it cannot read back.
 func restatedDefault(op ir.AlterColumn, found existingColumn) (string, error) {
 	if op.DropDefault {
@@ -302,7 +361,7 @@ func restatedDefault(op ir.AlterColumn, found existingColumn) (string, error) {
 		return "", nil
 	}
 
-	return "", cannotRestateDefault(op)
+	return "", cannotRestateDefault(op.Table, op.Column)
 }
 
 // parenthesised reports whether the column a default is being set on takes only an expression one.

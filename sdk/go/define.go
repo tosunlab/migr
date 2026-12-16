@@ -11,6 +11,8 @@ type TableDef struct {
 	Columns []Column `json:"columns"`
 	// PrimaryKey names the key columns, omitted when the table had none.
 	PrimaryKey []string `json:"primary_key,omitempty"`
+	// Comment is the table's comment, omitted when it had none and never empty.
+	Comment *string `json:"comment,omitempty"`
 }
 
 // check reports a recorded definition that could not rebuild a table.
@@ -21,6 +23,10 @@ func (d *TableDef) check() error {
 
 	if len(d.Columns) == 0 {
 		return errors.New("from.columns must list at least one column")
+	}
+
+	if err := checkComment(d.Comment); err != nil {
+		return fmt.Errorf("from: %w", err)
 	}
 
 	seen := make(map[string]bool, len(d.Columns))

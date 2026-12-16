@@ -20,7 +20,7 @@ import { TRANSFORMS } from "./operation.ts";
 export function check(op: Operation): void {
   switch (op.op) {
     case "create_table":
-      return checkCreateTable(op.table, op.columns, op.primary_key);
+      return checkCreateTable(op);
     case "drop_table":
       requireName("table", op.table);
 
@@ -79,6 +79,8 @@ export function check(op: Operation): void {
       requireName("view", op.view);
 
       return checkViewDef(op.from);
+    case "set_comment":
+      return checkSetComment(op);
     case "raw":
       requireName("driver", op.driver);
 
@@ -89,6 +91,20 @@ export function check(op: Operation): void {
       return checkDataBackfill(op);
     case "data_transform":
       return checkDataTransform(op);
+  }
+}
+
+/** checkSetComment reports a comment naming no table, or carrying an empty text, new or prior. */
+function checkSetComment(op: Extract<Operation, { op: "set_comment" }>): void {
+  requireName("table", op.table);
+  checkComment("comment", op.comment);
+  checkComment("from.comment", op.from?.comment);
+}
+
+/** checkComment refuses an empty comment, wherever one is carried, since no engine stores one. */
+function checkComment(field: string, comment: string | undefined): void {
+  if (comment === "") {
+    throw new OperationError(`"${field}" is empty; omit it to remove the comment`);
   }
 }
 
@@ -191,16 +207,16 @@ function messageOf(thrown: unknown): string {
 }
 
 /** checkCreateTable reports a table created with no name, no columns, or a key naming something else. */
-function checkCreateTable(table: string, columns: Column[], key: string[] | undefined): void {
-  requireName("table", table);
+function checkCreateTable(op: Extract<Operation, { op: "create_table" }>): void {
+  requireName("table", op.table);
 
-  if (columns.length === 0) {
+  if (op.columns.length === 0) {
     throw new OperationError("columns must list at least one column");
   }
 
   const declared = new Set<string>();
 
-  columns.forEach((column, at) => {
+  op.columns.forEach((column, at) => {
     within(`columns[${at}]`, () => checkColumn(column));
 
     if (declared.has(column.name)) {
@@ -212,7 +228,8 @@ function checkCreateTable(table: string, columns: Column[], key: string[] | unde
     declared.add(column.name);
   });
 
-  checkKeyColumns("primary_key", key, declared);
+  checkComment("comment", op.comment);
+  checkKeyColumns("primary_key", op.primary_key, declared);
 }
 
 /** checkDropColumn reports a drop naming no column, or recording one that is not the column dropped. */
@@ -278,6 +295,7 @@ function checkColumn(column: Column): void {
   within(`column ${JSON.stringify(column.name)}`, () => {
     requireName("type", column.type);
     checkDefault(column.default);
+    checkComment("comment", column.comment);
   });
 }
 
@@ -315,6 +333,8 @@ function checkTableDef(from: TableDef | undefined): void {
   if (from.columns.length === 0) {
     throw new OperationError("from.columns must list at least one column");
   }
+
+  checkComment("from.comment", from.comment);
 
   const declared = new Set<string>();
 

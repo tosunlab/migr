@@ -101,6 +101,8 @@ func (f serverFacts) lockImpact(op ir.Operation) capability.LockImpact {
 		return f.dropColumnImpact()
 	case ir.AlterColumn:
 		return alterColumnImpact(o)
+	case ir.SetComment:
+		return capability.BriefExclusive
 	case ir.AddIndex, ir.AddUnique:
 		return capability.LongExclusive
 	case ir.DropTable:

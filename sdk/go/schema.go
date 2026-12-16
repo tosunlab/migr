@@ -176,11 +176,14 @@ func (s *Schema) carried(ops []Operation) error {
 
 // describeSince names what needs the newer version: the kind, or the kind and the field that raised it.
 func describeSince(op Operation) string {
-	if since(op) > op.Kind().Since() {
-		return string(op.Kind()) + " carrying no_transaction"
+	switch {
+	case since(op) <= op.Kind().Since():
+		return string(op.Kind())
+	case carriesComment(op):
+		return string(op.Kind()) + " carrying a comment"
 	}
 
-	return string(op.Kind())
+	return string(op.Kind()) + " carrying no_transaction"
 }
 
 // documentsOf renders each operation as the IR document that crosses the wire verbatim.

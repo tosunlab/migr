@@ -31,6 +31,8 @@ type Table struct {
 	Checks []Check `json:"checks,omitempty"`
 	// ForeignKeys are the references it makes to other tables.
 	ForeignKeys []ForeignKey `json:"foreign_keys,omitempty"`
+	// Comment is the table's comment, empty where it has none or the engine stores none.
+	Comment string `json:"comment,omitempty"`
 	// Beyond marks a table the v1 operation set cannot express -- WITHOUT ROWID, for instance.
 	Beyond *Unrepresented `json:"beyond,omitempty"`
 }
@@ -379,6 +381,7 @@ func (t Table) Equal(other Table) bool {
 	left, right := t.Canonical(), other.Canonical()
 
 	return left.Name == right.Name &&
+		left.Comment == right.Comment &&
 		left.PrimaryKey.Equal(right.PrimaryKey) &&
 		left.Beyond.Equal(right.Beyond) &&
 		sameElements(left.Columns, right.Columns, Column.Equal) &&

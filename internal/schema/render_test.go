@@ -230,3 +230,23 @@ func TestTwoSnapshotsThatCompareEqualRenderIdentically(t *testing.T) {
 		t.Log("would report a schema that was in fact restored as changed.")
 	}
 }
+
+func TestACommentIsRenderedSoTwoMomentsThatDifferOnlyByOneDoNotPrintTheSame(t *testing.T) {
+	key := exact(t, "id", "int64", "bigint", false)
+	plain := Snapshot{Tables: []Table{{Name: "users", Columns: []Column{key}}}}
+
+	key.Comment = "the key"
+	noted := Snapshot{Tables: []Table{{Name: "users", Comment: "people", Columns: []Column{key}}}}
+
+	rendered := Render(noted)
+	if Render(plain) == rendered {
+		t.Log("A rendering is what a round trip compares, so a comment it omits round-trips for free.")
+		t.Fatal("a commented schema renders the same as an uncommented one")
+	}
+
+	for _, want := range []string{`users comment "people"`, `comment "the key"`} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("the rendering does not say %s:\n%s", want, rendered)
+		}
+	}
+}

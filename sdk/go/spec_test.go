@@ -283,6 +283,8 @@ func decodeOperation(kind Kind, data []byte) (Operation, error) {
 		return decodeOp[CreateView](data)
 	case KindDropView:
 		return decodeOp[DropView](data)
+	case KindSetComment:
+		return decodeOp[SetComment](data)
 	case KindRaw:
 		return decodeOp[Raw](data)
 	case KindDataCopy:

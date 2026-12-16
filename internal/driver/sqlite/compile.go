@@ -21,6 +21,10 @@ func compile(op ir.Operation) ([]driver.Statement, error) {
 		return nil, fmt.Errorf("%s was asked to compile no operation at all", Name)
 	}
 
+	if commented(op) {
+		return nil, refuse(op, noComments)
+	}
+
 	switch o := op.(type) {
 	case ir.CreateTable:
 		return compileCreateTable(o)
@@ -60,6 +64,8 @@ func compile(op ir.Operation) ([]driver.Statement, error) {
 		return compileCreateView(o)
 	case ir.DropView:
 		return compileDropView(o)
+	case ir.SetComment:
+		return nil, refuse(o, noComments)
 	case ir.Raw:
 		return compileRaw(o)
 	case ir.DataCopy:

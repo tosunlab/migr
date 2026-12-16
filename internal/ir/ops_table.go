@@ -13,6 +13,7 @@ type CreateTable struct {
 	Table      string   `json:"table"`
 	Columns    []Column `json:"columns"`
 	PrimaryKey []string `json:"primary_key,omitempty"`
+	Comment    *string  `json:"comment,omitempty"`
 }
 
 // Kind returns the operation's discriminator.
@@ -43,6 +44,10 @@ func (o CreateTable) Validate() error {
 
 	if len(o.Columns) == 0 {
 		return errors.New("columns must list at least one column")
+	}
+
+	if err := checkComment(o.Comment); err != nil {
+		return err
 	}
 
 	seen := make(map[string]bool, len(o.Columns))
@@ -95,6 +100,7 @@ func (o DropTable) Reverse() (Operation, error) {
 		Table:      o.Table,
 		Columns:    o.From.Columns,
 		PrimaryKey: o.From.PrimaryKey,
+		Comment:    o.From.Comment,
 	}, nil
 }
 

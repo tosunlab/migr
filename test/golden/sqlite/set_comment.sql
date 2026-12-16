@@ -1,0 +1,1 @@
+-- migr:unsupported set_comment: SQLite stores no comment on a table or a column: its catalog keeps a table's CREATE statement and nothing beside it, so a comment written into that text would be read back as nothing and the next diff would propose it again

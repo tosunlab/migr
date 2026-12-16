@@ -191,6 +191,7 @@ func TestDestructivenessIsTotal(t *testing.T) {
 		KindDropPrimaryKey: false,
 		KindCreateView:     false,
 		KindDropView:       true,
+		KindSetComment:     false,
 		KindRaw:            true,
 		KindDataCopy:       false,
 		KindDataBackfill:   false,

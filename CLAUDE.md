@@ -69,9 +69,10 @@ npm/cli/  docker/    distribution packaging
 
 ### 4.1 Operation IR
 
-`internal/ir`, spec `docs/ir.md`, rationale [docs/design/ir.md](docs/design/ir.md). 23 kinds:
-table, column, index, foreign key, unique, check, primary key and view add/drop/rename/alter, `raw`
-(driver-scoped SQL escape hatch), and the data ops `data_copy`, `data_backfill`, `data_transform`.
+`internal/ir`, spec `docs/ir.md`, rationale [docs/design/ir.md](docs/design/ir.md). 24 kinds:
+table, column, index, foreign key, unique, check, primary key and view add/drop/rename/alter,
+`set_comment` (table and column comments, irVersion 4), `raw` (driver-scoped SQL escape hatch),
+and the data ops `data_copy`, `data_backfill`, `data_transform`.
 Logical types only (`string(n)`, `text`, `bool`, `int16/32/64`, `float32/64`, `decimal(p,s)`,
 `uuid`, `json`, `timestamp`, `timestamptz`, `date`, `time`, `binary`, `enum(...)`, `array(of)`); a
 migration never names a native type. Destructive ops carry an optional `from` so they invert

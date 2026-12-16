@@ -49,6 +49,8 @@ var coverage = map[ir.Kind]covered{
 	ir.KindCreateView: {schema.ElementView, "a View appears, or View.Query changes",
 		plain, withView},
 	ir.KindDropView: {schema.ElementView, "a View is gone", withView, plain},
+	ir.KindSetComment: {schema.ElementTable, "Table.Comment or a Column.Comment changes", plain,
+		commented},
 	ir.KindRaw: {"", "nothing: its effect is opaque to the framework, which is also why it has " +
 		"no inverse", nil, nil},
 	ir.KindDataCopy:      {schema.ElementColumn, rowsOnly, nil, nil},
@@ -169,6 +171,14 @@ func withForeignKey(t *testing.T) schema.Snapshot {
 				Columns: []string{"user_id"}, ReferencesTable: "users",
 				ReferencesColumns: []string{"id"}}},
 		})
+	})
+}
+
+// commented is the plain schema with a comment on its table and on its one column.
+func commented(t *testing.T) schema.Snapshot {
+	return changed(t, func(s *schema.Snapshot) {
+		s.Tables[0].Comment = "everyone who can sign in"
+		s.Tables[0].Columns[0].Comment = "the surrogate key"
 	})
 }
 

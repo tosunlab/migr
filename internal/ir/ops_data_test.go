@@ -2,6 +2,7 @@ package ir
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,7 +56,7 @@ func TestADataOperationRefusesWhatItCouldNotPerform(t *testing.T) {
 
 func TestNoDataOperationHasAnInverse(t *testing.T) {
 	for _, f := range fixtures(t) {
-		if f.kind.Since() < 2 {
+		if !slices.Contains(DataKinds(), f.kind) {
 			continue
 		}
 

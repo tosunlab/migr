@@ -26,6 +26,7 @@ const (
 	KindDropPrimaryKey Kind = "drop_primary_key"
 	KindCreateView     Kind = "create_view"
 	KindDropView       Kind = "drop_view"
+	KindSetComment     Kind = "set_comment"
 	KindRaw            Kind = "raw"
 	KindDataCopy       Kind = "data_copy"
 	KindDataBackfill   Kind = "data_backfill"
@@ -42,6 +43,7 @@ var kinds = []Kind{
 	KindAddCheck, KindDropCheck,
 	KindAddPrimaryKey, KindDropPrimaryKey,
 	KindCreateView, KindDropView,
+	KindSetComment,
 	KindRaw,
 	KindDataCopy, KindDataBackfill, KindDataTransform,
 }
@@ -49,9 +51,15 @@ var kinds = []Kind{
 // dataKinds are the operations irVersion 2 added, every one of which writes rows rather than schema.
 var dataKinds = []Kind{KindDataCopy, KindDataBackfill, KindDataTransform}
 
+// version4Kinds are the operations irVersion 4 added, each an object the earlier versions recorded as unrepresentable.
+var version4Kinds = []Kind{KindSetComment}
+
 // Since returns the irVersion that first carries this kind, which an engine must state to read it.
 func (k Kind) Since() int {
-	if slices.Contains(dataKinds, k) {
+	switch {
+	case slices.Contains(version4Kinds, k):
+		return 4
+	case slices.Contains(dataKinds, k):
 		return 2
 	}
 
@@ -60,6 +68,9 @@ func (k Kind) Since() int {
 
 // noTransactionSince is the irVersion that first carries raw's no_transaction.
 const noTransactionSince = 3
+
+// commentSince is the irVersion that first carries a comment, inline or through set_comment.
+const commentSince = 4
 
 // since returns the oldest irVersion that carries one operation, which a field can raise above its kind's.
 func since(op Operation) int {
@@ -72,6 +83,10 @@ func since(op Operation) int {
 		if raw != nil && raw.NoTransaction {
 			return noTransactionSince
 		}
+	}
+
+	if carriesComment(op) {
+		return commentSince
 	}
 
 	return op.Kind().Since()

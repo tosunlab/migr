@@ -112,6 +112,15 @@ func checkReversedOrder(t *testing.T, reversed ir.Operations) {
 	renamed := -1
 
 	for i, op := range reversed {
+		if op.Kind() == ir.KindSetComment {
+			if highest >= 0 || renamed >= 0 {
+				t.Errorf("operation %d puts a comment back after the rollback began changing what it names: %v",
+					i+1, kindsOf(reversed))
+			}
+
+			continue
+		}
+
 		place := slices.Index(core, op.Kind())
 		if place < 0 {
 			renamed = i

@@ -43,6 +43,88 @@ func refusalFor(t *testing.T, op ir.Operation) *driver.UnsupportedError {
 	return refusal
 }
 
+func TestACreateTableCarryingCommentsEmitsThemAfterTheTable(t *testing.T) {
+	comment := func(text string) *string { return &text }
+
+	statements := sql(t, ir.CreateTable{
+		Table: "users",
+		Columns: []ir.Column{
+			{Name: "id", Type: mustType(t, "uuid")},
+			{Name: "email", Type: mustType(t, "string(255)"), Comment: comment("the login")},
+		},
+		Comment: comment("everyone who can sign in"),
+	})
+
+	want := []string{
+		"CREATE TABLE \"users\" (\n    \"id\" uuid NOT NULL,\n    \"email\" varchar(255) NOT NULL\n);",
+		`COMMENT ON TABLE "users" IS 'everyone who can sign in';`,
+		`COMMENT ON COLUMN "users"."email" IS 'the login';`,
+	}
+
+	if len(statements) != len(want) {
+		t.Fatalf("got %d statements, want %d: %v", len(statements), len(want), statements)
+	}
+
+	for i := range want {
+		if statements[i] != want[i] {
+			t.Errorf("statement %d is %s, want %s", i+1, statements[i], want[i])
+		}
+	}
+
+	t.Log("The table comment comes before the column comments, and a column with no comment")
+	t.Log("emits none, so the order follows the columns the table declared.")
+}
+
+func TestACreateTableWithNoCommentsEmitsOnlyTheTable(t *testing.T) {
+	statements := sql(t, ir.CreateTable{
+		Table:   "users",
+		Columns: []ir.Column{{Name: "id", Type: mustType(t, "uuid")}},
+	})
+
+	if len(statements) != 1 {
+		t.Fatalf("a create_table with no comments compiled to %d statements: %v",
+			len(statements), statements)
+	}
+}
+
+func TestAnAddColumnCarryingACommentEmitsItAfterTheColumn(t *testing.T) {
+	comment := "where receipts go, o'clock"
+
+	statements := sql(t, ir.AddColumn{Table: "users", Column: ir.Column{
+		Name: "email", Type: mustType(t, "string(255)"), Nullable: true, Comment: &comment,
+	}})
+
+	want := []string{
+		`ALTER TABLE "users" ADD COLUMN "email" varchar(255);`,
+		`COMMENT ON COLUMN "users"."email" IS 'where receipts go, o''clock';`,
+	}
+
+	if len(statements) != len(want) {
+		t.Fatalf("got %d statements, want %d: %v", len(statements), len(want), statements)
+	}
+
+	for i := range want {
+		if statements[i] != want[i] {
+			t.Errorf("statement %d is %s, want %s", i+1, statements[i], want[i])
+		}
+	}
+}
+
+func TestACommentHoldingANulByteIsRefusedWhereverItAppears(t *testing.T) {
+	nul := "a comment\x00with a NUL"
+
+	refusalFor(t, ir.CreateTable{Table: "users",
+		Columns: []ir.Column{{Name: "id", Type: mustType(t, "uuid")}}, Comment: &nul})
+	refusalFor(t, ir.CreateTable{Table: "users",
+		Columns: []ir.Column{{Name: "id", Type: mustType(t, "uuid"), Comment: &nul}}})
+	refusalFor(t, ir.AddColumn{Table: "users",
+		Column: ir.Column{Name: "email", Type: mustType(t, "string(255)"), Comment: &nul}})
+	refusalFor(t, ir.SetComment{Table: "users", Comment: &nul})
+
+	t.Log("A comment is written into the statement as a literal, so a NUL byte would end the")
+	t.Log("statement at the C-string boundary -- the same refusal a NUL default or identifier gets.")
+}
+
 func TestAlterColumnEmitsItsChangesInAFixedOrder(t *testing.T) {
 	nullable := false
 	typ := mustType(t, "string(64)")

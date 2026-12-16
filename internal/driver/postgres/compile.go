@@ -59,6 +59,8 @@ func compile(op ir.Operation) ([]driver.Statement, error) {
 		return compileCreateView(o)
 	case ir.DropView:
 		return compileDropView(o)
+	case ir.SetComment:
+		return compileSetComment(o)
 	case ir.Raw:
 		return compileRaw(o)
 	case ir.DataCopy:
@@ -93,7 +95,27 @@ func compileCreateTable(op ir.CreateTable) ([]driver.Statement, error) {
 		lines = append(lines, indent+"PRIMARY KEY ("+quoteAll(op.PrimaryKey)+")")
 	}
 
-	return one("CREATE TABLE " + quote(op.Table) + " (\n" + strings.Join(lines, ",\n") + "\n)"), nil
+	statements := one("CREATE TABLE " + quote(op.Table) + " (\n" + strings.Join(lines, ",\n") + "\n)")
+
+	return append(statements, inlineComments(op.Table, op.Comment, op.Columns)...), nil
+}
+
+// inlineComments renders the COMMENT ON statements a create_table carries, table first then columns.
+func inlineComments(table string, comment *string, columns []ir.Column) []driver.Statement {
+	var statements []driver.Statement
+
+	if comment != nil {
+		statements = append(statements, one(commentOn(tableTarget(table), comment))...)
+	}
+
+	for _, column := range columns {
+		if column.Comment != nil {
+			statements = append(statements, one(commentOn(columnTarget(table, column.Name),
+				column.Comment))...)
+		}
+	}
+
+	return statements
 }
 
 // checkCreateTable reports why PostgreSQL cannot create a table as the operation declares it.
@@ -104,6 +126,12 @@ func checkCreateTable(op ir.CreateTable) string {
 
 	for _, column := range op.Columns {
 		if problem := checkColumn(column); problem != "" {
+			return problem
+		}
+	}
+
+	if op.Comment != nil {
+		if problem := checkVerbatim("table comment", *op.Comment); problem != "" {
 			return problem
 		}
 	}
@@ -148,7 +176,15 @@ func compileAddColumn(op ir.AddColumn) ([]driver.Statement, error) {
 		return nil, refuse(op, problem)
 	}
 
-	return one("ALTER TABLE " + quote(op.Table) + " ADD COLUMN " + columnDefinition(op.Column)), nil
+	statements := one("ALTER TABLE " + quote(op.Table) + " ADD COLUMN " +
+		columnDefinition(op.Column))
+
+	if op.Column.Comment != nil {
+		statements = append(statements, one(commentOn(columnTarget(op.Table, op.Column.Name),
+			op.Column.Comment))...)
+	}
+
+	return statements, nil
 }
 
 // compileDropColumn renders a column drop, which takes the data in it.
@@ -167,6 +203,65 @@ func checkTableColumn(table, column string) string {
 	}
 
 	return checkIdentifier("column", column)
+}
+
+// compileSetComment renders a comment onto a table or one of its columns, or removes it with NULL.
+func compileSetComment(op ir.SetComment) ([]driver.Statement, error) {
+	if problem := checkSetComment(op); problem != "" {
+		return nil, refuse(op, problem)
+	}
+
+	return one(commentOn(commentTarget(op), op.Comment)), nil
+}
+
+// commentTarget names the table or the column a set_comment is set on, as PostgreSQL spells each.
+func commentTarget(op ir.SetComment) string {
+	if op.Column == "" {
+		return tableTarget(op.Table)
+	}
+
+	return columnTarget(op.Table, op.Column)
+}
+
+// commentOn renders one COMMENT ON statement for a table or a column, as the differ and set_comment both spell it.
+func commentOn(target string, comment *string) string {
+	return "COMMENT ON " + target + " IS " + commentText(comment)
+}
+
+// tableTarget names a table for a COMMENT ON statement.
+func tableTarget(table string) string {
+	return "TABLE " + quote(table)
+}
+
+// columnTarget names a column for a COMMENT ON statement.
+func columnTarget(table, column string) string {
+	return "COLUMN " + quote(table) + "." + quote(column)
+}
+
+// commentText renders the comment as a string literal, or NULL where there is none to set.
+func commentText(comment *string) string {
+	if comment == nil {
+		return "NULL"
+	}
+
+	return quoteLiteral(*comment)
+}
+
+// checkSetComment reports why PostgreSQL cannot carry a comment, its table or its column.
+func checkSetComment(op ir.SetComment) string {
+	if op.Column == "" {
+		if problem := checkIdentifier("table", op.Table); problem != "" {
+			return problem
+		}
+	} else if problem := checkTableColumn(op.Table, op.Column); problem != "" {
+		return problem
+	}
+
+	if op.Comment != nil {
+		return checkVerbatim("comment", *op.Comment)
+	}
+
+	return ""
 }
 
 // compileRenameColumn renders a column rename, which preserves the data in it.

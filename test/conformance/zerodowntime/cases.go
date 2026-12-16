@@ -163,6 +163,12 @@ func schemaScenarios() []scenario {
 		{name: "create_view", change: func(n names, _ types, l Load, _ string) ir.Operations {
 			return one(ir.CreateView{View: n.other, Query: l.View(n.main)})
 		}},
+		{name: "set_comment", change: func(n names, _ types, _ Load, _ string) ir.Operations {
+			return ir.Operations{
+				ir.SetComment{Table: n.main, Comment: pointerTo("under load"), From: &ir.CommentDef{}},
+				ir.SetComment{Table: n.main, Column: "id", Comment: pointerTo("the key"), From: &ir.CommentDef{}},
+			}
+		}},
 		{name: "raw", authored: true, change: func(_ names, _ types, l Load, driverName string) ir.Operations {
 			return one(ir.Raw{Driver: driverName, SQL: l.Raw()})
 		}, down: func(_ names, l Load, driverName string) ir.Operations {

@@ -43,6 +43,11 @@ var needsRebuild = map[ir.Kind]bool{
 	ir.KindDropPrimaryKey: true,
 }
 
+// unsupported are the kinds SQLite has nothing to perform with, which both the compiler and the declaration refuse.
+var unsupported = map[ir.Kind]bool{
+	ir.KindSetComment: true,
+}
+
 func TestEveryOperationIsCompiledOrRefusedByBothTheCompilerAndTheDeclaration(t *testing.T) {
 	d, err := New(driver.Options{})
 	if err != nil {
@@ -56,6 +61,14 @@ func TestEveryOperationIsCompiledOrRefusedByBothTheCompilerAndTheDeclaration(t *
 		compilable := err == nil || errors.Is(err, driver.ErrNeedsSession)
 		if allowed := linked(t).verdict(op).Allowed(); allowed != compilable {
 			t.Errorf("the declaration allows %s (%t) and the compiler %v", kind, allowed, err)
+		}
+
+		if unsupported[kind] {
+			if !errors.Is(err, driver.ErrUnsupported) {
+				t.Errorf("Compile(%s) returned %v, want a refusal SQLite has nothing to perform it with", kind, err)
+			}
+
+			continue
 		}
 
 		if !needsRebuild[kind] {

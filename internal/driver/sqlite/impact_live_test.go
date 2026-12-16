@@ -277,7 +277,7 @@ func TestEveryOperationThisDriverCompilesIsMeasured(t *testing.T) {
 	for _, kind := range ir.Kinds() {
 		_, measured := measurements[kind]
 
-		if measured == (needsRebuild[kind] || kind == ir.KindRaw) {
+		if measured == (needsRebuild[kind] || unsupported[kind] || kind == ir.KindRaw) {
 			t.Errorf("%s is %s and the measurement %s it", kind,
 				refusalOrSupport(needsRebuild[kind]), inclusion(measured))
 		}

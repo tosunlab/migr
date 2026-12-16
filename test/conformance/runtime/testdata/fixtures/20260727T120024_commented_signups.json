@@ -1,0 +1,10 @@
+{
+  "up": [
+    {"op":"create_table","table":"signups","columns":[{"name":"id","type":"uuid","nullable":false},{"name":"email","type":"string(255)","nullable":false,"comment":"where receipts go"}],"primary_key":["id"],"comment":"everyone who signed up"},
+    {"op":"add_column","table":"signups","column":{"name":"plan","type":"string(32)","nullable":true,"comment":"the tier"}}
+  ],
+  "down": [
+    {"op":"drop_column","table":"signups","column":"plan","from":{"name":"plan","type":"string(32)","nullable":true,"comment":"the tier"}},
+    {"op":"drop_table","table":"signups","from":{"columns":[{"name":"id","type":"uuid","nullable":false},{"name":"email","type":"string(255)","nullable":false,"comment":"where receipts go"}],"primary_key":["id"],"comment":"everyone who signed up"}}
+  ]
+}
