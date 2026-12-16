@@ -257,6 +257,26 @@ var codes = []coded{
 		args: []string{"--confirm", versionAt(0)}, stage: stagedApplied, want: ExitRuntime},
 	{name: "a cutover over a database that will not answer", command: "cutover",
 		stage: stagedUnreachable, want: ExitRuntime},
+	{name: "retire with nothing kept", command: "retire", stage: stagedApplied, want: ExitOK},
+	{name: "retire listing an original a cutover kept", command: "retire", stage: stagedRetired, want: ExitOK},
+	{name: "a retirement of the original a cutover kept", command: "retire", args: []string{versionAt(0)},
+		stage: stagedRetired, want: ExitOK},
+	{name: "a retirement previewed", command: "retire", args: []string{versionAt(0), "--dry-run"},
+		stage: stagedRetired, want: ExitOK},
+	{name: "--dry-run with no version to preview", command: "retire", args: []string{"--dry-run"},
+		stage: stagedApplied, want: ExitValidation},
+	{name: "a retirement naming two versions", command: "retire", args: []string{versionAt(0), versionAt(1)},
+		stage: stagedApplied, want: ExitValidation},
+	{name: "a retirement of a version nothing carries", command: "retire", args: []string{"20990101T000000"},
+		stage: stagedApplied, want: ExitValidation},
+	{name: "a retirement of a migration that kept no original", command: "retire", args: []string{versionAt(0)},
+		stage: stagedApplied, want: ExitRuntime},
+	{name: "a retirement of a migration still waiting for its cutover", command: "retire",
+		args: []string{versionAt(0)}, stage: stagedHeld, want: ExitRuntime},
+	{name: "a retirement while another run holds the lock", command: "retire", args: []string{versionAt(0)},
+		stage: stagedRetiredLocked, want: ExitLock},
+	{name: "a retire over a database that will not answer", command: "retire", stage: stagedUnreachable,
+		want: ExitRuntime},
 }
 
 // A row says whether a runtime answers for its migrations, because two rows turn on the answer:
@@ -681,6 +701,43 @@ func stagedApplied(t *testing.T) (string, *fake, *driver.Registry) {
 	if _, _, err := runWith(t, dir, noon, drivers, "up"); err != nil {
 		t.Fatalf("staging an applied project: %v", err)
 	}
+
+	return dir, f, drivers
+}
+
+// stagedRetired is an applied project whose first migration cut over through a shadow table and kept its original.
+func stagedRetired(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	return stagedShadowAt(t, history.StageCutOver)
+}
+
+// stagedHeld is an applied project whose first migration is still held in sync, waiting for its cutover.
+func stagedHeld(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	return stagedShadowAt(t, history.StageSyncing)
+}
+
+// stagedRetiredLocked is a project with an original to retire whose database will not hand over the lock.
+func stagedRetiredLocked(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	dir, f, drivers := stagedRetired(t)
+	f.lockErr = driver.ErrLockTimeout
+
+	return dir, f, drivers
+}
+
+// stagedShadowAt is an applied project whose first migration ran through a shadow table that stands at a stage.
+func stagedShadowAt(t *testing.T, stage history.Stage) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	dir, f, drivers := stagedApplied(t)
+	f.shadows = true
+	f.states = map[string]history.ShadowState{versionAt(0): {Version: versionAt(0), Table: "users",
+		Shadow: usersShadow, Retired: usersRetired, Capture: usersCapture, Stage: stage, UpdatedAt: noon}}
+	f.sizes = map[string]int64{usersRetired: 10 << 20}
 
 	return dir, f, drivers
 }

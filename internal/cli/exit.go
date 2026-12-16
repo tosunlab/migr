@@ -7,6 +7,7 @@ import (
 
 	"github.com/tosunlab/migr/internal/driver"
 	"github.com/tosunlab/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // Exit codes, as documented in CLAUDE.md §5.
@@ -53,11 +54,12 @@ const (
 // errValidationFailed marks a validation run that found something, which is a failure of the project.
 var errValidationFailed = errors.New("this project has migrations that will not do what they say")
 
-// argsOf tags what a command refuses about its own positional arguments, which is a typo.
+// argsOf tags what a command refuses about its own positional arguments, which is a typo, and says where its arguments are listed.
 func argsOf(check cobra.PositionalArgs) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {
 		if err := check(cmd, args); err != nil {
-			return NewExitError(ExitValidation, err)
+			return NewExitError(ExitValidation, remedy.Fallback(err,
+				cmd.CommandPath()+" --help lists the arguments it takes"))
 		}
 
 		return nil

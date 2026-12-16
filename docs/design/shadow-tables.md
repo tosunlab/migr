@@ -165,10 +165,10 @@ had already read past them, so the job is reset to what the store recorded and t
 from that position — a reread — rather than trusting a copy whose tail was lost.
 
 After a cutover the original survives under its retired name, so a mistake is recoverable by hand.
-`engine.Retire` drops that retained original under the migration lock, and refuses a migration whose
-original has not been swapped out (`ErrNotCutOver`). An abort instead — `migr resolve --rolled-back`
-— releases the stream and drops the copy before appending its history row, both by the names the
-state row recorded, so nothing is left holding WAL or disk.
+`migr retire` (`engine.Retire`) drops that retained original under the migration lock, and refuses
+a migration whose original has not been swapped out (`ErrNotCutOver`). An abort instead, with
+`migr resolve --rolled-back`, releases the stream and drops the copy before appending its history
+row, both by the names the state row recorded, so nothing is left holding WAL or disk.
 
 Orphaned captures are also cleaned on the ordinary path: every `migr up`, under the migration lock
 and before anything runs, asks the session's `driver.CaptureKeeper` which change-stream resources are

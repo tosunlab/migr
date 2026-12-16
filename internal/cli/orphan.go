@@ -95,8 +95,13 @@ func quotedLiteral(name string) string {
 	return "'" + strings.ReplaceAll(name, "'", "''") + "'"
 }
 
-// describeBytes renders a size in the largest unit that keeps it above one.
+// describeBytes renders a size of retained WAL in the largest unit that keeps it above one.
 func describeBytes(n int64) string {
+	return sizeOf(n) + " of WAL"
+}
+
+// sizeOf renders a size in the largest unit that keeps it above one.
+func sizeOf(n int64) string {
 	units := []string{"bytes", "kB", "MB", "GB", "TB"}
 	size, unit := float64(n), 0
 
@@ -106,10 +111,10 @@ func describeBytes(n int64) string {
 	}
 
 	if unit == 0 {
-		return fmt.Sprintf("%d bytes of WAL", n)
+		return fmt.Sprintf("%d bytes", n)
 	}
 
-	return fmt.Sprintf("%.1f %s of WAL", size, units[unit])
+	return fmt.Sprintf("%.1f %s", size, units[unit])
 }
 
 // logReleased warns of every orphaned resource a run released or had to leave, since a run must never drop one quietly.

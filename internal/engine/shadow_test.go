@@ -157,7 +157,20 @@ func TestAShadowTableMigrationCopiesHoldsInSyncAndCutsOverOnlyOnceConfirmed(t *t
 		t.Errorf("the run reported %+v", run.Shadow)
 	}
 
-	retired, err := Retire(t.Context(), c, opts, shadowVersion)
+	previewed, err := Retire(t.Context(), c, opts, Retirement{Version: shadowVersion, DryRun: true})
+	if err != nil {
+		t.Fatalf("Retire --dry-run: %v", err)
+	}
+
+	if _, kept := w.tables[shadowRetired]; !kept || len(previewed.Statements) == 0 || !previewed.DryRun {
+		t.Errorf("a dry run reported %+v and left the retired original kept=%v", previewed, kept)
+	}
+
+	if _, kept := w.states[shadowVersion]; !kept {
+		t.Error("a dry run cleared the shadow-table state")
+	}
+
+	retired, err := Retire(t.Context(), c, opts, Retirement{Version: shadowVersion})
 	if err != nil {
 		t.Fatalf("Retire: %v", err)
 	}

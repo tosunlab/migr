@@ -487,7 +487,7 @@ func TestAColumnTypeChangesThroughAShadowUnderLoadWithNoFailedWriteAndNoLostRow(
 			}
 		}
 
-		if _, err := engine.Retire(t.Context(), sc.c, opts, stagedVersion); err != nil {
+		if _, err := engine.Retire(t.Context(), sc.c, opts, engine.Retirement{Version: stagedVersion}); err != nil {
 			t.Fatalf("Retire: %v", err)
 		}
 

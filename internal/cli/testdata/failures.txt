@@ -431,6 +431,34 @@ migr: this migration is not waiting for a cutover: 20260727T153000_add_users.sql
 migr: connecting to database "default": connection refused
   next: check that the server is up and that databases.default.dsn in migr.yaml reaches it; migr config prints the DSN as resolved, secret redacted
 
+== migr retire --dry-run: --dry-run with no version to preview (exit 2)
+migr: --dry-run previews one drop, so it needs the VERSION of the retired original
+  next: run migr retire to list them, then migr retire VERSION --dry-run
+
+== migr retire 20260727T153000 20260727T153001: a retirement naming two versions (exit 2)
+migr: accepts at most 1 arg(s), received 2
+  next: migr retire --help lists the arguments it takes
+
+== migr retire 20990101T000000: a retirement of a version nothing carries (exit 2)
+migr: this migration keeps no retired original: no migration carries the version 20990101T000000
+  next: run migr retire to list every original a cutover kept
+
+== migr retire 20260727T153000: a retirement of a migration that kept no original (exit 1)
+migr: this migration keeps no retired original: 20260727T153000 did not run through a shadow table, or its original is already retired
+  next: run migr retire to list every original a cutover kept
+
+== migr retire 20260727T153000: a retirement of a migration still waiting for its cutover (exit 1)
+migr: this migration keeps no retired original: 20260727T153000 has not cut over -- its shadow table _users_migr_20260727t153000_new is at the syncing stage and its original users is still the table
+  next: migr cutover lists it; confirm its cutover there first
+
+== migr retire 20260727T153000: a retirement while another run holds the lock (exit 3)
+migr: gave up waiting for the migration lock
+  next: another migr run holds the migration lock: let it finish and run the command again, or wait longer with lock.timeout in migr.yaml or --lock-timeout
+
+== migr retire: a retire over a database that will not answer (exit 1)
+migr: connecting to database "default": connection refused
+  next: check that the server is up and that databases.default.dsn in migr.yaml reaches it; migr config prints the DSN as resolved, secret redacted
+
 == migr down: a migration nothing can undo (exit 1)
 migr: 20260727T153000_one_way.sql: nothing here can undo it: operation 1 (raw): raw is irreversible: its effect is opaque to the framework; write the undo as a raw operation in Down -- and the whole rollback is refused before anything runs, because one that stopped at an operation with no inverse would leave a schema no migration describes
   next: author a down for this migration, or declare it irreversible with a reason; until then migr down --to <its version> rolls back only what is newer

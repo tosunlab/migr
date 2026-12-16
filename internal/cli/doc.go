@@ -487,4 +487,13 @@
 // takes no migration lock, since that run holds it for the whole hold. A migr up that stops
 // holding one exits 6, and --unattended or MIGR_UNATTENDED cuts over at the first caught-up read
 // with no confirmation (M13-T14).
+//
+// # Retire
+//
+// migr retire lists every original a cutover kept under its retired name, with what it holds where
+// the session implements driver.Sizer and why not where it cannot say -- a size InnoDB hides behind
+// PROCESS is reported unknown with that reason, never estimated from statistics that lag the table.
+// VERSION drops one through engine.Retire, under the migration lock; --dry-run takes the lock and
+// prints the drop. A version nothing carries is the argument's fault (exit 2); a migration with no
+// original kept, or one still waiting for its cutover, is the database's state (exit 1).
 package cli
