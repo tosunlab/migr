@@ -14,10 +14,13 @@ const (
 	StateDirty   State = "dirty"
 	// StateWaiting is a shadow-table migration held in sync until someone confirms its cutover.
 	StateWaiting State = "waiting"
+	// StatePartial is a squash whose database ran some, and not all, of the migrations it folded in.
+	StatePartial State = "partial"
 )
 
-// states lists every reconciled state, from the two that are settled to the four that need acting on.
-var states = []State{StateApplied, StatePending, StateMissing, StateDrifted, StateDirty, StateWaiting}
+// states lists every reconciled state, from the two that are settled to the five that need acting on.
+var states = []State{StateApplied, StatePending, StateMissing, StateDrifted, StateDirty, StateWaiting,
+	StatePartial}
 
 // States returns every state a migration may reconcile to, as a copy.
 func States() []State {

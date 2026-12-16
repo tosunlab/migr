@@ -266,6 +266,16 @@ type runSummary struct {
 	Held *heldDoc `json:"held,omitempty"`
 	// Released are the orphaned replication slots this invocation dropped before running anything.
 	Released []orphanedSlot `json:"released_slots,omitempty"`
+	// Anchored are the squashes this invocation recorded as applied, the database having run all they folded in.
+	Anchored []anchoredDoc `json:"anchored_squashes,omitempty"`
+}
+
+// anchoredDoc is one squash a run recorded as applied without running it, as a report renders it.
+type anchoredDoc struct {
+	// Version is the squash's version.
+	Version string `json:"version"`
+	// Through are the versions whose runs account for it.
+	Through []string `json:"through"`
 }
 
 // heldDoc is a step a run stopped at to wait for a later release, as a report renders it.
@@ -369,6 +379,10 @@ func summaryOf(database string, dir ir.Direction, result engine.Result) runSumma
 		Skipped:   leftBehind(result.Skipped),
 		Held:      heldOf(result.Held),
 		Released:  releasedSlots(result.Released),
+	}
+
+	for _, squash := range result.Anchored {
+		summary.Anchored = append(summary.Anchored, anchoredDoc{Version: squash.Version, Through: squash.Through})
 	}
 
 	var total time.Duration
@@ -478,6 +492,11 @@ func (s runSummary) String() string {
 	for _, slot := range s.Released {
 		fmt.Fprintf(&b, "\nreleased the orphaned replication slot %s, which held %s: %s\n", slot.Name,
 			describeBytes(slot.Retained), slot.Why)
+	}
+
+	for _, squash := range s.Anchored {
+		fmt.Fprintf(&b, "\nrecorded the squash %s as applied: the database ran the %d migrations it folded in\n",
+			squash.Version, len(squash.Through))
 	}
 
 	if len(s.Runs) == 0 {

@@ -23,7 +23,7 @@ import (
 // from CI's lint and test steps alike.
 
 func TestWhatItRendersTypechecksAgainstThePublishedPackage(t *testing.T) {
-	body, err := Render(sampleMigration(t), everyOperation(t))
+	body, err := Render(sampleMigration(t), everyOperation(t), nil)
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestRenderingReadsAsTheChainTheTemplateShows(t *testing.T) {
 			{Name: "id", Type: typ(t, "uuid")},
 			{Name: "nickname", Type: typ(t, "text"), Nullable: true, Default: ir.Literal("")},
 		}, PrimaryKey: []string{"id"}},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
@@ -96,10 +96,49 @@ func TestRenderingReadsAsTheChainTheTemplateShows(t *testing.T) {
 	t.Log("author can read and edit rather than one they would rewrite.")
 }
 
+func TestADeclaredSquashRendersAReplacesMember(t *testing.T) {
+	body, err := Render(sampleMigration(t), ir.Operations{
+		ir.CreateTable{Table: "users", Columns: []ir.Column{
+			{Name: "id", Type: typ(t, "uuid")},
+		}, PrimaryKey: []string{"id"}},
+	}, []string{"20260101T000000", "20260102T000000"})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	if !strings.Contains(body, `  replaces: ["20260101T000000", "20260102T000000"],`) {
+		t.Errorf("a declared squash rendered no replaces member:\n%s", body)
+	}
+
+	if strings.Index(body, "replaces:") > strings.Index(body, "async up(s)") {
+		t.Errorf("the replaces member is not before up:\n%s", body)
+	}
+}
+
+func TestNoDeclaredSquashRendersNoReplacesMember(t *testing.T) {
+	ops := ir.Operations{ir.CreateTable{Table: "users", Columns: []ir.Column{
+		{Name: "id", Type: typ(t, "uuid")},
+	}, PrimaryKey: []string{"id"}}}
+
+	with, err := Render(sampleMigration(t), ops, nil)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	empty, err := Render(sampleMigration(t), ops, []string{})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	if with != empty || strings.Contains(with, "replaces:") {
+		t.Error("a migration declaring no squash rendered a replaces member")
+	}
+}
+
 func TestItRefusesTheOneOperationNoSourceExpresses(t *testing.T) {
 	if _, err := Render(sampleMigration(t), ir.Operations{
 		ir.Raw{Driver: "sqlite", SQL: "ANALYZE"},
-	}); err == nil {
+	}, nil); err == nil {
 		t.Error("rendering engine SQL as a schema builder chain reported success")
 	}
 }

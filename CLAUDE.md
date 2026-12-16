@@ -46,7 +46,7 @@ internal/
   capability/        per-op verdicts (Native/Emulated/Unsupported) + lock impact
   plan/              IR -> compiled steps; deferred (emulated) steps marked, not compiled
   engine/            apply/rollback/resume, parts, retries, chunks, release gates, shadow tables
-  history/           history store contract + reconciliation (applied/pending/missing/drifted/dirty/waiting)
+  history/           history store contract + reconciliation (applied/pending/missing/drifted/dirty/waiting/partial)
   checksum/          migr1:<source>:<ir> digests; drift is decided on the source half only
   validate/ rule/    migr validate checks; lint rules with error|warn|off severities
   diff/ fold/        snapshot -> IR (differ) and IR -> snapshot (fold); Forward(a, Diff(a,b)) == b
@@ -150,8 +150,9 @@ make tools fmt vet tidy clean release-check release-snapshot
 SDK checks: `cd sdk/go && go test ./...`, `cd sdk/typescript && npm test`.
 Fixtures: `docker compose -f test/docker-compose.yml up -d` / `down -v`.
 
-CLI: `init`, `create`, `up`, `down`, `status`, `plan`, `validate`, `diff`, `baseline`, `history`,
-`resolve`, `cutover`, `retire`, `seed {status,history,down,resolve}`, `graph`, `config`, `version`.
+CLI: `init`, `create`, `up`, `down`, `status`, `plan`, `validate`, `diff`, `baseline`, `squash`,
+`history`, `resolve`, `cutover`, `retire`, `seed {status,history,down,resolve}`, `graph`, `config`,
+`version`.
 Global flags: `--config`, `--database`, `--json`, `-v/-vv`, `--lock-timeout`. `--json` switches both
 streams to JSON.
 

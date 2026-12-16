@@ -63,7 +63,7 @@ import type {
   WirePhase,
 } from "./wire/payload.ts";
 import { readCancel, readExecute, readInitialize, readValidate } from "./wire/payload.ts";
-import { dependencies, online, phase } from "./migration.ts";
+import { dependencies, online, phase, replaces } from "./migration.ts";
 
 /** EXIT_OK is what a runtime exits with after answering shutdown, and after losing its engine. */
 export const EXIT_OK = 0;
@@ -467,6 +467,7 @@ function listed(registry: Registry): Discovered[] {
       dependencies: [...dependencies(entry.migration)],
       ...wirePhase(entry.migration),
       ...wireOnline(entry.migration),
+      ...wireReplaces(entry.migration),
     }));
   } catch (thrown) {
     throw unloadable(thrown);
@@ -495,6 +496,13 @@ function wireOnline(m: Migration): { online?: string } {
   const declared = online(m);
 
   return declared === undefined ? {} : { online: declared };
+}
+
+/** wireReplaces renders the versions a squash folded in as the wire carries them, and nothing where it declares none. */
+function wireReplaces(m: Migration): { replaces?: string[] } {
+  const declared = replaces(m);
+
+  return declared.length === 0 ? {} : { replaces: [...declared] };
 }
 
 /** unloadable reports migrations that could not be read, with the code sdk/go's discover uses. */

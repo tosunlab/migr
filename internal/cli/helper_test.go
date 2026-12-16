@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -72,6 +73,10 @@ const (
 	actFillsThenDrops = "fills-then-drops"
 	// actIndexes indexes a column of users going up and drops that index going down.
 	actIndexes = "indexes"
+	// actTables has each migration create a table of its own, and a squash create every one it folded in.
+	actTables = "tables"
+	// actTablesShort is actTables with a squash that creates only the first table it folded in.
+	actTablesShort = "tables-short"
 )
 
 // The declarations a scripted runtime reports, which compose with every act above.
@@ -232,11 +237,43 @@ func (r *scriptedRuntime) loadable() ([]protocol.Discovered, error) {
 			continue
 		}
 
+		replaces, err := r.replacedBy(m)
+		if err != nil {
+			return nil, err
+		}
+
 		loaded = append(loaded, protocol.Discovered{Version: m.Version, File: m.Filename(),
-			Dependencies: r.declaredBy(m, found), Phase: r.stepOf(m, found), Online: r.online()})
+			Dependencies: r.declaredBy(m, found), Phase: r.stepOf(m, found), Online: r.online(),
+			Replaces: replaces})
 	}
 
 	return loaded, nil
+}
+
+// squashDeclaration finds the versions a migration's source declares it replaces, as either writer spells it.
+var squashDeclaration = regexp.MustCompile(`(?s)Replaces\(\) \[\]string \{\s*return \[\]string\{([^}]*)\}|replaces: \[([^\]]*)\]`)
+
+// declaredVersion is one version inside that declaration.
+var declaredVersion = regexp.MustCompile(`"(\d{8}T\d{6})"`)
+
+// replacedBy reads what a migration's source declares it folded in, which is how a real runtime learns it.
+func (r *scriptedRuntime) replacedBy(m migration.Migration) ([]string, error) {
+	body, err := os.ReadFile(filepath.Join(r.dir, m.Filename()))
+	if err != nil {
+		return nil, err
+	}
+
+	declared := squashDeclaration.FindSubmatch(body)
+	if declared == nil {
+		return nil, nil
+	}
+
+	var versions []string
+	for _, quoted := range declaredVersion.FindAllSubmatch(slices.Concat(declared[1], declared[2]), -1) {
+		versions = append(versions, string(quoted[1]))
+	}
+
+	return versions, nil
 }
 
 // migrationsIn returns every entry the grammar accepts, in version order, whatever language owns it.
@@ -382,9 +419,67 @@ func (r *scriptedRuntime) execute(m *protocol.Message) bool {
 		r.callback(protocol.HostDBExec, sentStatement)
 	}
 
+	if r.act == actTables || r.act == actTablesShort {
+		return r.tables(m, p)
+	}
+
 	r.callback(protocol.HostSchemaApply, r.operations(p.Direction))
 
 	return r.reply(m, protocol.ExecuteResult{Operations: r.emitted(p.Direction)})
+}
+
+// tableOf names the table one version creates under actTables.
+func tableOf(version string) string {
+	return "t" + strings.ToLower(version)
+}
+
+// tables answers actTables: one table per migration, and one per version a squash declares it folded in.
+func (r *scriptedRuntime) tables(m *protocol.Message, p protocol.ExecuteParams) bool {
+	versions := []string{p.ID}
+
+	at, err := migration.Parse(r.fileOf(p.ID))
+	if err == nil {
+		if folded, _ := r.replacedBy(at); len(folded) > 0 {
+			versions = folded
+		}
+	}
+
+	if r.act == actTablesShort && len(versions) > 1 && versions[0] != p.ID {
+		versions = versions[:1]
+	}
+
+	ops := make([]string, 0, len(versions))
+
+	for _, version := range versions {
+		if p.Direction == ir.Down {
+			ops = append([]string{fmt.Sprintf(`{"op":"drop_table","table":%q}`, tableOf(version))}, ops...)
+
+			continue
+		}
+
+		ops = append(ops, fmt.Sprintf(`{"op":"create_table","table":%q,"columns":`+
+			`[{"name":"id","type":"int64","nullable":false}],"primary_key":["id"]}`, tableOf(version)))
+	}
+
+	r.callback(protocol.HostSchemaApply, `{"operations":[`+strings.Join(ops, ",")+`]}`)
+
+	return r.reply(m, protocol.ExecuteResult{Operations: len(ops)})
+}
+
+// fileOf names the file in this runtime's directory that carries a version, empty where none does.
+func (r *scriptedRuntime) fileOf(version string) string {
+	entries, err := os.ReadDir(r.dir)
+	if err != nil {
+		return ""
+	}
+
+	for _, m := range migrationsIn(entries) {
+		if m.Version == version {
+			return m.Filename()
+		}
+	}
+
+	return ""
 }
 
 // emitted counts the operations this script just sent, since the host checks the two agree (§4).

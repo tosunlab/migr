@@ -21,6 +21,8 @@ type Result struct {
 	Held *Held
 	// Released are the orphaned change-stream resources this invocation released before running anything.
 	Released []ReleasedCapture
+	// Anchored are the squashes this invocation recorded as applied, the database having run all they folded in.
+	Anchored []Anchored
 }
 
 // Run is one migration this invocation applied, and what it cost.

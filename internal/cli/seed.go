@@ -99,7 +99,7 @@ func openSeeds(ctx context.Context, opts *options, scope engine.Scope) (*session
 		return nil, seedSet{}, err
 	}
 
-	_, files, err := t.files(opts)
+	found, files, err := t.files(opts)
 	if err != nil {
 		return nil, seedSet{}, err
 	}
@@ -109,7 +109,12 @@ func openSeeds(ctx context.Context, opts *options, scope engine.Scope) (*session
 		return nil, seedSet{}, err
 	}
 
-	if err := s.checkMigrated(ctx, files); err != nil {
+	files, log, err := s.declaredFiles(ctx, t, opts, found, files)
+	if err != nil {
+		return nil, seedSet{}, errors.Join(err, s.close(context.WithoutCancel(ctx)))
+	}
+
+	if err := checkMigrated(history.Reconcile(files, log), len(files)); err != nil {
 		return nil, seedSet{}, errors.Join(err, s.close(context.WithoutCancel(ctx)))
 	}
 
@@ -250,15 +255,10 @@ func discoverOwn(dir string) ([]migration.Migration, error) {
 }
 
 // checkMigrated refuses a database every migration has not run against, since a seed runs after them all.
-func (s *session) checkMigrated(ctx context.Context, files []history.File) error {
-	report, err := s.reconcile(ctx, files)
-	if err != nil {
-		return err
-	}
-
+func checkMigrated(report history.Report, migrations int) error {
 	resolved, present := report.Resolved()
 	if !present {
-		return absentHistory(len(files))
+		return absentHistory(migrations)
 	}
 
 	unsettled := map[history.State][]string{}
@@ -346,7 +346,7 @@ func (s *session) attachSeeds(ctx context.Context, opts *options, set seedSet,
 // shelve records where each seed of one directory is read from and what its file hashes to.
 func shelve(one shelf, read reading, routes map[string]engine.Source,
 	digests map[string]history.File) error {
-	files, err := hashed(one.at.fsys, one.found)
+	files, err := hashed(one.at.fsys, one.found, nil)
 	if err != nil {
 		return err
 	}

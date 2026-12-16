@@ -1,0 +1,9 @@
+{
+  "up": [
+    {"op":"add_index","table":"people","name":"idx_people_name","columns":["name"]}
+  ],
+  "down": [
+    {"op":"drop_index","table":"people","name":"idx_people_name","from":{"columns":["name"]}}
+  ],
+  "replaces": ["20260101T090000", "20260102T090000"]
+}

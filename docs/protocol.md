@@ -372,6 +372,21 @@ The engine refuses a strategy it does not know at discovery, naming the migratio
 cannot read its own log is refused before anything is created. Like `phase` it is an optional result
 member, read from the migration and never computed.
 
+A migration that is a **squash** — one that folded older migrations into a single file — reports
+`replaces`, the versions it folded in, and a migration that is not one omits the member. The order is
+as the migration declares it:
+
+```json
+{"jsonrpc":"2.0","id":2,"result":{"migrations":[{"version":"20260727T160500","file":"20260727T160500_squash_early.go","dependencies":[],"replaces":["20260101T090000","20260102T090000"]}]}}
+```
+
+`replaces` names **versions**, like `dependencies`, and is read from the migration and never
+computed. The engine refuses a replaced version that is not older than the squash, that a file the
+project still carries claims, or that two squashes both claim. Like `phase` it is an optional result
+member, which [§10.2](#102-what-is-a-breaking-change) makes no break: an engine that does not know it
+ignores it, and an SDK that does not send it declares no squash — so a project using none sends the
+bytes it always sent.
+
 ### `migration.execute`
 
 Runs one migration in one direction. This is where a migration's own code runs.

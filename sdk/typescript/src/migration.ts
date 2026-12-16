@@ -53,6 +53,8 @@ interface Change {
   phase?: Phase;
   /** online is how this migration runs against a live table, which only a shadow table is today. */
   online?: Strategy;
+  /** replaces are the versions this squash folded in, which history reconciles against. */
+  replaces?: readonly string[];
 }
 
 /** UndoShape is the three honest answers to how a migration is undone, written as three shapes. */
@@ -118,6 +120,11 @@ export function phase(m: Migration): Phase | undefined {
 /** online returns how a migration declares it runs against a live table, if it declares that at all. */
 export function online(m: Migration): Strategy | undefined {
   return m.online;
+}
+
+/** replaces returns the versions a squash declares it folded in, which is nothing by default. */
+export function replaces(m: Migration): readonly string[] {
+  return m.replaces ?? [];
 }
 
 /** check runs a migration's own validation, which a migration that has none passes. */

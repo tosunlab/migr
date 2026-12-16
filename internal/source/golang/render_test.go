@@ -34,7 +34,7 @@ func pointerTo[T any](v T) *T { return &v }
 // present by definition when go test is what is running.
 
 func TestWhatItRendersCompilesAgainstTheRealSDK(t *testing.T) {
-	body, err := Render(sampleMigration(t), everyOperation(t))
+	body, err := Render(sampleMigration(t), everyOperation(t), nil)
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
@@ -89,7 +89,7 @@ replace github.com/tosunlab/migr/sdk/go => %s
 }
 
 func TestTwoGeneratedMigrationsInOnePackageCompileTogether(t *testing.T) {
-	first, err := Render(sampleMigration(t), everyOperation(t))
+	first, err := Render(sampleMigration(t), everyOperation(t), nil)
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestTwoGeneratedMigrationsInOnePackageCompileTogether(t *testing.T) {
 		t.Fatalf("naming the second migration: %v", err)
 	}
 
-	second, err := Render(later, everyOperation(t))
+	second, err := Render(later, everyOperation(t), nil)
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
@@ -135,6 +135,44 @@ replace github.com/tosunlab/migr/sdk/go => %s
 	t.Log("Every Go migration in a project shares one package, and the default name is the same")
 	t.Log("for every diff -- so the identifier carries the version discovery proved unique rather")
 	t.Log("than the name. Named from the name, this is a project that does not build.")
+}
+
+func TestADeclaredSquashRendersAGofmtCleanReplacesMethod(t *testing.T) {
+	body, err := Render(sampleMigration(t), everyOperation(t),
+		[]string{"20260101T000000", "20260102T000000"})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	if !strings.Contains(body, `func (m Migration20261008T120000) Replaces() []string {`) ||
+		!strings.Contains(body, `return []string{"20260101T000000", "20260102T000000"}`) {
+		t.Errorf("a declared squash rendered no Replaces method:\n%s", body)
+	}
+
+	formatted, err := format.Source([]byte(body))
+	if err != nil {
+		t.Fatalf("the rendered squash does not parse: %v", err)
+	}
+
+	if string(formatted) != body {
+		t.Errorf("the rendered squash is not what gofmt writes:\n%s", diffLines(body, string(formatted)))
+	}
+}
+
+func TestNoDeclaredSquashRendersNoReplacesMethod(t *testing.T) {
+	with, err := Render(sampleMigration(t), everyOperation(t), nil)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	empty, err := Render(sampleMigration(t), everyOperation(t), []string{})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	if with != empty || strings.Contains(with, "Replaces() []string") {
+		t.Error("a migration declaring no squash rendered a Replaces method")
+	}
 }
 
 // everyOperation is one of each kind the differ emits, which is every kind but raw.

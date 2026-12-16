@@ -267,6 +267,7 @@ func (s *session) discover(id int64) *wire.Message {
 			Dependencies: dependencies(entry.Migration),
 			Phase:        wirePhase(entry.Migration),
 			Online:       wireOnline(entry.Migration),
+			Replaces:     wireReplaces(entry.Migration),
 		})
 	}
 

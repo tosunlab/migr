@@ -61,6 +61,10 @@ func declaredBy(into migration.Declarations, version string, d protocol.Discover
 	if d.Online != "" {
 		into.Online[version] = migration.Strategy(d.Online)
 	}
+
+	if len(d.Replaces) > 0 {
+		into.Replaces[version] = d.Replaces
+	}
 }
 
 // Check runs one migration's own Validate, which emits nothing and reaches no database.

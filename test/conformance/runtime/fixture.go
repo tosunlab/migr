@@ -85,6 +85,8 @@ type Fixture struct {
 	Phase *protocol.Phase
 	// Online is how it declares it runs against a live table, empty where it declares nothing.
 	Online string
+	// Replaces are the versions it declares it folded in, which every SDK reports identically.
+	Replaces []string
 
 	// up is the manifest's own bytes for Up, compacted, which is what an SDK is compared against.
 	up []byte
@@ -125,6 +127,7 @@ type manifest struct {
 	Dependencies []string        `json:"dependencies,omitempty"`
 	Phase        *protocol.Phase `json:"phase,omitempty"`
 	Online       string          `json:"online,omitempty"`
+	Replaces     []string        `json:"replaces,omitempty"`
 }
 
 // ErrNoFixtures marks a fixture directory with nothing in it, which every SDK would pass.
@@ -232,7 +235,7 @@ func build(f Fixture, m manifest) (Fixture, error) {
 	var err error
 
 	f.Refusal, f.Reads, f.Writes, f.Dependencies = m.DownRefusal, m.Reads, m.Writes, m.Dependencies
-	f.Phase, f.Online = m.Phase, m.Online
+	f.Phase, f.Online, f.Replaces = m.Phase, m.Online, m.Replaces
 
 	if f.Up, f.up, err = canonical("up", m.Up); err != nil {
 		return Fixture{}, err

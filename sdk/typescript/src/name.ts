@@ -108,6 +108,13 @@ function checkVersion(file: string, version: string): void {
   }
 }
 
+/** isVersion reports whether a string is a well-formed YYYYMMDDThhmmss UTC instant. */
+export function isVersion(version: string): boolean {
+  const stamp = stampOf(version);
+
+  return stamp !== undefined && isInstant(stamp);
+}
+
 /** Stamp is one version read as the six numbers it is made of. */
 interface Stamp {
   readonly year: number;

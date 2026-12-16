@@ -36,6 +36,8 @@ type coded struct {
 	scripted bool
 	// declares is what that runtime has its migrations declare, nothing for the default.
 	declares string
+	// act is what that runtime plays, actTypes where it is empty.
+	act string
 }
 
 // codes is every ending this build can produce, keyed by the command that produces it.
@@ -205,6 +207,31 @@ var codes = []coded{
 		stage: misdescribedDatabase, want: ExitRuntime, scripted: true},
 	{name: "the migration lock a baseline records under", command: "baseline", stage: lockedBaseline,
 		want: ExitLock, scripted: true},
+	{name: "squash", command: "squash", args: []string{"--to", versionAt(2)}, stage: threeApplied, want: ExitOK,
+		scripted: true, act: actTables},
+	{name: "a squash with no --to", command: "squash", stage: threeApplied, want: ExitValidation,
+		scripted: true, act: actTables},
+	{name: "a squash to a version no migration carries", command: "squash", args: []string{"--to", strayVersion},
+		stage: threeApplied, want: ExitValidation, scripted: true, act: actTables},
+	{name: "a squash of one migration", command: "squash", args: []string{"--to", versionAt(0)},
+		stage: oneApplied, want: ExitValidation, scripted: true, act: actTables},
+	{name: "a squash whose version the next migration carries", command: "squash",
+		args: []string{"--to", versionAt(1)}, stage: threeApplied, want: ExitValidation, scripted: true,
+		act: actTables},
+	{name: "a squash of migrations whose effect migr cannot read", command: "squash",
+		args: []string{"--to", versionAt(2)}, stage: threeApplied, want: ExitValidation, scripted: true,
+		act: actEmits},
+	{name: "a language nothing writes a squash in", command: "squash", args: []string{"--to", versionAt(1)},
+		stage: stagedApplied, want: ExitValidation},
+	{name: "a squash that does not rebuild what it folds in", command: "squash",
+		args: []string{"--to", versionAt(2)}, stage: threeApplied, want: ExitRuntime, scripted: true,
+		act: actTablesShort},
+	{name: "an up over a database partway through what a squash folds in", command: "up",
+		stage: partlySquashed, want: ExitRuntime, scripted: true, act: actTables},
+	{name: "a rollback over a database partway through what a squash folds in", command: "down",
+		stage: partlySquashed, want: ExitRuntime, scripted: true, act: actTables},
+	{name: "a status over a database partway through what a squash folds in", command: "status",
+		stage: partlySquashed, want: ExitOK, scripted: true, act: actTables},
 	{name: "seed", command: "seed", stage: stagedSeedable, want: ExitOK},
 	{name: "a seed run over migrations still to run", command: "seed", stage: seededProject,
 		want: ExitRuntime},
@@ -317,7 +344,7 @@ func TestEveryCommandEndsWithTheCodeSection5Documents(t *testing.T) {
 			dir, _, drivers := c.stage(t)
 
 			_, _, err := runOptions(t, dir, &options{clock: ticking(noon), drivers: drivers,
-				runtimes: registryFor(t, c.scripted, c.declares)},
+				runtimes: registryFor(t, c.scripted, c.declares, c.act)},
 				append(strings.Fields(c.command), c.args...)...)
 
 			if got := ExitCode(err); got != c.want {
@@ -328,7 +355,7 @@ func TestEveryCommandEndsWithTheCodeSection5Documents(t *testing.T) {
 }
 
 // registryFor returns what answers for a row's migrations, which is the default where none does.
-func registryFor(t *testing.T, scripted bool, declares string) *runtime.Registry {
+func registryFor(t *testing.T, scripted bool, declares, act string) *runtime.Registry {
 	t.Helper()
 
 	switch {
@@ -336,6 +363,8 @@ func registryFor(t *testing.T, scripted bool, declares string) *runtime.Registry
 		return declaringRegistry(t, actEmits, declares)
 	case !scripted:
 		return runtimeRegistry(t, config.LanguageGo, config.LanguageTypeScript)
+	case act != "":
+		return scriptedRegistry(t, act)
 	}
 
 	return scriptedRegistry(t, actTypes)

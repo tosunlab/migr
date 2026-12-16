@@ -89,19 +89,15 @@ func (e *executor) adopt(ctx context.Context, ask Adoption) (Adopted, error) {
 		return Adopted{}, err
 	}
 
-	sum, err := checksum.OfOperations(emitted.Operations)
-	if err != nil {
-		return Adopted{}, fmt.Errorf("hashing what %s emits: %w", st.Migration.Filename(), err)
-	}
-
 	batch, err := allocateBatch(ctx, e.store)
 	if err != nil {
 		return Adopted{}, err
 	}
 
-	rec := history.Record{Batch: batch, Ordinal: firstOrdinal, Version: st.Version, Name: st.Migration.Name,
-		Direction: ir.Up, Checksum: checksum.Checksum{Source: st.Source, IR: sum}, AppliedAt: e.opts.Clock(),
-		Driver: e.conn.Capabilities().Driver(), Runtime: e.opts.Runtime(st.Migration)}
+	rec, err := e.assertedRow(st, emitted.Operations, batch, firstOrdinal)
+	if err != nil {
+		return Adopted{}, err
+	}
 
 	if err := e.store.MarkResolved(ctx, rec, ask.Reason); err != nil {
 		return Adopted{}, fmt.Errorf("recording %s as applied: %w", st.Migration.Filename(), err)

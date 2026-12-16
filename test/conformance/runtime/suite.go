@@ -129,7 +129,32 @@ func (s Suite) reconcile(ctx context.Context, session *runtime.Session,
 
 	problems = append(problems, matchPhases(loaded, fixtures)...)
 
-	return files, append(problems, matchOnline(loaded, fixtures)...)
+	problems = append(problems, matchOnline(loaded, fixtures)...)
+
+	return files, append(problems, matchReplaces(loaded, fixtures)...)
+}
+
+// matchReplaces holds the versions each migration declared it folded in to what its fixture defines.
+func matchReplaces(loaded []protocol.Discovered, fixtures []Fixture) []string {
+	declared := make(map[string][]string, len(loaded))
+	for _, d := range loaded {
+		declared[d.Version] = d.Replaces
+	}
+
+	var problems []string
+
+	for _, f := range fixtures {
+		got, reported := declared[f.Version]
+		if !reported || slices.Equal(got, f.Replaces) {
+			continue
+		}
+
+		problems = append(problems, fmt.Sprintf("%s: this runtime declared it replaces %v and the "+
+			"fixture declares %v -- a squash is read from the migration, so every language reports "+
+			"the same list", f.Stem(), got, f.Replaces))
+	}
+
+	return problems
 }
 
 // matchOnline holds how each migration declared it runs to what its fixture defines.

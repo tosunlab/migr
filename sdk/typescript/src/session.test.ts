@@ -318,6 +318,28 @@ test("discovery reports a migration declaring a shadow table, and omits online w
   assert.equal(await ended(session), EXIT_OK);
 });
 
+test("discovery reports a migration declaring replacements, and omits replaces where none is", async () => {
+  const session = await handshaken([
+    FILE,
+    { default: { ...creating, replaces: ["20260101T000000", "20260102T000000"] } },
+  ]);
+
+  session.send(request(2, "migration.discover", {}));
+
+  const result = (await session.take()).result as { migrations: Record<string, unknown>[] };
+
+  assert.deepEqual(result.migrations, [
+    {
+      version: VERSION,
+      file: FILE,
+      dependencies: [],
+      replaces: ["20260101T000000", "20260102T000000"],
+    },
+  ]);
+
+  assert.equal(await ended(session), EXIT_OK);
+});
+
 test("executing a migration emits through the callback and reports what it emitted", async () => {
   const session = await handshaken([FILE, { default: creating }]);
 

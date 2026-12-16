@@ -60,11 +60,14 @@ type Declarations struct {
 	Phases Phases
 	// Online are how each migration says it runs against a live table.
 	Online Online
+	// Replaces are the migrations each squash says it folded in.
+	Replaces Replacements
 }
 
 // NewDeclarations returns an empty set of declarations, ready to be filled.
 func NewDeclarations() Declarations {
-	return Declarations{Dependencies: make(Declared), Phases: make(Phases), Online: make(Online)}
+	return Declarations{Dependencies: make(Declared), Phases: make(Phases), Online: make(Online),
+		Replaces: make(Replacements)}
 }
 
 // Merge folds another runtime's declarations into these, which the routes keep from colliding.
@@ -72,4 +75,5 @@ func (d Declarations) Merge(from Declarations) {
 	maps.Copy(d.Dependencies, from.Dependencies)
 	maps.Copy(d.Phases, from.Phases)
 	maps.Copy(d.Online, from.Online)
+	maps.Copy(d.Replaces, from.Replaces)
 }

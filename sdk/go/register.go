@@ -103,6 +103,10 @@ func accept(m Migration, file string) (*Registered, error) {
 		return nil, err
 	}
 
+	if err := checkReplaces(m, parsed); err != nil {
+		return nil, err
+	}
+
 	return &Registered{
 		Version: parsed.version, Name: parsed.name, File: parsed.file, Migration: m,
 	}, nil

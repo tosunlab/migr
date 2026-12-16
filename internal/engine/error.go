@@ -382,6 +382,9 @@ func DeclaredIrreversible(reason string) error {
 // ErrMissing marks a version the database carries that no migration file describes, for errors.Is.
 var ErrMissing = errors.New("the database carries a version no migration file describes")
 
+// ErrPartial marks a squash whose database ran only some of the migrations it folded in, for errors.Is.
+var ErrPartial = errors.New("this database ran only some of the migrations a squash folded in")
+
 // ErrNoSteps marks a step count that would leave a run with nothing to act on, for errors.Is.
 var ErrNoSteps = errors.New("a step count must name at least one migration")
 
@@ -876,6 +879,15 @@ func waitingError(st history.Status) error {
 		fmt.Sprintf("confirm it with migr cutover --confirm %s and let migr up cut it over, or abandon "+
 			"it with migr resolve --rolled-back, which drops the copy and releases the change stream",
 			st.Version))
+}
+
+// partialError refuses a squash over a database partway through what it folded in, naming what that database ran.
+func partialError(st history.Status) error {
+	return remedy.With(fmt.Errorf("%w: %s folded in migrations this database ran only some of (it ran %s), "+
+		"so the database holds part of what the squash describes, which neither running nor undoing it "+
+		"matches", ErrPartial, describeVersion(st), strings.Join(st.Through, ", ")),
+		"run migr up with the release before this squash, so the database runs every migration it folded "+
+			"in, then return to this release")
 }
 
 // missingError refuses the whole rollback, naming a version the database carries and no file does.

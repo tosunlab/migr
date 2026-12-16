@@ -23,6 +23,9 @@ var ErrBothDirections = errors.New("a migration authors a down or declares it ha
 // ErrNoReason marks a migration declaring itself irreversible without saying why.
 var ErrNoReason = errors.New("an irreversible migration gives the reason a rollback halts with")
 
+// ErrInvalidReplaces marks a squash declaring replacements that are not well-formed older versions.
+var ErrInvalidReplaces = errors.New("a migration declares replacements migr could not accept")
+
 // ErrUnknownMigration marks a version naming no migration this program registered.
 var ErrUnknownMigration = errors.New("no migration is registered under that version")
 

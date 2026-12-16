@@ -57,8 +57,13 @@ func (e *executor) applyAll(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 
+	anchored, err := e.anchorSquashes(ctx, report)
+	if err != nil {
+		return Result{Anchored: anchored}, err
+	}
+
 	if len(queue) == 0 {
-		return Result{Skipped: skipped}, nil
+		return Result{Skipped: skipped, Anchored: anchored}, nil
 	}
 
 	if err := e.needsRelease(queue); err != nil {
@@ -77,7 +82,10 @@ func (e *executor) applyAll(ctx context.Context) (Result, error) {
 
 	statuses, _ := report.Resolved()
 
-	return e.applyQueue(ctx, queue, skipped, gating{statuses: statuses, releases: releases})
+	result, err := e.applyQueue(ctx, queue, skipped, gating{statuses: statuses, releases: releases})
+	result.Anchored = anchored
+
+	return result, err
 }
 
 // gating is what a run judges a waiting step by: the history before it ran, and the releases recorded.

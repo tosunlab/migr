@@ -151,6 +151,36 @@ migrations gets the same schema. `migr baseline` needs a project with no migrati
 with no migr history. It refuses a database that holds something no migration operation expresses,
 such as a column type migr has no logical type for, and names each one.
 
+## Squash old migrations
+
+Once a project has many migrations, `migr squash` folds the oldest into one. Every migration up to
+the version you name is replaced by a single migration that builds the same schema, and the old files
+are deleted:
+
+```
+$ migr squash --to 20260930T130000
+wrote migrations/20260930T130001_squash.go
+  4 operations: create_table, create_table, add_unique, add_index
+  replaces 2 migrations, now deleted: 20260930T120000_add_people.go, 20260930T130000_add_teams.go
+a database that ran all of them records the squash as applied on its next migr up; one that ran only some is refused until it runs the rest with the release before this one
+```
+
+The squash records which versions it replaces, so every database stays correct:
+
+- A database that ran all of them treats the squash as applied. `migr status` says so, and the next
+  `migr up` records it.
+- A new database runs the squash, then everything after it.
+- A database that ran only some of them shows the squash as `partial`. `migr up` refuses it until
+  that database runs the rest with the release before the squash.
+
+A squash rebuilds the schema only. It leaves out data operations, because a new database has no rows
+for them to change. It refuses migrations whose effect migr can't read, such as `.sql` migrations and
+`raw` operations. Before it keeps anything, it checks that the new migration builds exactly the
+schema the old ones built. If not, it puts every file back.
+
+You can squash again later. The new squash can fold in the earlier one, as long as every database ran
+`migr up` at least once with the earlier squash in place.
+
 ## Choose a language
 
 SQL is the quickest start, but a `.sql` migration is raw engine SQL. migr can't read it, so it can't

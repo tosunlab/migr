@@ -165,6 +165,26 @@ test("an online strategy migr does not know is refused, and a shadow table is ke
   );
 });
 
+test("a replaces that is not a list of distinct older versions is refused, and a valid one is kept", () => {
+  for (const replaces of [
+    "20260101T000000",
+    [1],
+    ["not-a-version"],
+    ["20260101T000000", "20260101T000000"],
+    ["20270101T000000"],
+    ["20260727T153000"],
+  ]) {
+    assert.equal(refusal({ up() {}, replaces }).code, "bad_member", JSON.stringify(replaces));
+  }
+
+  const declared = ["20260101T000000", "20260102T000000"];
+
+  assert.deepEqual(
+    fromModule(FILE, { up() {}, replaces: declared }).migration.replaces,
+    declared,
+  );
+});
+
 test("a migration that both authors a down and declares it has none is refused", () => {
   const refused = refusal({ up() {}, down() {}, irreversible: "the rows are gone" });
 
