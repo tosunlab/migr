@@ -8,6 +8,7 @@
 // It takes a namespace rather than a path: importing files is migr-runtime-node's job (M7-T5), and
 // keeping that out means all of this is testable with no import, no process, and no toolchain.
 
+import type { Declaration, SchemaDeclaration } from "./declare.ts";
 import { MigrationError } from "./error.ts";
 import { SHADOW_TABLE } from "./migration.ts";
 import type { Migration } from "./migration.ts";
@@ -49,12 +50,36 @@ export function fromModule(file: string, namespace: unknown): Loaded {
   };
 }
 
+/** Declared is one schema declaration this SDK read, and the file it was read from. */
+export interface Declared {
+  /** The filename it was read from, which orders the declarations the schema is built from. */
+  readonly file: string;
+  /** The declaration itself, run in registration order against the Schema a migration gets. */
+  readonly declare: Declaration;
+}
+
 /** Registry is every migration one loader read, and everything wrong with the set. */
 export class Registry {
   /** loaded is each migration read, keyed by the version its filename carries. */
   readonly #loaded = new Map<string, Loaded>();
+  /** declared is each schema declaration read, in the directory order it was offered in. */
+  readonly #declared: Declared[] = [];
   /** problems are the modules that could not be read, in the order they were offered. */
   readonly #problems: Error[] = [];
+
+  /** declare records one schema declaration, read from a file that is not a migration. */
+  declare(file: string, declaration: SchemaDeclaration): void {
+    this.#declared.push({ file, declare: declaration.declare });
+  }
+
+  /** declarations returns the schema declarations read, in file order, or every problem the set has. */
+  declarations(): Declared[] {
+    if (this.#problems.length > 0) {
+      throw joined(this.#problems);
+    }
+
+    return [...this.#declared];
+  }
 
   /** add reads one imported module, or records the reason it could not be read. */
   add(file: string, namespace: unknown): void {

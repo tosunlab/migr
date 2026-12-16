@@ -1,6 +1,9 @@
 export { defineMigration, SHADOW_TABLE, undone } from "./migration.ts";
 export type { Down, Migration, Strategy, Undo, Undone, Up, Validate } from "./migration.ts";
 
+export { defineSchema, isSchemaDeclaration, SCHEMA_DECLARATION } from "./declare.ts";
+export type { Declaration, SchemaDeclaration } from "./declare.ts";
+
 export { newSchema } from "./schema.ts";
 export type {
   Call,

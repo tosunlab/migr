@@ -17,6 +17,7 @@ const (
 	MigrationDiscover = "migration.discover"
 	MigrationExecute  = "migration.execute"
 	MigrationValidate = "migration.validate"
+	SchemaDeclare     = "schema.declare"
 	Shutdown          = "shutdown"
 )
 
@@ -39,6 +40,7 @@ var engineMethods = []string{
 	MigrationDiscover,
 	MigrationExecute,
 	MigrationValidate,
+	SchemaDeclare,
 	Shutdown,
 }
 

@@ -183,7 +183,7 @@ and [SQL](docs/guides/sql.md) guides.
 | `migr status` | Each migration's state: applied, pending, missing, drifted, dirty, waiting or partial |
 | `migr history` | The execution log, rollbacks and failures included |
 | `migr validate` | Read, compile and reverse every migration; `--connect` also asks the target server |
-| `migr diff [name]` | Compare the live schema with the migrations and write the migration that closes the gap; `--check` writes nothing and exits 4 on drift |
+| `migr diff [name]` | Compare the live schema with the migrations and write the migration that closes the gap; `--check` writes nothing and exits 4 on drift; `--from-schema` compares with the schema declared in `./schema` instead, opening no database |
 | `migr baseline [name]` | Adopt an existing database: write the one migration that creates its schema and record it as applied |
 | `migr squash --to VER [name]` | Fold every migration up to `VER` into one; databases that ran them take it as applied |
 | `migr graph` | Draw the dependency DAG, or with `--schema` the schema each migration builds, as text, Mermaid or Graphviz |

@@ -279,6 +279,31 @@ Anything the language itself prints goes to **stderr**, which the engine passes 
 never parses — `console.log` in a migration is redirected there before the first protocol message,
 because stdout carries protocol and nothing else.
 
+## Declaring the desired schema
+
+A migration says what changes; a declaration says what the schema should **be**. `defineSchema`
+builds one, and a schema file default-exports it:
+
+```ts
+import { defineSchema, t } from "@migr/sdk";
+
+export default defineSchema(async (s) => {
+  await s
+    .createTable("users")
+    .column("id", t.uuid())
+    .column("email", t.string(255))
+    .primaryKey("id")
+    .apply();
+});
+```
+
+A declaration is handed the **same `Schema`** a migration is, run as an `up` in plan mode, so it
+emits byte-identical IR. The schema lives in a directory of its own, separate from the migrations
+directory; `migr diff --from-schema` folds the migrations you already have against it and writes the
+next migration. Each file holds one declaration and the directory's files run in filename order. A
+declaration describes a desired state, so it reads nothing: the query path and `s.exec` are refused
+while one runs.
+
 ## How a migration is loaded
 
 Installing this package installs an executable, **`migr-runtime-node`**. It is what the engine
@@ -325,7 +350,11 @@ That is deliberately strict. The alternative is skipping what does not parse, an
 a migration someone wrote, committed, and had reviewed going quietly unrun. Shared helpers live
 outside the directory, where the import above reaches them.
 
-There is a second exemption and it is narrow: a file whose name is a **well-formed migration** in an
+A **schema directory** is the exception that proves the rule: there, a file that is not a migration
+but default-exports a `defineSchema` result is a declaration rather than a problem, and discovery
+over it loads no migrations and does not fail. A file that is neither is still refused.
+
+There is a further exemption and it is narrow: a file whose name is a **well-formed migration** in an
 extension this runtime does not load — `20260727T153000_add_users.go` — belongs to another runtime and
 is skipped, because one directory may hold more than one language. A `README.md` is not that, and is
 still refused. Nothing is skipped by everything in silence: migr routed every file by its extension

@@ -261,6 +261,8 @@ func resultOf(method string) any {
 		return &DiscoverResult{}
 	case MigrationExecute:
 		return &ExecuteResult{}
+	case SchemaDeclare:
+		return &DeclareResult{}
 	default:
 		return nil
 	}

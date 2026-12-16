@@ -18,6 +18,8 @@ type Call struct {
 	mode protocol.Mode
 	// recorder collects what the migration emits, and is nil in a window that emits nothing.
 	recorder *ir.Recorder
+	// declares reports whether this window answers schema.declare, which reads nothing.
+	declares bool
 	// held are the escape-hatch statements a preview recorded rather than ran.
 	held []driver.Query
 }
@@ -43,6 +45,22 @@ func (s *Server) Validate(migration string) (*Call, error) {
 	}
 
 	return s.open(&Call{server: s, migration: migration, mode: protocol.ModePlan})
+}
+
+// declareSubject is what a declaration's recording is keyed by, since it names no migration.
+const declareSubject = "schema"
+
+// Declare opens the window a schema declaration acts through, which records and reads nothing.
+func (s *Server) Declare() (*Call, error) {
+	recorder, err := ir.NewRecorder(declareSubject, ir.Up)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.open(&Call{
+		server: s, migration: declareSubject, mode: protocol.ModePlan,
+		recorder: recorder, declares: true,
+	})
 }
 
 // Migration returns which migration this call is in flight for.

@@ -115,6 +115,41 @@ func (s *Session) Emit(ctx context.Context, m migration.Migration, dir ir.Direct
 		agree(m, reported.Operations, len(ops))
 }
 
+// Declare asks a runtime for the schema its declarations describe, as operations in plan mode.
+func (s *Session) Declare(ctx context.Context) (ir.Operations, error) {
+	call, err := s.server.Declare()
+	if err != nil {
+		return nil, err
+	}
+
+	defer call.Close()
+
+	var reported protocol.DeclareResult
+
+	if err := s.call(ctx, protocol.SchemaDeclare, protocol.DeclareParams{},
+		&reported, protocol.NoTimeout); err != nil {
+		return nil, fmt.Errorf("asking the %s runtime for its declared schema: %w",
+			s.opts.Runtime.Name(), err)
+	}
+
+	ops, err := call.Operations()
+	if err != nil {
+		return nil, err
+	}
+
+	return ops, declaredCount(s.opts.Runtime.Name(), reported.Operations, len(ops))
+}
+
+// declaredCount holds the runtime's own count to what the host recorded, since a difference means a lost call.
+func declaredCount(runtime string, reported, recorded int) error {
+	if reported == recorded {
+		return nil
+	}
+
+	return fmt.Errorf("%w: the %s runtime reported %d declared operations and the host recorded "+
+		"%d, so one side dropped a host.schema.apply (§4)", ErrProtocol, runtime, reported, recorded)
+}
+
 // wire spells an engine mode the way the protocol spells it, which a test holds the two sets to.
 func wire(mode engine.Mode) protocol.Mode {
 	if mode == engine.ModePlan {

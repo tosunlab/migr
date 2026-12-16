@@ -82,6 +82,29 @@
 // to undo, and the rollback is recorded with no statement run. An Up that emits
 // nothing is still refused.
 //
+// # Declaring the desired schema
+//
+// A migration says what changes; a declaration says what the schema should be. DeclareSchema
+// registers one declaration, run from init in the schema package, which the engine folds its
+// migrations against so migr diff can write the next migration:
+//
+//	func init() {
+//		migr.DeclareSchema(func(ctx context.Context, s *migr.Schema) error {
+//			return s.CreateTable("users").
+//				Column("id", migr.UUID()).
+//				Column("email", migr.String(255)).
+//				PrimaryKey("id").
+//				Apply(ctx)
+//		})
+//	}
+//
+// A declaration is handed the same *Schema a migration is, so it emits byte-identical IR, and
+// it runs in plan mode as an up. Several declarations are allowed and run in registration
+// order. A declaration describes a desired state, so it reads nothing: Schema.Exec and the
+// query path are refused by the host while one runs. The schema directory is a directory of
+// its own, separate from the migrations directory, and migration.discover over it loads no
+// migrations.
+//
 // # Replacing a column
 //
 // ReplaceColumn declares one column changed through four migrations, each registered

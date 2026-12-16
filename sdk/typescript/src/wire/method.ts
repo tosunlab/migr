@@ -15,6 +15,7 @@ export const INITIALIZE = "initialize";
 export const MIGRATION_DISCOVER = "migration.discover";
 export const MIGRATION_EXECUTE = "migration.execute";
 export const MIGRATION_VALIDATE = "migration.validate";
+export const SCHEMA_DECLARE = "schema.declare";
 export const SHUTDOWN = "shutdown";
 
 /** CANCEL is the one method either side may send, and one of the two carrying no id. */
@@ -34,6 +35,7 @@ export const ENGINE_METHODS = [
   MIGRATION_DISCOVER,
   MIGRATION_EXECUTE,
   MIGRATION_VALIDATE,
+  SCHEMA_DECLARE,
   SHUTDOWN,
 ] as const;
 

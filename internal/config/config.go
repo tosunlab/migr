@@ -18,6 +18,7 @@ type Config struct {
 	Version    int                 `yaml:"version"    json:"version"`
 	Migrations Migrations          `yaml:"migrations" json:"migrations"`
 	Seeds      Seeds               `yaml:"seeds"      json:"seeds"`
+	Schema     Schema              `yaml:"schema"     json:"schema"`
 	Databases  map[string]Database `yaml:"databases"  json:"databases"`
 	History    History             `yaml:"history"    json:"history"`
 	Lock       Lock                `yaml:"lock"       json:"lock"`
@@ -30,6 +31,12 @@ type Config struct {
 type Migrations struct {
 	Dir      string   `yaml:"dir"      json:"dir"`
 	Language Language `yaml:"language" json:"language"`
+}
+
+// Schema describes where a declared schema lives, which migr diff --from-schema diffs the migrations against.
+type Schema struct {
+	// Dir holds the files that declare the schema, in the migrations' language, apart from the migrations.
+	Dir string `yaml:"dir" json:"dir"`
 }
 
 // Seeds describes where seeds live and which table records them, apart from the migrations.

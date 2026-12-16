@@ -181,6 +181,62 @@ schema the old ones built. If not, it puts every file back.
 You can squash again later. The new squash can fold in the earlier one, as long as every database ran
 `migr up` at least once with the earlier squash in place.
 
+## Declare the schema instead
+
+You can also write the schema you want and let migr write the migration that gets there. Put the
+declaration in `./schema`, next to `./migrations`. Use `schema.dir` in `migr.yaml` to choose another
+directory. Write it in the same language as your migrations, with the same builder a migration uses:
+
+::::tabs
+:::tab Go
+```go
+package schema
+
+import (
+	"context"
+
+	migr "github.com/tosunlab/migr/sdk/go"
+)
+
+func init() { migr.DeclareSchema(declare) }
+
+func declare(ctx context.Context, s *migr.Schema) error {
+	return s.CreateTable("teams").
+		Column("id", migr.Int64()).
+		Column("name", migr.String(64)).
+		PrimaryKey("id").
+		Apply(ctx)
+}
+```
+:::
+:::tab TypeScript
+```ts
+import { defineSchema, t } from "@migr/sdk";
+
+export default defineSchema(async (s) => {
+  await s.createTable("teams").column("id", t.int64()).column("name", t.string(64)).primaryKey("id").apply();
+});
+```
+:::
+::::
+
+`migr diff --from-schema` compares the schema your migrations build with the declared one and writes
+the migration that closes the gap. It doesn't open a database:
+
+```
+$ migr diff --from-schema add_teams
+wrote migrations/20261216T151108_add_teams.go
+  3 operations: add_column, create_table, add_index
+```
+
+The result is the same migration that `migr diff` writes from a live database holding the declared
+schema. A likely rename is asked about the same way. `migr diff --from-schema --check` writes nothing
+and exits 4 while the migrations don't build the declared schema yet, which suits a CI check.
+
+A declaration states what exists: tables, columns, indexes, constraints, and views. It can't drop,
+rename, or change anything, and it can't read the database. Declare everything, because whatever
+the declaration leaves out, the generated migration drops.
+
 ## Choose a language
 
 SQL is the quickest start, but a `.sql` migration is raw engine SQL. migr can't read it, so it can't

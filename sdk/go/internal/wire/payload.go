@@ -167,6 +167,11 @@ type ExecuteResult struct {
 	Operations int `json:"operations"`
 }
 
+// DeclareResult reports how many operations the declarations emitted, which the engine checks its own count against.
+type DeclareResult struct {
+	Operations int `json:"operations"`
+}
+
 // ValidateParams names the migration whose own check is being run.
 type ValidateParams struct {
 	ID string `json:"id"`

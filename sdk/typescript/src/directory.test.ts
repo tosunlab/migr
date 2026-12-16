@@ -391,6 +391,45 @@ test("an empty directory holds no migrations and is not a problem", async (t) =>
   assert.deepEqual(loaded.all(), []);
 });
 
+test("a directory of schema declarations loads no migrations and keeps them in filename order", async (t) => {
+  const dir = project(t, "module", {
+    "migrations/members.ts": `import { defineSchema, t } from "@migr/sdk";
+export default defineSchema(async (s) => {
+  await s.createTable("members").column("id", t.uuid()).primaryKey("id").apply();
+});
+`,
+    "migrations/accounts.ts": `import { defineSchema, t } from "@migr/sdk";
+export default defineSchema(async (s) => {
+  await s.createTable("accounts").column("id", t.uuid()).primaryKey("id").apply();
+});
+`,
+  });
+
+  t.diagnostic(
+    "The engine opens a declared schema over a directory like any other, so discovery",
+  );
+  t.diagnostic("there must load no migration and must not fail on files that are not one.");
+
+  const loaded = await fromDirectory(dir);
+
+  assert.deepEqual(loaded.all(), []);
+  assert.deepEqual(
+    loaded.declarations().map((d) => d.file),
+    ["accounts.ts", "members.ts"],
+  );
+});
+
+test("a file that is neither a migration nor a schema declaration is refused as before", async (t) => {
+  const dir = project(t, "module", {
+    "migrations/notes.ts": "export const note = 1;\n",
+  });
+
+  const reported = await refused(dir);
+
+  assert.equal(reported.length, 1, `reported ${reported.length}: ${reported.join(" | ")}`);
+  assert.match(String(reported[0]), /notes\.ts is not/);
+});
+
 test("a directory that cannot be read is reported with the path that could not be read", async () => {
   const missingDir = join(tmpdir(), "migr-directory-nothing-here");
 

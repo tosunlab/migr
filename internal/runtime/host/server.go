@@ -125,12 +125,22 @@ func (s *Server) window(method string) (*Call, *protocol.Error) {
 			method, s.call.migration)
 	}
 
+	if s.call.declares && reads(method) {
+		return nil, protocol.NewErrorf(protocol.CodeSessionState,
+			"%s arrived during schema.declare, which reads no database", method)
+	}
+
 	return s.call, nil
 }
 
 // changes reports whether a callback would alter something, which a validation window forbids.
 func changes(method string) bool {
 	return method == protocol.HostSchemaApply || method == protocol.HostDBExec
+}
+
+// reads reports whether a callback reaches the database, which a declaration window forbids.
+func reads(method string) bool {
+	return method == protocol.HostDBQuery || method == protocol.HostDBExec
 }
 
 // open makes a call the one in flight, refusing a second while one is still open.

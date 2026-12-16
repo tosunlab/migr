@@ -115,6 +115,12 @@ export interface ExecuteResult {
   operations: number;
 }
 
+/** DeclareResult reports how many operations the declarations emitted, which the engine checks its count against. */
+export interface DeclareResult {
+  /** How many operations the declarations emitted through host.schema.apply. */
+  operations: number;
+}
+
 /** ValidateParams names the migration whose own check is being run. */
 export interface ValidateParams {
   /** The migration's version. */

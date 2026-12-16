@@ -311,6 +311,34 @@ migr: 20260727T153000_add_users.sql: what the migrations describe cannot be read
 A migration whose effect migr cannot read leaves every schema after it unknowable, and diffing against a partial reading would propose dropping whatever it built. Every .sql migration is one of these
   next: write the change in Go or TypeScript, whose operations migr can read, if this project is to be diffed
 
+== migr diff --from-schema --check: a check against a declared schema the migrations do not describe yet (exit 4)
+migr: the migrations do not describe the declared schema
+  next: run migr diff --from-schema to write the migration that takes the migrations to the declared schema
+
+== migr diff --from-schema: a diff from a schema directory that is not there (exit 2)
+migr: there is no declared schema to diff against: schema.dir schema is not a directory
+  next: declare the schema in that directory, or point schema.dir in migr.yaml at the one that holds it
+
+== migr diff --from-schema: a declared schema that drops something (exit 2)
+migr: a declared schema states what exists, and changes nothing: operation 1 is drop_table
+  next: declare tables, columns, indexes, constraints and views as they are to be; migr diff --from-schema writes the change
+
+== migr diff --from-schema: a schema directory that declares nothing (exit 2)
+migr: the schema directory declares nothing: schema
+  next: declare the schema there; a diff against nothing would propose dropping every table
+
+== migr diff --from-schema: a schema directory holding a migration (exit 2)
+migr: the schema directory holds a migration: schema holds 20260727T153005_stray.go
+  next: move each into migrations.dir: schema.dir holds the declared schema alone
+
+== migr diff --from-schema: an SDK that predates declared schemas (exit 2)
+migr: asking the declared schema: asking the go runtime for its declared schema: schema.declare (method_not_found)
+  next: upgrade the migr SDK the project uses: this one predates declared schemas
+
+== migr diff --from-schema --check: a declared schema in a language that declares none (exit 2)
+migr: there is no declared schema to diff against: migrations.language is sql, and a schema is declared in Go or TypeScript
+  next: declare the schema in a Go or TypeScript project
+
 == migr baseline: a baseline of a project that already has migrations (exit 2)
 migr: a baseline starts a project, and this one already has migrations (migrations holds 1)
   next: use migr diff to write the migration that brings this database in line

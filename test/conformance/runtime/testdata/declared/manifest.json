@@ -1,0 +1,7 @@
+[
+  {"op":"create_table","table":"accounts","columns":[{"name":"id","type":"uuid","nullable":false},{"name":"email","type":"string(255)","nullable":false}],"primary_key":["id"]},
+  {"op":"add_index","table":"accounts","name":"idx_accounts_email","columns":["email"]},
+  {"op":"create_table","table":"members","columns":[{"name":"id","type":"uuid","nullable":false},{"name":"account_id","type":"uuid","nullable":false}],"primary_key":["id"]},
+  {"op":"add_foreign_key","table":"members","name":"fk_members_account","columns":["account_id"],"references_table":"accounts","references_columns":["id"]},
+  {"op":"create_view","view":"active_members","query":"SELECT id, email FROM accounts"}
+]

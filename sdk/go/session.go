@@ -170,7 +170,7 @@ func (s *session) dispatch(m *wire.Message) bool {
 		s.answer(s.initialize(id, m.Params))
 	case wire.MigrationDiscover:
 		s.answer(s.discover(id))
-	case wire.MigrationExecute, wire.MigrationValidate:
+	case wire.MigrationExecute, wire.MigrationValidate, wire.SchemaDeclare:
 		s.background(id, m.Method, m.Params)
 	case wire.Shutdown:
 		s.answer(wire.NewResponse(id, nothing()))
@@ -305,11 +305,33 @@ func (s *session) perform(ctx context.Context, id int64, method string,
 // chosen routes a backgrounded request to the handler that runs it.
 func (s *session) chosen(ctx context.Context, id int64, method string,
 	params json.RawMessage) *wire.Message {
-	if method == wire.MigrationValidate {
+	switch method {
+	case wire.MigrationValidate:
 		return s.validate(id, params)
+	case wire.SchemaDeclare:
+		return s.declare(ctx, id)
+	default:
+		return s.execute(ctx, id, params)
+	}
+}
+
+// declare runs every registered declaration through one window, in plan mode, reporting the count.
+func (s *session) declare(ctx context.Context, id int64) *wire.Message {
+	window := NewWindow(declareSubject, Up, ModePlan, s)
+
+	err := declarations.run(ctx, window.Schema())
+
+	emitted, forgotten := window.Seal()
+	if err == nil {
+		err = forgotten
 	}
 
-	return s.execute(ctx, id, params)
+	if err != nil {
+		return wire.NewFailure(id, wire.NewErrorf(wire.CodeMigrationFailed,
+			"declaring the schema: %v", err))
+	}
+
+	return s.result(id, wire.DeclareResult{Operations: emitted})
 }
 
 // execute runs one migration in one direction, in the mode this call states and no other.

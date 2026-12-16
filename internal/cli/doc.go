@@ -496,6 +496,16 @@
 // operations, or differences no operation expresses -- exits 4, and --json carries the operations
 // as IR (M14 follow-up, #41).
 //
+// # Diff --from-schema
+//
+// migr diff --from-schema reads the "to" side of the diff from schema.dir instead of a database: the
+// migrations' runtime is started over that directory, as seeds get one over theirs, and asked
+// schema.declare; what it emits must be declaring kinds alone (create and add) and is folded onto an
+// empty schema. The "from" side is every migration folded forward over an offline session, so no
+// database is opened. Both sides then go through writeDiff -- rename prompt, renderer, writer -- or
+// reportGap for --check, which exits 4 while the migrations do not describe the declaration. A
+// declaration of nothing is refused, since a diff against it proposes dropping every table (#43).
+//
 // # Baseline
 //
 // migr baseline adopts a database migr never ran against, in a project with no migrations yet: it
