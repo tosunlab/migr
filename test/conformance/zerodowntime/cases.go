@@ -138,6 +138,14 @@ func schemaScenarios() []scenario {
 		{name: "add_index", change: func(n names, _ types, _ Load, _ string) ir.Operations {
 			return one(ir.AddIndex{Table: n.main, Name: "zd_pad_label_idx", Columns: []string{"pad", "label"}})
 		}},
+		{name: "add_index_partial", change: func(n names, _ types, _ Load, _ string) ir.Operations {
+			return one(ir.AddIndex{Table: n.main, Name: "zd_live_pad_idx", Columns: []string{"pad"},
+				Where: "label IS NOT NULL"})
+		}},
+		{name: "add_index_expression", change: func(n names, _ types, _ Load, _ string) ir.Operations {
+			return one(ir.AddIndex{Table: n.main, Name: "zd_lower_label_idx",
+				Keys: []ir.IndexKey{{Column: "pad"}, {Expression: "lower(label)"}}})
+		}},
 		{name: "add_unique", change: func(n names, _ types, _ Load, _ string) ir.Operations {
 			return one(ir.AddUnique{Table: n.main, Name: "zd_id_label_key", Columns: []string{"id", "label"}})
 		}},

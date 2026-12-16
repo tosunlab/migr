@@ -2,18 +2,29 @@ package migr
 
 import "fmt"
 
-// AddIndex creates a non-unique index. A unique constraint is AddUnique.
+// AddIndex creates an index: partial, over expressions, or unique where that is more than AddUnique.
 type AddIndex struct {
 	// Table is the table the index covers.
 	Table string `json:"table"`
 	// Name is the index's own name.
 	Name string `json:"name"`
-	// Columns names the indexed columns, in order. At least one, all distinct.
-	Columns []string `json:"columns"`
+	// Columns names the indexed columns, in order, for an index keyed by plain columns.
+	Columns []string `json:"columns,omitempty"`
+	// Keys lists the key parts, in order, for an index with an expression in its key.
+	Keys []IndexKey `json:"keys,omitempty"`
+	// Where is the partial-index predicate in the engine's own SQL, omitted to cover every row.
+	Where string `json:"where,omitempty"`
+	// Unique makes the index reject duplicates, allowed only alongside keys or where.
+	Unique bool `json:"unique,omitempty"`
 }
 
 // Kind names this operation, which is add_index.
 func (o AddIndex) Kind() Kind { return KindAddIndex }
+
+// Def returns what the index is besides its name and table.
+func (o AddIndex) Def() IndexDef {
+	return IndexDef{Columns: o.Columns, Keys: o.Keys, Where: o.Where, Unique: o.Unique}
+}
 
 // MarshalJSON renders the operation with its discriminator first.
 func (o AddIndex) MarshalJSON() ([]byte, error) {
@@ -22,9 +33,13 @@ func (o AddIndex) MarshalJSON() ([]byte, error) {
 	return marshalOp(KindAddIndex, alias(o))
 }
 
-// check reports an index that names no table, no index, or no columns.
+// check reports an index that names no table, no index, or no key it can be built over.
 func (o AddIndex) check() error {
-	return requireNamedColumns(o.Table, o.Name, o.Columns)
+	if err := requireNamed(o.Table, o.Name); err != nil {
+		return err
+	}
+
+	return o.Def().check()
 }
 
 // DropIndex removes an index, which rebuilds from the table without data loss.
@@ -33,8 +48,8 @@ type DropIndex struct {
 	Table string `json:"table"`
 	// Name is the index's own name.
 	Name string `json:"name"`
-	// From records which columns it covered, without which the drop cannot be undone.
-	From *ColumnsDef `json:"from,omitempty"`
+	// From records what the index was, without which the drop cannot be undone.
+	From *IndexDef `json:"from,omitempty"`
 }
 
 // Kind names this operation, which is drop_index.
@@ -47,13 +62,21 @@ func (o DropIndex) MarshalJSON() ([]byte, error) {
 	return marshalOp(KindDropIndex, alias(o))
 }
 
-// check reports a drop that names no table or no index.
+// check reports a drop that names no table or no index, or records an index it could not rebuild.
 func (o DropIndex) check() error {
 	if err := requireNamed(o.Table, o.Name); err != nil {
 		return err
 	}
 
-	return o.From.check()
+	if o.From == nil {
+		return nil
+	}
+
+	if err := o.From.check(); err != nil {
+		return fmt.Errorf("from: %w", err)
+	}
+
+	return nil
 }
 
 // AddForeignKey adds a foreign key from one table's columns to another's.

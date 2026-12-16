@@ -194,14 +194,85 @@ func compileRenameColumn(op ir.RenameColumn) ([]driver.Statement, error) {
 		quote(op.From) + " TO " + quote(op.To)), nil
 }
 
-// compileAddIndex renders a non-unique index, which blocks the single writer while it builds.
+// compileAddIndex renders an index, partial or over expressions, which blocks the writer while it builds.
 func compileAddIndex(op ir.AddIndex) ([]driver.Statement, error) {
-	if problem := checkNamedColumns(op.Table, op.Name, op.Columns); problem != "" {
+	if problem := checkIndex(op.Table, op.Name, op.Def()); problem != "" {
 		return nil, refuse(op, problem)
 	}
 
-	return one("CREATE INDEX " + quote(op.Name) + " ON " + quote(op.Table) +
-		" (" + quoteAll(op.Columns) + ")"), nil
+	return one(createIndex(op.Name, op.Table, op.Def())), nil
+}
+
+// createIndex renders a CREATE INDEX for a definition's uniqueness, key, and the rows it covers.
+func createIndex(name, table string, def ir.IndexDef) string {
+	keyword := "CREATE INDEX "
+	if def.Unique {
+		keyword = "CREATE UNIQUE INDEX "
+	}
+
+	sql := keyword + quote(name) + " ON " + quote(table) + " (" + indexKey(def) + ")"
+	if def.Where != "" {
+		sql += " WHERE " + embed(def.Where)
+	}
+
+	return sql
+}
+
+// indexKey renders a definition's key as the parenthesized list CREATE INDEX takes, columns quoted and expressions verbatim.
+func indexKey(def ir.IndexDef) string {
+	if len(def.Keys) == 0 {
+		return quoteAll(def.Columns)
+	}
+
+	parts := make([]string, len(def.Keys))
+	for i, key := range def.Keys {
+		if key.Column != "" {
+			parts[i] = quote(key.Column)
+
+			continue
+		}
+
+		parts[i] = embed(key.Expression)
+	}
+
+	return strings.Join(parts, ", ")
+}
+
+// checkIndex reports why SQLite cannot carry an index's name, its key, or the rows it covers.
+func checkIndex(table, name string, def ir.IndexDef) string {
+	if problem := checkNamed(table, name); problem != "" {
+		return problem
+	}
+
+	if len(def.Keys) == 0 {
+		if problem := checkColumnNames("columns", def.Columns); problem != "" {
+			return problem
+		}
+	} else if problem := checkKeys(def.Keys); problem != "" {
+		return problem
+	}
+
+	return checkVerbatim("where", def.Where)
+}
+
+// checkKeys reports why SQLite cannot carry one of an index key's parts, column or expression.
+func checkKeys(keys []ir.IndexKey) string {
+	for i, key := range keys {
+		field := fmt.Sprintf("keys[%d]", i)
+		if key.Column != "" {
+			if problem := checkIdentifier(field, key.Column); problem != "" {
+				return problem
+			}
+
+			continue
+		}
+
+		if problem := checkVerbatim(field, key.Expression); problem != "" {
+			return problem
+		}
+	}
+
+	return ""
 }
 
 // checkNamedColumns reports why SQLite cannot carry a named object over a table's columns.

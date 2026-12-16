@@ -60,7 +60,7 @@ func coveringNames(table schema.Table, column string) []string {
 	var lost []string
 
 	for _, index := range table.Indexes {
-		if slices.Contains(index.Columns, column) {
+		if index.MayDependOn(column) {
 			lost = append(lost, "index "+quoted(index.Name))
 		}
 	}

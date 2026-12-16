@@ -38,6 +38,8 @@ type differ struct {
 	absent map[string]bool
 	// missing names every column of the target schema whose addition was refused, by table.
 	missing map[string]map[string]bool
+	// renamedColumns are the confirmed column renames applied to from, in the order they were.
+	renamedColumns []ColumnRename
 }
 
 // A refusal must not leave an operation behind that depends on it: an index over a column that was

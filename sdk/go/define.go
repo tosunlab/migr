@@ -48,6 +48,11 @@ type ColumnsDef struct {
 	Columns []string `json:"columns"`
 }
 
+// indexDef adapts a bare column list to an index definition, which is what older DropIndex migrations recorded.
+func (d ColumnsDef) indexDef() IndexDef {
+	return IndexDef{Columns: d.Columns}
+}
+
 // check reports a recorded column list that is absent, unnamed, or repeated.
 func (d *ColumnsDef) check() error {
 	if d == nil {

@@ -18,10 +18,30 @@ export interface TableDef {
   comment?: string;
 }
 
-/** ColumnsDef is a bare column list: the definition of an index, unique, or primary key. */
+/** ColumnsDef is a bare column list: the definition of a unique constraint or primary key. */
 export interface ColumnsDef {
   /** The columns the dropped object covered, in order. */
   columns: string[];
+}
+
+/** IndexKey is one part of an index's key: a column, or an expression in the engine's own SQL. */
+export interface IndexKey {
+  /** The indexed column, set when this part is a column rather than an expression. */
+  column?: string;
+  /** The engine's own SQL, set when this part is computed rather than a column. */
+  expression?: string;
+}
+
+/** IndexDef is everything an index is besides its name: its key, the rows it covers, its uniqueness. */
+export interface IndexDef {
+  /** The indexed columns, in order, for an index keyed by plain columns. */
+  columns?: string[];
+  /** The key parts, in order, for an index with an expression in its key. */
+  keys?: IndexKey[];
+  /** The partial-index predicate in the engine's own SQL, omitted to cover every row. */
+  where?: string;
+  /** Whether the index rejects duplicates, allowed only alongside keys or where. */
+  unique?: boolean;
 }
 
 /** ForeignKeyDef is the definition a dropped foreign key had. */

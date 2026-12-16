@@ -405,6 +405,85 @@ func TestACreateTableCarriesItsOwnAndItsColumnsComments(t *testing.T) {
 	}
 }
 
+func TestAnEscapedExpressionIsUnescapedOnceForRefeeding(t *testing.T) {
+	for raw, want := range map[string]string{
+		"concat(`a`,_utf8mb4\\'x\\')":         "concat(`a`,_utf8mb4'x')",
+		"lower(`email`)":                      "lower(`email`)",
+		"a\\\\b":                              "a\\b",
+		"json_extract(`j`,_utf8mb4\\'$.k\\')": "json_extract(`j`,_utf8mb4'$.k')",
+	} {
+		if got := unescapeExpression(raw); got != want {
+			t.Errorf("unescapeExpression(%q) = %q, want %q", raw, got, want)
+		}
+	}
+
+	t.Log("MySQL stores EXPRESSION with a backslash before every quote and backslash, which this")
+	t.Log("session's NO_BACKSLASH_ESCAPES reads literally. Undoing one level spells the expression a")
+	t.Log("re-fed one parses back to the same stored text -- the fixed point, measured on 8.0.46.")
+}
+
+func TestAPartialIndexIsRefusedBecauseNeitherServerHasOne(t *testing.T) {
+	for name, op := range map[string]ir.AddIndex{
+		"partial": {Table: "users", Name: "ix", Columns: []string{"email"},
+			Where: "created_at IS NOT NULL"},
+		"unique partial": {Table: "users", Name: "uq", Columns: []string{"email"},
+			Where: "created_at IS NOT NULL", Unique: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := compile(op)
+			if !errors.Is(err, driver.ErrUnsupported) {
+				t.Fatalf("compile returned %v, want %v", err, driver.ErrUnsupported)
+			}
+
+			if !strings.Contains(err.Error(), "partial index") {
+				t.Errorf("the refusal does not name the shape: %v", err)
+			}
+		})
+	}
+}
+
+func TestAnExpressionIndexIsCompiledAgainstTheDatabaseRatherThanByCompile(t *testing.T) {
+	for name, op := range map[string]ir.AddIndex{
+		"expression": {Table: "users", Name: "ix", Keys: []ir.IndexKey{{Column: "id"},
+			{Expression: "lower(email)"}}},
+		"unique expression": {Table: "users", Name: "uq",
+			Keys: []ir.IndexKey{{Expression: "lower(email)"}}, Unique: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := compile(op); !errors.Is(err, driver.ErrNeedsSession) {
+				t.Fatalf("compile returned %v, want ErrNeedsSession", err)
+			}
+		})
+	}
+
+	t.Log("Whether a functional index builds is the flavor and the release, so Compile defers it and")
+	t.Log("Expand refuses a server that cannot, which is what keeps the verdict and the compiler agreeing.")
+}
+
+func TestAFunctionalIndexIsSpelledWithParenthesisedKeyParts(t *testing.T) {
+	for name, c := range map[string]struct {
+		op   ir.AddIndex
+		want string
+	}{
+		"a column and an expression": {
+			op: ir.AddIndex{Table: "users", Name: "ix_lower", Keys: []ir.IndexKey{
+				{Column: "id"}, {Expression: "lower(`email`)"}}},
+			want: "CREATE INDEX `ix_lower` ON `users` (`id`, (lower(`email`)))",
+		},
+		"unique over one expression": {
+			op: ir.AddIndex{Table: "users", Name: "uq_lower", Unique: true,
+				Keys: []ir.IndexKey{{Expression: "lower(`email`)"}}},
+			want: "CREATE UNIQUE INDEX `uq_lower` ON `users` ((lower(`email`)))",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := renderExpressionIndex(c.op); got != c.want {
+				t.Errorf("rendered\n%s\nwant\n%s", got, c.want)
+			}
+		})
+	}
+}
+
 func TestAnIdentifierMySQLWouldRefuseIsRefusedHereWithAReason(t *testing.T) {
 	for name, c := range map[string]struct {
 		op   ir.Operation

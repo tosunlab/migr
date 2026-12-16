@@ -117,8 +117,8 @@ func TestAnOperationCompiledTwiceSharesOneGoldenFile(t *testing.T) {
 func TestANormalRunNeverWritesAGoldenFile(t *testing.T) {
 	s := Suite{Driver: "fake", Compiler: &fakeCompiler{}, Root: t.TempDir()}
 
-	if problems := s.check(nil, false); len(problems) != len(ir.Kinds()) {
-		t.Errorf("an empty golden root reported %d problems, want one per operation", len(problems))
+	if problems := s.check(nil, false); len(problems) != len(ir.Kinds())+len(Variants()) {
+		t.Errorf("an empty golden root reported %d problems, want one per operation and variant", len(problems))
 	}
 
 	if _, err := os.Stat(filepath.Join(s.Root, s.Driver)); !errors.Is(err, fs.ErrNotExist) {
@@ -298,5 +298,18 @@ func TestASuiteWithNothingToCompileSaysSo(t *testing.T) {
 				t.Errorf("an unusable suite was accepted: %v", tt.suite.check(nil, true))
 			}
 		})
+	}
+}
+
+func TestAVariantGoldenIsClaimedSoItIsNeverReportedAnOrphan(t *testing.T) {
+	s := Suite{Driver: "fake", Compiler: &fakeCompiler{}, Root: t.TempDir()}
+	s.check(nil, true)
+
+	if problems := s.check(nil, false); len(problems) != 0 {
+		t.Errorf("a freshly recorded root reported %v", problems)
+	}
+
+	if _, err := os.Stat(filepath.Join(s.Root, s.Driver, "add_index.partial.sql")); err != nil {
+		t.Errorf("the partial variant was not recorded under its own name: %v", err)
 	}
 }

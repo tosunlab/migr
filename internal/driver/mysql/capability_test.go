@@ -160,6 +160,69 @@ func TestDroppingACheckIsGatedOnTheOneSpellingBothVariantsHave(t *testing.T) {
 	t.Log("add a check on 8.0.16 and not undo it there, which is stated rather than hidden.")
 }
 
+func TestAnExpressionIndexIsEmulatedOnMySQLAndRefusedOnMariaDB(t *testing.T) {
+	op := ir.AddIndex{Table: "users", Name: "ix_lower",
+		Keys: []ir.IndexKey{{Column: "id"}, {Expression: "lower(email)"}}}
+
+	mysql := declaredFor(t, serverVersion{variant: MySQL, major: 8, minor: 0, patch: 46}).Resolve(op)
+	if mysql.Support() != capability.SupportEmulated {
+		t.Errorf("MySQL 8.0.46 declares a functional index %q, want emulated", mysql.Support())
+	}
+
+	if !strings.Contains(mysql.Strategy(), "functional index") {
+		t.Errorf("the strategy does not name the functional index: %q", mysql.Strategy())
+	}
+
+	maria := declaredFor(t, serverVersion{variant: MariaDB, major: 11, minor: 4, patch: 13}).
+		Resolve(op)
+	if maria.Allowed() {
+		t.Error("MariaDB 11.4 accepts a functional index, which it has no form of")
+	}
+
+	if !strings.Contains(maria.Reason(), "generated column") {
+		t.Errorf("the refusal does not say how MariaDB would have to index an expression: %q",
+			maria.Reason())
+	}
+}
+
+func TestAFunctionalIndexIsRefusedBelowTheReleaseThatBuildsOne(t *testing.T) {
+	op := ir.AddIndex{Table: "users", Name: "ix_lower",
+		Keys: []ir.IndexKey{{Expression: "lower(email)"}}, Unique: true}
+
+	old := declaredFor(t, serverVersion{variant: MySQL, major: 8, minor: 0, patch: 12}).Resolve(op)
+	if old.Allowed() {
+		t.Error("MySQL 8.0.12 accepts a functional index, which arrived in 8.0.13")
+	}
+
+	if !strings.Contains(old.Reason(), "8.0.13") {
+		t.Errorf("the refusal does not name the release: %q", old.Reason())
+	}
+
+	if !declaredFor(t, serverVersion{variant: MySQL, major: 8, minor: 0, patch: 13}).
+		Resolve(op).Allowed() {
+		t.Error("MySQL 8.0.13 refuses a functional index, which is the release that gained one")
+	}
+}
+
+func TestAPartialIndexIsRefusedOnBothServers(t *testing.T) {
+	op := ir.AddIndex{Table: "users", Name: "ix", Columns: []string{"email"},
+		Where: "created_at IS NOT NULL"}
+
+	for _, version := range []serverVersion{
+		{variant: MySQL, major: 8, minor: 0, patch: 46},
+		{variant: MariaDB, major: 11, minor: 4, patch: 13},
+	} {
+		verdict := declaredFor(t, version).Resolve(op)
+		if verdict.Allowed() {
+			t.Errorf("%s accepts a partial index, which neither server has", version)
+		}
+
+		if !strings.Contains(verdict.Reason(), "partial index") {
+			t.Errorf("the refusal does not name the shape: %q", verdict.Reason())
+		}
+	}
+}
+
 func TestRenamingAColumnIsRefusedOnTheTwoMariaDBReleasesWithoutIt(t *testing.T) {
 	op := ir.RenameColumn{Table: "users", From: "e", To: "email"}
 

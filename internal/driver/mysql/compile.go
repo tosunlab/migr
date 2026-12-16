@@ -166,14 +166,92 @@ func compileRenameColumn(op ir.RenameColumn) ([]driver.Statement, error) {
 	return one(alterTable(op.Table) + "RENAME COLUMN " + quote(op.From) + " TO " + quote(op.To)), nil
 }
 
-// compileAddIndex renders a non-unique index over one table's columns, with no prefix length (doc.go).
+// partialIndexReason refuses a WHERE predicate on an index, which neither MySQL nor MariaDB has.
+const partialIndexReason = "a partial index covers only the rows a WHERE predicate matches, which " +
+	"PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that " +
+	"would not silently index every row instead. Filter in the application, or key a separate table " +
+	"that holds only the rows wanted"
+
+// functionalIndexReason sends an expression-keyed index to a session, which only MySQL 8.0.13+ builds.
+const functionalIndexReason = "an index keys on an expression, which MySQL builds as a functional " +
+	"key part backed by a hidden generated column and MariaDB has no form of: whether this server " +
+	"can build it is the flavor and the release, read from the database rather than assumed"
+
+// compileAddIndex renders a column index directly, refuses a partial one, and defers an expression one.
 func compileAddIndex(op ir.AddIndex) ([]driver.Statement, error) {
+	if op.Where != "" {
+		return nil, refuse(op, partialIndexReason)
+	}
+
+	if len(op.Keys) > 0 {
+		return compileExpressionIndex(op)
+	}
+
 	if problem := checkNamedColumns(op.Table, op.Name, op.Columns); problem != "" {
 		return nil, refuse(op, problem)
 	}
 
 	return one("CREATE INDEX " + quote(op.Name) + " ON " + quote(op.Table) +
 		" (" + quoteAll(op.Columns) + ")"), nil
+}
+
+// compileExpressionIndex refuses a malformed expression index and otherwise defers it to a session.
+func compileExpressionIndex(op ir.AddIndex) ([]driver.Statement, error) {
+	if problem := checkExpressionIndex(op); problem != "" {
+		return nil, refuse(op, problem)
+	}
+
+	return nil, driver.NeedsSession(Name, op.Kind(), functionalIndexReason)
+}
+
+// checkExpressionIndex reports why MySQL cannot carry an index's name or one of its key parts.
+func checkExpressionIndex(op ir.AddIndex) string {
+	if problem := checkNamed(op.Table, op.Name); problem != "" {
+		return problem
+	}
+
+	for i, key := range op.Keys {
+		if key.Expression != "" {
+			if problem := checkVerbatim(fmt.Sprintf("keys[%d] expression", i),
+				key.Expression); problem != "" {
+				return problem
+			}
+
+			continue
+		}
+
+		if problem := checkIdentifier(fmt.Sprintf("keys[%d] column", i), key.Column); problem != "" {
+			return problem
+		}
+	}
+
+	return ""
+}
+
+// renderExpressionIndex renders the functional index a session expands, UNIQUE where the operation asks.
+func renderExpressionIndex(op ir.AddIndex) string {
+	verb := "CREATE INDEX "
+	if op.Unique {
+		verb = "CREATE UNIQUE INDEX "
+	}
+
+	return verb + quote(op.Name) + " ON " + quote(op.Table) + " (" + indexKeyParts(op.Keys) + ")"
+}
+
+// indexKeyParts renders a key's parts in order: a column quoted, an expression parenthesised.
+func indexKeyParts(keys []ir.IndexKey) string {
+	parts := make([]string, len(keys))
+	for i, key := range keys {
+		if key.Expression != "" {
+			parts[i] = "(" + key.Expression + ")"
+
+			continue
+		}
+
+		parts[i] = quote(key.Column)
+	}
+
+	return strings.Join(parts, ", ")
 }
 
 // compileDropIndex renders an index drop, which names its table: MySQL indexes are table-scoped.

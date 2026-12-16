@@ -352,14 +352,14 @@ func checkAlterationRequested(op ir.AlterColumn) string {
 	return ""
 }
 
-// compileAddIndex renders a non-unique index, which locks writes for as long as it builds.
+// compileAddIndex renders an index: partial, over expressions, or unique where that is more than add_unique.
 func compileAddIndex(op ir.AddIndex) ([]driver.Statement, error) {
-	if problem := checkNamedColumns(op.Table, op.Name, op.Columns); problem != "" {
+	if problem := checkAddIndex(op); problem != "" {
 		return nil, refuse(op, problem)
 	}
 
-	return one("CREATE INDEX " + quote(op.Name) + " ON " + quote(op.Table) +
-		" (" + quoteAll(op.Columns) + ")"), nil
+	return one("CREATE " + uniqueKeyword(op.Unique) + "INDEX " + quote(op.Name) +
+		" ON " + quote(op.Table) + indexBodySQL(op.Def())), nil
 }
 
 // checkNamedColumns reports why PostgreSQL cannot carry a named object over a table's columns.
@@ -369,6 +369,87 @@ func checkNamedColumns(table, name string, columns []string) string {
 	}
 
 	return checkColumnNames("columns", columns)
+}
+
+// indexBodySQL renders the parenthesized key and the optional predicate an index is built over.
+func indexBodySQL(def ir.IndexDef) string {
+	return " (" + indexKeys(def) + ")" + indexWhere(def.Where)
+}
+
+// indexKeys renders an index's key, a column quoted and an expression in its own parentheses, in order.
+func indexKeys(def ir.IndexDef) string {
+	if len(def.Keys) == 0 {
+		return quoteAll(def.Columns)
+	}
+
+	parts := make([]string, len(def.Keys))
+	for i, key := range def.Keys {
+		if key.Column != "" {
+			parts[i] = quote(key.Column)
+		} else {
+			parts[i] = "(" + key.Expression + ")"
+		}
+	}
+
+	return strings.Join(parts, ", ")
+}
+
+// indexWhere renders a partial index's predicate, and nothing where it covers every row.
+func indexWhere(where string) string {
+	if where == "" {
+		return ""
+	}
+
+	return " WHERE " + where
+}
+
+// uniqueKeyword renders the UNIQUE an index that enforces uniqueness carries, and nothing otherwise.
+func uniqueKeyword(unique bool) string {
+	if unique {
+		return "UNIQUE "
+	}
+
+	return ""
+}
+
+// checkAddIndex reports why PostgreSQL cannot carry an index: its name, its key, or its predicate.
+func checkAddIndex(op ir.AddIndex) string {
+	if problem := checkNamed(op.Table, op.Name); problem != "" {
+		return problem
+	}
+
+	if len(op.Keys) == 0 {
+		if problem := checkColumnNames("columns", op.Columns); problem != "" {
+			return problem
+		}
+	} else if problem := checkIndexKeys(op.Keys); problem != "" {
+		return problem
+	}
+
+	if op.Where == "" {
+		return ""
+	}
+
+	return checkVerbatim("where", op.Where)
+}
+
+// checkIndexKeys reports a key part PostgreSQL cannot carry: a bad column name or an unsendable expression.
+func checkIndexKeys(keys []ir.IndexKey) string {
+	for i, key := range keys {
+		if key.Column != "" {
+			if problem := checkIdentifier(fmt.Sprintf("keys[%d]", i), key.Column); problem != "" {
+				return problem
+			}
+
+			continue
+		}
+
+		if problem := checkVerbatim(fmt.Sprintf("keys[%d] expression", i), key.Expression); problem != "" {
+			return problem
+		}
+	}
+
+	return ""
 }
 
 // compileDropIndex renders an index drop, which needs no table: PostgreSQL indexes are schema-scoped.

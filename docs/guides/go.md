@@ -91,6 +91,28 @@ func (AddNickname) Up(ctx context.Context, s *migr.Schema) error {
 }
 ```
 
+## Indexes and comments
+
+An index can cover some rows only, can be keyed on expressions, and can be unique. The predicate
+and each expression are your database's own SQL, embedded as written:
+
+```go
+func (IndexAccounts) Up(ctx context.Context, s *migr.Schema) error {
+	return s.Table("accounts").
+		AddIndex("uq_accounts_live_email", "email").Where("deleted_at IS NULL").Unique().
+		AddIndexOn("idx_accounts_email_lower", migr.Key("tenant_id"), migr.Expr("lower(email)")).
+		CommentColumn("email", "where receipts go").
+		Apply(ctx)
+}
+```
+
+A unique key over plain columns that covers every row is `AddUnique`, so `Unique()` needs a `Where`
+or an expression key. A new table or column takes its comment inline with `Commented("…")`. MySQL
+and MariaDB have no partial indexes, MariaDB has no expression keys, and SQLite stores no
+comments; each refuses the operation with the reason rather than building less than you asked for.
+`DropIndex(...).Was(...)` takes `migr.Columns(...)` for a plain index or a `migr.IndexDef` for one
+with a predicate, keys or uniqueness.
+
 ## The down
 
 There are three ways a migration can be undone, and it uses exactly one of them:

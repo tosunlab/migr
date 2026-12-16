@@ -488,6 +488,8 @@ func TestTheShadowerRefusesWhatACopyWouldGetWrong(t *testing.T) {
 		says string
 	}{
 		{ir.AddUnique{Table: "people"}, "silently drop"},
+		{ir.AddIndex{Table: "people", Name: "uq", Unique: true,
+			Keys: []ir.IndexKey{{Expression: "lower(email)"}}}, "silently drop"},
 		{ir.RenameColumn{Table: "people"}, "by name"},
 		{ir.DropCheck{Table: "people"}, "LIKE"},
 		{ir.AddForeignKey{Table: "people"}, "retired name"},
@@ -546,6 +548,32 @@ func TestTheShadowIsCreatedLikeTheTableAndChangedByName(t *testing.T) {
 		!strings.Contains(got[1], "`_people_new`") || !strings.Contains(got[2], "`_people_new`") {
 		t.Errorf("the shadow is created by %q", got)
 	}
+}
+
+func TestAnExpressionIndexIsCarriedOntoTheShadowByName(t *testing.T) {
+	c := &mysqlConn{version: serverVersion{variant: MySQL, major: 8, minor: 0, patch: 46}}
+
+	s := driver.Shadow{Table: "people", Shadow: "_people_new", Retired: "_people_old",
+		Key: []string{"id"}, Ops: ir.Operations{
+			ir.AddIndex{Table: "people", Name: "people_lower",
+				Keys: []ir.IndexKey{{Expression: "lower(`name`)"}}},
+		}}
+
+	stmts, err := c.CreateShadow(t.Context(), s)
+	if err != nil {
+		t.Fatalf("CreateShadow: %v", err)
+	}
+
+	if len(stmts) != 2 {
+		t.Fatalf("CreateShadow gave %d statements, want the table and the index", len(stmts))
+	}
+
+	if stmts[1].SQL != "CREATE INDEX `people_lower` ON `_people_new` ((lower(`name`)));" {
+		t.Errorf("the expression index was not carried onto the shadow by name: %q", stmts[1].SQL)
+	}
+
+	t.Log("The functional index is the one index add that reaches the database before it is a")
+	t.Log("statement, so CreateShadow routes it through expandOnto exactly as it does a column change.")
 }
 
 func TestAReplayIsAReplaceOrADeleteByKeyBoundByClass(t *testing.T) {

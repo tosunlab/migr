@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/tosunlab/migr/internal/schema"
@@ -222,6 +223,21 @@ func commentedUsers(t *testing.T, table, note string) schema.Snapshot {
 	})
 }
 
+// shapedUsers is users with a partial unique index and an expression index, the shapes irVersion 4 added.
+func shapedUsers(t *testing.T, predicate string) schema.Snapshot {
+	t.Helper()
+
+	return changed(users(t), "users", func(table schema.Table) schema.Table {
+		table.Indexes = []schema.Index{
+			{Name: "uq_users_live_email", Columns: []string{"email"}, Where: predicate, Unique: true},
+			{Name: "idx_users_id_note", Keys: []schema.IndexKey{{Column: "id"}, {Expression: "lower(note)"}}},
+			{Name: "idx_users_live_note", Columns: []string{"note"}, Where: "note <> ''"},
+		}
+
+		return table
+	})
+}
+
 // comparisons are every pair the properties in this package are asserted over.
 func comparisons(t *testing.T) []comparison {
 	t.Helper()
@@ -265,9 +281,41 @@ func comparisons(t *testing.T) []comparison {
 		{"comments arrive and change", commentedUsers(t, "people", "old memo"),
 			commentedUsers(t, "everyone who signs in", "free text"), Renames{}},
 		{"comments go", commentedUsers(t, "people", "old memo"), users(t), Renames{}},
+		{"shaped indexes arrive", users(t), shapedUsers(t, "note IS NOT NULL"), Renames{}},
+		{"shaped indexes go", shapedUsers(t, "note IS NOT NULL"), users(t), Renames{}},
+		{"a predicate changes", shapedUsers(t, "note IS NOT NULL"), shapedUsers(t, "id > 0"), Renames{}},
+		{"a table arrives with shaped indexes", empty(), shapedUsers(t, "id > 0"), Renames{}},
 		{"a commented table arrives", empty(), commentedUsers(t, "people", "free text"), Renames{}},
 		{"a comment on a column renamed with it", commentedUsers(t, "", "old memo"),
 			changed(commentedUsers(t, "", "the memo"), "users", func(table schema.Table) schema.Table {
+				return rewriting(table, "note", func(column schema.Column) schema.Column {
+					column.Name = "memo"
+
+					return column
+				})
+			}),
+			Renames{Columns: []ColumnRename{{Table: "users", From: "note", To: "memo"}}}},
+		{"a key column renamed under an expression index", shapedUsers(t, "note IS NOT NULL"),
+			changed(shapedUsers(t, "note IS NOT NULL"), "users", func(table schema.Table) schema.Table {
+				rekeyed(table.Indexes, "idx_users_id_note", 0, schema.IndexKey{Column: "key"})
+
+				return rewriting(table, "id", func(column schema.Column) schema.Column {
+					column.Name = "key"
+
+					return column
+				})
+			}),
+			Renames{Columns: []ColumnRename{{Table: "users", From: "id", To: "key"}}}},
+		{"a column the predicate and expression spell, renamed", shapedUsers(t, "note IS NOT NULL"),
+			changed(shapedUsers(t, "memo IS NOT NULL"), "users", func(table schema.Table) schema.Table {
+				rekeyed(table.Indexes, "idx_users_id_note", 1, schema.IndexKey{Expression: "lower(memo)"})
+				for i := range table.Indexes {
+					if table.Indexes[i].Name == "idx_users_live_note" {
+						table.Indexes[i] = schema.Index{Name: "idx_users_live_note", Columns: []string{"memo"},
+							Where: "memo <> ''"}
+					}
+				}
+
 				return rewriting(table, "note", func(column schema.Column) schema.Column {
 					column.Name = "memo"
 
@@ -369,4 +417,14 @@ func renamedColumnTo(table schema.Table, from, to string) schema.Table {
 
 		return column
 	})
+}
+
+// rekeyed replaces one key part of the named index, the indexes being held in whatever order canonical put them.
+func rekeyed(indexes []schema.Index, name string, at int, part schema.IndexKey) {
+	for i := range indexes {
+		if indexes[i].Name == name {
+			indexes[i].Keys = slices.Clone(indexes[i].Keys)
+			indexes[i].Keys[at] = part
+		}
+	}
 }

@@ -250,3 +250,55 @@ func TestACommentIsRenderedSoTwoMomentsThatDifferOnlyByOneDoNotPrintTheSame(t *t
 		}
 	}
 }
+
+func TestTwoIndexesDifferingOnlyInTheirPredicateOrAKeyExpressionAreNotEqualAndDoNotPrintTheSame(t *testing.T) {
+	partial := Index{Name: "i", Columns: []string{"email"}, Where: "deleted_at IS NULL"}
+	keyed := Index{Name: "i", Keys: []IndexKey{{Column: "id"}, {Expression: "lower(email)"}}}
+
+	for name, pair := range map[string][2]Index{
+		"a predicate":       {partial, {Name: "i", Columns: []string{"email"}}},
+		"another predicate": {partial, {Name: "i", Columns: []string{"email"}, Where: "id > 0"}},
+		"a key expression":  {keyed, {Name: "i", Keys: []IndexKey{{Column: "id"}, {Expression: "upper(email)"}}}},
+	} {
+		if pair[0].Equal(pair[1]) {
+			t.Errorf("two indexes differing in %s compare equal", name)
+		}
+
+		left := Snapshot{Tables: []Table{{Name: "t", Indexes: []Index{pair[0]}}}}
+		right := Snapshot{Tables: []Table{{Name: "t", Indexes: []Index{pair[1]}}}}
+		if Render(left) == Render(right) {
+			t.Errorf("two indexes differing in %s render the same", name)
+			t.Log("A round trip compares renderings, so a field it omits round-trips for free.")
+		}
+	}
+
+	if want := `(id, "lower(email)")`; !strings.Contains(Render(Snapshot{Tables: []Table{{Name: "t",
+		Indexes: []Index{keyed}}}}), want) {
+		t.Errorf("an expression key does not render as %s", want)
+	}
+}
+
+func TestAnIndexSpellsAColumnOnlyByNamingItAsAWholeIdentifierOutsideItsLiterals(t *testing.T) {
+	cases := []struct {
+		text   string
+		column string
+		want   bool
+	}{
+		{"(email_verified)", "email", false},
+		{"(denoted > 0)", "note", false},
+		{"note IS NOT NULL", "note", true},
+		{"lower((Email)::text)", "email", true},
+		{`lower("Mixed Name")`, "Mixed Name", true},
+		{"concat(`a`,_utf8mb4\\'x\\')", "a", true},
+		{"status = 'note'", "note", false},
+		{"status = 'it''s note'", "note", false},
+		{"[note] > 0", "note", true},
+	}
+
+	for _, c := range cases {
+		index := Index{Name: "i", Columns: []string{"id"}, Where: c.text}
+		if got := index.Spelled(c.column); got != c.want {
+			t.Errorf("%q spelling %q: got %t, want %t", c.text, c.column, got, c.want)
+		}
+	}
+}

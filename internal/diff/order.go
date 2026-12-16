@@ -31,10 +31,45 @@ import (
 // column is already gone above it and every one over an added column comes after it, so nothing
 // else depends on the swap. The two ends swap together, so the mirror survives.
 
+// An index whose key or predicate is engine text is placed where a check is, and for the check's
+// reason: its text names columns as they were, and an engine rewrites it on a rename (PostgreSQL,
+// SQLite) or refuses the rename while it stands (MySQL). So it is dropped above rename_column,
+// recording its column parts under their old names, and added after the foreign keys -- which is
+// safe because no engine lets an index with an expression or a predicate back a foreign key, the
+// reason drop_index otherwise waits below drop_foreign_key. These two are slots rather than kinds.
+const (
+	// slotDropIndexText is a drop_index whose recorded key or predicate is engine text.
+	slotDropIndexText ir.Kind = "drop_index (engine text)"
+	// slotAddIndexText is an add_index whose key or predicate is engine text.
+	slotAddIndexText ir.Kind = "add_index (engine text)"
+)
+
+// textualIndex reports an index definition whose key or predicate is engine text rather than column names.
+func textualIndex(def ir.IndexDef) bool {
+	return len(def.Keys) > 0 || def.Where != ""
+}
+
+// slotOf names where in the order one operation goes: its kind, or the engine-text index slot.
+func slotOf(op ir.Operation) ir.Kind {
+	switch o := op.(type) {
+	case ir.AddIndex:
+		if textualIndex(o.Def()) {
+			return slotAddIndexText
+		}
+	case ir.DropIndex:
+		if o.From != nil && textualIndex(*o.From) {
+			return slotDropIndexText
+		}
+	}
+
+	return op.Kind()
+}
+
 // core is every operation this differ emits that is not a rename, in the order it emits them.
 var core = []ir.Kind{
 	ir.KindDropView,
 	ir.KindDropCheck,
+	slotDropIndexText,
 	ir.KindDropForeignKey,
 	ir.KindDropIndex,
 	ir.KindDropUnique,
@@ -48,6 +83,7 @@ var core = []ir.Kind{
 	ir.KindAddUnique,
 	ir.KindAddIndex,
 	ir.KindAddForeignKey,
+	slotAddIndexText,
 	ir.KindAddCheck,
 	ir.KindCreateView,
 }
@@ -75,9 +111,9 @@ var core = []ir.Kind{
 var order = slices.Concat(
 	core[:1],
 	[]ir.Kind{ir.KindRenameTable},
-	core[1:2],
+	core[1:3],
 	[]ir.Kind{ir.KindRenameColumn},
-	core[2:],
+	core[3:],
 	[]ir.Kind{ir.KindSetComment},
 )
 
@@ -99,7 +135,7 @@ const rowless = "a differ compares two schemas, and a schema holds no rows for a
 
 // emit records one operation under its own kind, which is what puts it in the right place.
 func (d *differ) emit(op ir.Operation) {
-	d.buckets[op.Kind()] = append(d.buckets[op.Kind()], op)
+	d.buckets[slotOf(op)] = append(d.buckets[slotOf(op)], op)
 }
 
 // operations returns everything emitted, in order, and nothing at all for two schemas that agree.

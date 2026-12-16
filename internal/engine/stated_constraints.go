@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,7 +12,7 @@ import (
 
 // statedAddIndex reports a table, a column or a name that denies what adding an index states.
 func statedAddIndex(op ir.AddIndex, live *schema.Snapshot) []string {
-	return statedAddCovering(live, op.Table, op.Name, op.Columns)
+	return statedAddCovering(live, op.Table, op.Name, op.Def().Covered())
 }
 
 // statedAddUnique reports a table, a column or a name that denies what adding a constraint states.
@@ -53,7 +54,58 @@ func statedDropIndex(op ir.DropIndex, live *schema.Snapshot) []string {
 		return nil
 	}
 
-	return describeCovered("index", op.Name, table.Indexes[at].Columns, op.From.Columns)
+	return describeIndexDef(op.Name, table.Indexes[at], *op.From)
+}
+
+// An index's predicate and expressions are engine text, which an engine reads back in its own
+// spelling, so a recorded definition is held to the live index's shape and never to its text -- the
+// reason statedDropCheck leaves an expression alone. A rollback rebuilds from what was recorded.
+
+// describeIndexDef reports a recorded index definition whose shape the live index does not have.
+func describeIndexDef(name string, live schema.Index, recorded ir.IndexDef) []string {
+	keys := make([]schema.IndexKey, 0, len(recorded.Keys))
+	for _, key := range recorded.Keys {
+		keys = append(keys, schema.IndexKey{Column: key.Column, Expression: key.Expression})
+	}
+
+	if len(keys) == 0 {
+		keys = nil
+	}
+
+	held := schema.Index{Name: name, Columns: recorded.Columns, Keys: keys, Where: recorded.Where,
+		Unique: recorded.Unique}
+	if len(recorded.Columns) > 0 && len(live.Columns) > 0 && !sameColumns(recorded.Columns, live.Columns) {
+		return describeCovered("index", name, live.Columns, recorded.Columns)
+	}
+
+	if held.SameShape(live) {
+		return nil
+	}
+
+	return []string{fmt.Sprintf("it records the index %q as %s and this schema holds it as %s, so "+
+		"rebuilding it from that record would not put back what was there", name, shapeOf(held), shapeOf(live))}
+}
+
+// shapeOf describes an index by what its shape is made of, which is what a recorded definition is held to.
+func shapeOf(index schema.Index) string {
+	parts := index.Columns
+	if len(index.Keys) > 0 {
+		parts = make([]string, 0, len(index.Keys))
+		for _, key := range index.Keys {
+			parts = append(parts, cmp.Or(key.Column, "<expression>"))
+		}
+	}
+
+	shape := "(" + strings.Join(parts, ", ") + ")"
+	if index.Where != "" {
+		shape += " partial"
+	}
+
+	if index.Unique {
+		shape += " unique"
+	}
+
+	return shape
 }
 
 // statedDropUnique reports a constraint this table does not carry, or a recorded shape it denies.

@@ -19,10 +19,13 @@ type indexed struct {
 }
 
 // A unique index and a unique constraint are one object in this engine -- add_unique compiles to
-// CREATE UNIQUE INDEX -- so every unique index is reported as a schema.Unique and Index.Unique is
-// never set. The index SQLite makes for a primary key is skipped: the key is read from the columns.
+// CREATE UNIQUE INDEX -- so a unique index over plain columns covering every row is reported as a
+// schema.Unique; a unique index that is partial or over an expression is a schema.Index{Unique:true},
+// which add_unique cannot stand for. The predicate and an expression key are the engine's own text,
+// held only in the CREATE statement sqlite_master records verbatim, so they are scanned from there.
+// The index SQLite makes for a primary key is skipped: the key is read from the columns.
 
-// readIndexes reads a table's indexes, reporting every unique one as the constraint it stands for.
+// readIndexes reads a table's indexes, reporting each as the shape SQLite built and what it cannot express.
 func (c *sqliteConn) readIndexes(ctx context.Context, table string,
 ) ([]schema.Index, []schema.Unique, []string, error) {
 	listed, err := c.listIndexes(ctx, table)
@@ -37,61 +40,96 @@ func (c *sqliteConn) readIndexes(ctx context.Context, table string,
 	)
 
 	for _, found := range listed {
-		columns, expressions, err := c.readIndexColumns(ctx, found.name)
+		index, unreadable, err := c.shapeIndex(ctx, found)
 		if err != nil {
 			return nil, nil, nil, err
 		}
 
-		if len(columns) == 0 || expressions > 0 {
-			beyond = append(beyond, describeExpressionIndex(found.name, expressions))
+		if unreadable != "" {
+			beyond = append(beyond, unreadable)
 
 			continue
 		}
 
-		indexes, uniques = fileIndex(indexes, uniques, found, columns)
+		indexes, uniques = fileIndex(indexes, uniques, index)
 	}
 
 	return indexes, uniques, beyond, nil
 }
 
-// fileIndex files one index under the element it stands for, which its uniqueness decides.
-func fileIndex(indexes []schema.Index, uniques []schema.Unique, found indexed,
-	columns []indexColumn,
+// fileIndex files an index under the constraint it stands for, a plain unique index being a schema.Unique.
+func fileIndex(indexes []schema.Index, uniques []schema.Unique, index schema.Index,
 ) ([]schema.Index, []schema.Unique) {
-	names, descending := columnNames(columns)
-	beyond := marked(indexFindings(found, descending))
-
-	if found.unique {
+	if index.Unique && len(index.Keys) == 0 && index.Where == "" {
 		return indexes, append(uniques, schema.Unique{
-			Name: found.name, Columns: names, Beyond: beyond,
+			Name: index.Name, Columns: index.Columns, Beyond: index.Beyond,
 		})
 	}
 
-	return append(indexes, schema.Index{
-		Name: found.name, Columns: names, Beyond: beyond,
-	}), uniques
+	return append(indexes, index), uniques
 }
 
-// indexFindings lists what an index carries that no operation can express.
-func indexFindings(found indexed, descending bool) []string {
-	var beyond []string
-
-	if found.partial {
-		beyond = append(beyond, "SQLite records it as a partial index, which no operation can create")
+// shapeIndex reads one index's key and predicate, as the snapshot element it is or a reason it is none.
+func (c *sqliteConn) shapeIndex(ctx context.Context, found indexed) (schema.Index, string, error) {
+	parts, err := c.readIndexParts(ctx, found.name)
+	if err != nil {
+		return schema.Index{}, "", err
 	}
 
-	if descending {
-		beyond = append(beyond, "it covers at least one column in descending order, which no "+
-			"operation can carry")
+	index := schema.Index{Name: found.name, Unique: found.unique, Beyond: marked(partFindings(parts))}
+
+	if !hasExpression(parts) && !found.partial {
+		index.Columns = columnNames(parts)
+
+		return index, "", nil
+	}
+
+	recorded, err := c.indexSQL(ctx, found.name)
+	if err != nil {
+		return schema.Index{}, "", err
+	}
+
+	keys, where, ok := scanCreateIndex(recorded)
+	if !ok || len(keys) != len(parts) || (where != "") != found.partial {
+		return schema.Index{}, describeUnscannable(found.name), nil
+	}
+
+	index.Where = where
+	if hasExpression(parts) {
+		index.Keys = keyParts(parts, keys)
+	} else {
+		index.Columns = columnNames(parts)
+	}
+
+	return index, "", nil
+}
+
+// partFindings lists what an index's key parts carry that no field holds: descending order or a collation.
+func partFindings(parts []indexPart) []string {
+	var beyond []string
+
+	descending, collated := false, false
+	for _, part := range parts {
+		if part.descending && !descending {
+			descending = true
+			beyond = append(beyond, "it covers at least one part in descending order, which no "+
+				"operation can carry")
+		}
+
+		if nonBinary(part.collation) && !collated {
+			collated = true
+			beyond = append(beyond, "it collates at least one part other than BINARY, which no "+
+				"operation can carry")
+		}
 	}
 
 	return beyond
 }
 
-// describeExpressionIndex states an index the model holds no shape for, on the table that carries it.
-func describeExpressionIndex(name string, expressions int) string {
-	return fmt.Sprintf("it carries index %q, whose key covers %d thing(s) that are not columns, "+
-		"which nothing here can represent", name, expressions)
+// describeUnscannable states an index whose recorded CREATE statement did not read back as the pragmas describe it.
+func describeUnscannable(name string) string {
+	return fmt.Sprintf("it carries index %q, whose recorded CREATE statement this driver could not "+
+		"read a key or predicate from that agrees with the pragmas", name)
 }
 
 // listIndexes answers what indexes a table carries, less the one its primary key is.
@@ -134,60 +172,104 @@ func indexedOf(row []*string) (indexed, error) {
 	return indexed{name: valueOf(row[0]), unique: unique == 1, partial: partial == 1}, nil
 }
 
-// indexColumn is one column an index's key covers, and the order it covers it in.
-type indexColumn struct {
-	// name is the column's own name.
+// indexPart is one entry in an index's key, as pragma_index_xinfo answers it in key order.
+type indexPart struct {
+	// name is the column's own name, empty for an expression entry.
 	name string
+	// expression reports whether the entry is an expression rather than a column.
+	expression bool
 	// descending reports whether the key covers it in descending order.
 	descending bool
+	// collation is the collating sequence the entry uses, BINARY where none was named.
+	collation string
 }
 
-// readIndexColumns reads the columns one index's key covers, counting the entries that are not columns.
-func (c *sqliteConn) readIndexColumns(ctx context.Context, index string) ([]indexColumn, int, error) {
+// readIndexParts reads an index's key entries in order, marking each an expression or a column.
+func (c *sqliteConn) readIndexParts(ctx context.Context, index string) ([]indexPart, error) {
 	rows, err := c.read(ctx, indexColumnsQuery, index)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 
-	var (
-		columns     []indexColumn
-		expressions int
-	)
+	parts := make([]indexPart, 0, len(rows.Values))
 
 	for _, row := range rows.Values {
 		at, err := pragmaNumber(row[1], "cid")
 		if err != nil {
-			return nil, 0, fmt.Errorf("%w of index %q: %w", ErrIntrospect, index, err)
-		}
-
-		if at == expressionColumn || valueOf(row[0]) == "" {
-			expressions++
-
-			continue
+			return nil, fmt.Errorf("%w of index %q: %w", ErrIntrospect, index, err)
 		}
 
 		descending, err := pragmaNumber(row[2], "desc")
 		if err != nil {
-			return nil, 0, fmt.Errorf("%w of index %q: %w", ErrIntrospect, index, err)
+			return nil, fmt.Errorf("%w of index %q: %w", ErrIntrospect, index, err)
 		}
 
-		columns = append(columns, indexColumn{name: valueOf(row[0]), descending: descending == 1})
+		name := valueOf(row[0])
+		parts = append(parts, indexPart{
+			name:       name,
+			expression: at == expressionColumn || name == "",
+			descending: descending == 1,
+			collation:  valueOf(row[3]),
+		})
 	}
 
-	return columns, expressions, nil
+	return parts, nil
 }
 
-// columnNames renders an index's key as the column list the model holds, and whether any descends.
-func columnNames(columns []indexColumn) ([]string, bool) {
-	names := make([]string, 0, len(columns))
-	descending := false
-
-	for _, covered := range columns {
-		names = append(names, covered.name)
-		descending = descending || covered.descending
+// columnNames renders a key of plain columns as the column list the model holds.
+func columnNames(parts []indexPart) []string {
+	names := make([]string, 0, len(parts))
+	for _, part := range parts {
+		names = append(names, part.name)
 	}
 
-	return names, descending
+	return names
+}
+
+// keyParts renders a key with expressions, each column by name and each expression by its scanned text.
+func keyParts(parts []indexPart, texts []string) []schema.IndexKey {
+	keys := make([]schema.IndexKey, len(parts))
+	for i, part := range parts {
+		if part.expression {
+			keys[i] = schema.IndexKey{Expression: texts[i]}
+
+			continue
+		}
+
+		keys[i] = schema.IndexKey{Column: part.name}
+	}
+
+	return keys
+}
+
+// hasExpression reports whether any of an index's key entries is an expression rather than a column.
+func hasExpression(parts []indexPart) bool {
+	for _, part := range parts {
+		if part.expression {
+			return true
+		}
+	}
+
+	return false
+}
+
+// nonBinary reports whether a collating sequence is anything other than the default BINARY.
+func nonBinary(collation string) bool {
+	return collation != "" && !strings.EqualFold(collation, "BINARY")
+}
+
+// indexSQL returns the CREATE statement SQLite recorded for an index, which it stores verbatim.
+func (c *sqliteConn) indexSQL(ctx context.Context, index string) (string, error) {
+	rows, err := c.read(ctx, indexSQLQuery, index)
+	if err != nil {
+		return "", err
+	}
+
+	for _, row := range rows.Values {
+		return valueOf(row[0]), nil
+	}
+
+	return "", nil
 }
 
 // pragma_foreign_key_list answers the referenced table, the columns and both actions, and no name

@@ -109,6 +109,10 @@ const (
 	ShapeForeignKeyDef Shape = "foreign_key_def"
 	// ShapeDefault is a default value, which a column states and a column state records.
 	ShapeDefault Shape = "default"
+	// ShapeIndexKey is one part of an index key: a column, or an expression.
+	ShapeIndexKey Shape = "index_key"
+	// ShapeIndexDef is a dropped index's recorded key, predicate and uniqueness.
+	ShapeIndexDef Shape = "index_def"
 )
 
 // ErrNotRenderable marks an operation no language writes, which is the one the IR has no builder for.

@@ -1,6 +1,10 @@
 package migr
 
-import "context"
+import (
+	"context"
+	"fmt"
+	"strings"
+)
 
 // builder accumulates the operations built against one object until Apply drains it.
 type builder struct {
@@ -8,6 +12,8 @@ type builder struct {
 	// subject names what the operations act on, for the migration that forgot to apply them.
 	subject string
 	ops     []Operation
+	// err is the first misuse a chain reported itself, which Apply surfaces instead of emitting.
+	err error
 }
 
 // add appends one operation to what this builder is holding.
@@ -15,10 +21,21 @@ func (b *builder) add(op Operation) {
 	b.ops = append(b.ops, op)
 }
 
+// fail records a chain's own misuse, keeping the first, which Apply reports rather than emitting.
+func (b *builder) fail(err error) {
+	if b.err == nil {
+		b.err = err
+	}
+}
+
 // apply emits everything held and empties the builder, so applying twice does not emit twice.
 func (b *builder) apply(ctx context.Context) error {
 	held := b.ops
 	b.ops = nil
+
+	if b.err != nil {
+		return b.err
+	}
 
 	return b.schema.Apply(ctx, held...)
 }
@@ -91,19 +108,70 @@ func (t *Table) AlterColumn(name string) *AlterChange {
 	return &AlterChange{Table: t, op: op}
 }
 
-// AddIndex creates a non-unique index over the given columns.
-func (t *Table) AddIndex(name string, columns ...string) *Table {
-	t.build.add(&AddIndex{Table: t.name, Name: name, Columns: columns})
+// AddIndex creates an index over the given columns, which Where and Unique qualify.
+func (t *Table) AddIndex(name string, columns ...string) *IndexChange {
+	op := &AddIndex{Table: t.name, Name: name, Columns: columns}
+	t.build.add(op)
 
-	return t
+	return &IndexChange{Table: t, op: op}
+}
+
+// AddIndexOn creates an index over key parts, each Key or Expr, which Where and Unique qualify.
+func (t *Table) AddIndexOn(name string, keys ...IndexKey) *IndexChange {
+	op := &AddIndex{Table: t.name, Name: name}
+	canonicaliseKeys(op, keys)
+	t.build.add(op)
+
+	return &IndexChange{Table: t, op: op}
 }
 
 // DropIndex removes an index, which Was makes reversible.
-func (t *Table) DropIndex(name string) *Recorded[ColumnsDef] {
+func (t *Table) DropIndex(name string) *RecordedIndex {
 	op := &DropIndex{Table: t.name, Name: name}
 	t.build.add(op)
 
-	return &Recorded[ColumnsDef]{Table: t, record: func(d *ColumnsDef) { op.From = d }}
+	return &RecordedIndex{Table: t, op: op}
+}
+
+// RecordedIndex is a dropped index that may record what it was, which only Was says.
+type RecordedIndex struct {
+	*Table
+	op *DropIndex
+}
+
+// Was records what the index was: an IndexDef, or the Columns an older migration recorded.
+func (r *RecordedIndex) Was(prior IndexPrior) *Table {
+	def := prior.indexDef()
+	r.op.From = &def
+
+	return r.Table
+}
+
+// IndexChange is an index being added, and the predicate and uniqueness it may carry.
+type IndexChange struct {
+	*Table
+	op *AddIndex
+}
+
+// Where makes the index partial, covering only the rows its predicate (engine SQL) selects.
+func (c *IndexChange) Where(predicate string) *IndexChange {
+	if strings.TrimSpace(predicate) == "" {
+		c.build.fail(fmt.Errorf("%w (add_index %q): Where was given a blank predicate; omit it to "+
+			"cover every row", ErrInvalidOperation, c.op.Name))
+
+		return c
+	}
+
+	c.op.Where = predicate
+
+	return c
+}
+
+// Unique makes the index reject duplicates, which over plain columns covering every row is AddUnique.
+func (c *IndexChange) Unique() *IndexChange {
+	c.op.Unique = true
+
+	return c
 }
 
 // AddForeignKey references another table's columns, which OnDelete and OnUpdate qualify.

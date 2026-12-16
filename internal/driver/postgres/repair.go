@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -45,17 +44,18 @@ var concurrentDrop = regexp.MustCompile(`(?is)^\s*DROP\s+INDEX\s+CONCURRENTLY\s+
 // validateConstraint recognizes a VALIDATE CONSTRAINT, which leaves nothing a rerun cannot finish.
 var validateConstraint = regexp.MustCompile(`(?is)^\s*ALTER\s+TABLE\s+.+\s+VALIDATE\s+CONSTRAINT\s+`)
 
-// indexStateQuery reads an index's validity and shape: its table, whether it is unique, whether it covers only columns, and those columns in order.
+// indexStateQuery reads an index's validity and shape: its table, uniqueness, predicate, and its key's columns and which positions are expressions, in order.
 const indexStateQuery = `SELECT x.indisvalid, t.relname, x.indisunique,
-       x.indpred IS NULL AND x.indexprs IS NULL,
-       coalesce(array_agg(a.attname ORDER BY s) FILTER (WHERE a.attname IS NOT NULL), '{}')
+       coalesce(pg_get_expr(x.indpred, x.indrelid), ''),
+       array_agg(coalesce(a.attname, '') ORDER BY s),
+       array_agg(x.indkey[s] = 0 ORDER BY s)
   FROM pg_index x
   JOIN pg_class i ON i.oid = x.indexrelid
   JOIN pg_class t ON t.oid = x.indrelid
   CROSS JOIN LATERAL generate_subscripts(x.indkey, 1) AS s
   LEFT JOIN pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = x.indkey[s]
  WHERE i.relname = $1 AND i.relnamespace = current_schema()::regnamespace
- GROUP BY x.indisvalid, t.relname, x.indisunique, x.indpred, x.indexprs`
+ GROUP BY x.indisvalid, t.relname, x.indisunique, x.indpred, x.indrelid`
 
 // rebuiltQuery lists the INVALID indexes a failed REINDEX CONCURRENTLY of one index left beside it.
 const rebuiltQuery = `SELECT i.relname FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid
@@ -77,7 +77,7 @@ type leftover struct {
 	present bool
 	// valid reports that PostgreSQL lets queries use it.
 	valid bool
-	// matches reports that it is exactly the index the operation builds: its table, its columns in order, its uniqueness.
+	// matches reports that it is the index the operation builds: its table, uniqueness, predicate, and its key's columns and expression positions in order.
 	matches bool
 }
 
@@ -212,13 +212,16 @@ func (c *pgConn) leftoverOf(ctx context.Context, name string, op ir.Operation) (
 	}
 
 	var (
-		left             leftover
-		table            string
-		unique, onlyCols bool
-		columns          []string
+		left        leftover
+		table       string
+		predicate   string
+		unique      bool
+		columns     []string
+		expressions []bool
 	)
 
-	err := c.conn.QueryRow(ctx, indexStateQuery, name).Scan(&left.valid, &table, &unique, &onlyCols, &columns)
+	err := c.conn.QueryRow(ctx, indexStateQuery, name).Scan(&left.valid, &table, &unique, &predicate,
+		&columns, &expressions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return leftover{}, nil
 	}
@@ -228,24 +231,70 @@ func (c *pgConn) leftoverOf(ctx context.Context, name string, op ir.Operation) (
 	}
 
 	left.present = true
-	wantTable, wantColumns, wantUnique := builds(op)
-	left.matches = onlyCols && table == wantTable && unique == wantUnique && slices.Equal(columns, wantColumns)
+	def, wantTable, builds := builtDef(op)
+	left.matches = builds && table == wantTable && unique == def.Unique &&
+		(def.Where != "") == (predicate != "") && sameKey(def, columns, expressions)
 
 	return left, nil
 }
 
-// builds reads the table, columns and uniqueness of the index an operation builds.
-func builds(op ir.Operation) (string, []string, bool) {
+// builtDef describes the index an operation builds, and whether the operation builds one at all.
+func builtDef(op ir.Operation) (ir.IndexDef, string, bool) {
 	switch o := op.(type) {
 	case ir.AddIndex:
-		return o.Table, o.Columns, false
+		return o.Def(), o.Table, true
 	case ir.AddUnique:
-		return o.Table, o.Columns, true
+		return ir.IndexDef{Columns: o.Columns, Unique: true}, o.Table, true
 	case ir.AddPrimaryKey:
-		return o.Table, o.Columns, true
+		return ir.IndexDef{Columns: o.Columns, Unique: true}, o.Table, true
 	default:
-		return "", nil, false
+		return ir.IndexDef{}, "", false
 	}
+}
+
+// keyPart is one position of an index's key, a named column or an expression, for comparing two keys.
+type keyPart struct {
+	column     string
+	expression bool
+}
+
+// keyShape renders a definition's key as positions, a column named and an expression flagged, in order.
+func keyShape(def ir.IndexDef) []keyPart {
+	if len(def.Keys) == 0 {
+		parts := make([]keyPart, len(def.Columns))
+		for at, column := range def.Columns {
+			parts[at] = keyPart{column: column}
+		}
+
+		return parts
+	}
+
+	parts := make([]keyPart, len(def.Keys))
+	for at, key := range def.Keys {
+		parts[at] = keyPart{column: key.Column, expression: key.Expression != ""}
+	}
+
+	return parts
+}
+
+// sameKey reports whether a leftover's key is the one a definition builds, by column name and expression position.
+func sameKey(def ir.IndexDef, columns []string, expressions []bool) bool {
+	want := keyShape(def)
+	if len(want) != len(columns) || len(want) != len(expressions) {
+		return false
+	}
+
+	for at, part := range want {
+		if part.expression != expressions[at] {
+			return false
+		}
+
+		if !part.expression && part.column != columns[at] {
+			return false
+		}
+	}
+
+	return true
 }
 
 // dropLeftover drops an INVALID index a build left, so the build can be sent again.

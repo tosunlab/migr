@@ -3,6 +3,7 @@ package schema
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -42,36 +43,140 @@ func (k *PrimaryKey) Equal(other *PrimaryKey) bool {
 type Index struct {
 	// Name is the index's own name, which every engine records for an index.
 	Name string `json:"name"`
-	// Columns are the indexed columns, in order, which is part of the index.
-	Columns []string `json:"columns"`
+	// Columns are the indexed columns, in order, for a key that is columns only.
+	Columns []string `json:"columns,omitempty"`
+	// Keys are the key's parts, in order, for a key with at least one expression; Columns is then empty.
+	Keys []IndexKey `json:"keys,omitempty"`
+	// Where is the engine's own text for the rows a partial index covers, empty when it covers every row.
+	Where string `json:"where,omitempty"`
 	// Unique reports whether the index enforces uniqueness as well as ordering.
 	Unique bool `json:"unique,omitempty"`
-	// Beyond marks an index the v1 operation set cannot express -- partial, expression, prefixed.
+	// Beyond marks an index no operation can express -- descending, prefixed, an engine's own kind.
 	Beyond *Unrepresented `json:"beyond,omitempty"`
 	// Invalid reports an index the engine marked unusable, a failed concurrent build's leftover a run repairs.
 	Invalid bool `json:"invalid,omitempty"`
 }
 
-// Validate reports whether the index names itself and the columns it covers.
+// IndexKey is one part of an index's key: a column, or the engine's own text for an expression.
+type IndexKey struct {
+	// Column names the column this part covers, empty for an expression.
+	Column string `json:"column,omitempty"`
+	// Expression is the engine's own text for what this part covers, which does not port between engines.
+	Expression string `json:"expression,omitempty"`
+}
+
+// Validate reports whether the index names itself and a key it covers, in exactly one of its two shapes.
 func (i Index) Validate() error {
 	if strings.TrimSpace(i.Name) == "" {
 		return errors.New("an index has no name")
 	}
 
-	if err := requireColumns(fmt.Sprintf("index %q", i.Name), i.Columns); err != nil {
-		return err
+	subject := fmt.Sprintf("index %q", i.Name)
+
+	switch {
+	case len(i.Keys) > 0 && len(i.Columns) > 0:
+		return fmt.Errorf("%s names its key both as columns and as keys", subject)
+	case len(i.Keys) > 0:
+		if err := validateKeys(subject, i.Keys); err != nil {
+			return err
+		}
+	default:
+		if err := requireColumns(subject, i.Columns); err != nil {
+			return err
+		}
 	}
 
 	return i.Beyond.Validate()
+}
+
+// validateKeys reports a key part that is not exactly one thing, and keys with no expression among them.
+func validateKeys(subject string, keys []IndexKey) error {
+	expressions := 0
+
+	for at, key := range keys {
+		if (key.Column != "" && key.Expression != "") ||
+			(strings.TrimSpace(key.Column) == "" && strings.TrimSpace(key.Expression) == "") {
+			return fmt.Errorf("%s key part %d names neither or both of a column and an expression",
+				subject, at)
+		}
+
+		if key.Expression != "" {
+			expressions++
+		}
+	}
+
+	if expressions == 0 {
+		return fmt.Errorf("%s holds keys that are columns only, which is what Columns is for", subject)
+	}
+
+	return nil
 }
 
 // Equal reports whether two indexes are the same index.
 func (i Index) Equal(other Index) bool {
 	return i.Name == other.Name &&
 		sameColumns(i.Columns, other.Columns) &&
+		slices.Equal(i.Keys, other.Keys) &&
+		i.Where == other.Where &&
 		i.Unique == other.Unique &&
 		i.Beyond.Equal(other.Beyond) &&
 		i.Invalid == other.Invalid
+}
+
+// SameShape reports two indexes alike in everything but engine text: column parts, expression positions, partiality, uniqueness.
+func (i Index) SameShape(other Index) bool {
+	if !sameColumns(i.Columns, other.Columns) || len(i.Keys) != len(other.Keys) ||
+		(i.Where == "") != (other.Where == "") || i.Unique != other.Unique {
+		return false
+	}
+
+	for at, key := range i.Keys {
+		if key.Column != other.Keys[at].Column {
+			return false
+		}
+	}
+
+	return true
+}
+
+// Spelled reports whether the index's expressions or predicate spell a column's name, which is the only way they can use it.
+func (i Index) Spelled(column string) bool {
+	texts := []string{i.Where}
+	for _, key := range i.Keys {
+		texts = append(texts, key.Expression)
+	}
+
+	for _, text := range texts {
+		for _, name := range identifiers(text) {
+			if strings.EqualFold(name, column) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// MayDependOn reports whether the index could depend on a column: it covers it, or its engine SQL spells it.
+func (i Index) MayDependOn(column string) bool {
+	return slices.Contains(i.Covered(), column) || i.Spelled(column)
+}
+
+// Covered names the columns the index's key covers by name, which an expression part names none of.
+func (i Index) Covered() []string {
+	if len(i.Keys) == 0 {
+		return i.Columns
+	}
+
+	var covered []string
+
+	for _, key := range i.Keys {
+		if key.Column != "" {
+			covered = append(covered, key.Column)
+		}
+	}
+
+	return covered
 }
 
 // Unique is a unique constraint over a table's columns, which is not an Index carrying Unique.

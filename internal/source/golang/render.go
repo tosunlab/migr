@@ -149,7 +149,7 @@ func written(chain source.Chain) (string, error) {
 // qualifier reports a call that says more about the one before it rather than doing its own thing.
 func qualifier(method string) bool {
 	switch method {
-	case "Null", "NotNull", "Default", "DropDefault", "Type", "Commented":
+	case "Null", "NotNull", "Default", "DropDefault", "Type", "Commented", "Where", "Unique":
 		return true
 	default:
 		return false
@@ -275,6 +275,8 @@ var structs = map[source.Shape]string{
 	source.ShapeColumnsDef:    "ColumnsDef",
 	source.ShapeCheckDef:      "CheckDef",
 	source.ShapeForeignKeyDef: "ForeignKeyDef",
+	source.ShapeIndexKey:      "IndexKey",
+	source.ShapeIndexDef:      "IndexDef",
 	source.ShapeDefault:       "Default",
 }
 

@@ -29,6 +29,7 @@ func (d *differ) planRenames(confirmed Renames) {
 	for _, one := range d.checkedColumnRenames(confirmed.Columns) {
 		d.emit(ir.RenameColumn{Table: one.Table, From: one.From, To: one.To})
 		d.from = renamedColumn(d.from, one)
+		d.renamedColumns = append(d.renamedColumns, one)
 	}
 }
 
@@ -236,6 +237,13 @@ func renamedWithin(table schema.Table, from, to string) schema.Table {
 
 	table.Indexes = mapped(table.Indexes, func(index schema.Index) schema.Index {
 		index.Columns = renamedIn(index.Columns, from, to)
+		index.Keys = mapped(index.Keys, func(key schema.IndexKey) schema.IndexKey {
+			if key.Column == from {
+				key.Column = to
+			}
+
+			return key
+		})
 
 		return index
 	})

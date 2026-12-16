@@ -11,7 +11,7 @@
 
 import type { Action, Column, Default } from "./column.ts";
 import { ACTIONS, FUNCTIONS } from "./column.ts";
-import type { ColumnState, TableDef } from "./define.ts";
+import type { ColumnState, IndexDef, IndexKey, TableDef } from "./define.ts";
 import { OperationError } from "./error.ts";
 import type { Operation } from "./operation.ts";
 import { TRANSFORMS } from "./operation.ts";
@@ -40,9 +40,15 @@ export function check(op: Operation): void {
     case "alter_column":
       return checkAlterColumn(op);
     case "add_index":
+      requireNamed(op.table, op.name);
+
+      return checkIndexDef(op, "");
     case "add_unique":
       return requireNamedColumns(op.table, op.name, op.columns);
     case "drop_index":
+      requireNamed(op.table, op.name);
+
+      return checkIndexDef(op.from, "from.");
     case "drop_unique":
       requireNamed(op.table, op.name);
 
@@ -344,6 +350,72 @@ function checkTableDef(from: TableDef | undefined): void {
   });
 
   checkKeyColumns("from.primary_key", from.primary_key, declared);
+}
+
+/** checkIndexDef reports an index that names its key two ways, or badly, or carries a lone unique. */
+function checkIndexDef(def: IndexDef | undefined, field: string): void {
+  if (def === undefined) {
+    return;
+  }
+
+  const hasColumns = (def.columns?.length ?? 0) > 0;
+  const hasKeys = (def.keys?.length ?? 0) > 0;
+
+  if (hasColumns && hasKeys) {
+    throw new OperationError(
+      `an index names its key in ${field}columns or in ${field}keys, not both`,
+    );
+  }
+
+  if (hasKeys) {
+    checkIndexKeys(def.keys ?? [], field);
+  } else {
+    requireColumns(`${field}columns`, def.columns ?? []);
+    requireDistinctIn(`${field}columns`, def.columns ?? []);
+  }
+
+  if (def.where !== undefined && def.where.trim() === "") {
+    throw new OperationError(`${field}where is blank; omit it to cover every row`);
+  }
+
+  if (def.unique === true && !hasKeys && def.where === undefined) {
+    throw new OperationError(
+      "a unique index over plain columns covering every row is add_unique; unique belongs on an " +
+        "index only alongside keys or where",
+    );
+  }
+}
+
+/** checkIndexKeys reports a key part that is not exactly one thing, and a key with no expression. */
+function checkIndexKeys(keys: IndexKey[], field: string): void {
+  let expressions = 0;
+
+  keys.forEach((part, at) => {
+    if ((part.column ?? "") !== "" && (part.expression ?? "") !== "") {
+      throw new OperationError(
+        `${field}keys[${at}] must name a column or an expression, exactly one`,
+      );
+    }
+
+    const column = (part.column ?? "").trim() !== "";
+    const expression = (part.expression ?? "").trim() !== "";
+    if (column === expression) {
+      throw new OperationError(
+        `${field}keys[${at}] must name a column or an expression, exactly one`,
+      );
+    }
+
+    if (expression) {
+      expressions += 1;
+    }
+  });
+
+  if (expressions === 0) {
+    throw new OperationError(
+      `${field}keys covers only columns, which is what ${field}columns says; ${field}keys is for ` +
+        "a key with an expression in it",
+    );
+  }
 }
 
 /** checkColumnsDef reports a recorded column list that is absent, unnamed, or repeated. */

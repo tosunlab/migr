@@ -97,11 +97,12 @@ var chains = map[Kind]built{
 	},
 	KindDropIndex: {
 		chain: func(s *Schema) *builder {
-			return s.Table("users").DropIndex("idx_users_email").Was(Columns("email")).build
+			return s.Table("users").
+				DropIndex("idx_users_email").Was(IndexDef{Columns: []string{"email"}}).build
 		},
 		want: DropIndex{
 			Table: "users", Name: "idx_users_email",
-			From: &ColumnsDef{Columns: []string{"email"}},
+			From: &IndexDef{Columns: []string{"email"}},
 		},
 	},
 	KindAddForeignKey: {

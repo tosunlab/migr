@@ -160,18 +160,20 @@ func notNullCheckName(table, column string) string {
 // concurrently builds an index without blocking writes, which PostgreSQL refuses inside a transaction.
 func concurrently(op ir.AddIndex) driver.Rewrite {
 	return driver.Rewrite{
-		Name:       driver.RewriteConcurrentIndex,
-		Statements: []driver.Statement{build("", op.Name, op.Table, op.Columns)},
-		Reason:     concurrentReason,
-		Lock:       capability.LockFree,
+		Name: driver.RewriteConcurrentIndex,
+		Statements: []driver.Statement{
+			build(uniqueKeyword(op.Unique), op.Name, op.Table, indexBodySQL(op.Def())),
+		},
+		Reason: concurrentReason,
+		Lock:   capability.LockFree,
 	}
 }
 
 // build renders a concurrent index build, outside any transaction and bounded as a statement that blocks no write.
-func build(unique, name, table string, columns []string) driver.Statement {
+func build(unique, name, table, body string) driver.Statement {
 	return driver.Statement{
 		SQL: "CREATE " + unique + "INDEX CONCURRENTLY " + quote(name) + " ON " + quote(table) +
-			" (" + quoteAll(columns) + ")" + terminator,
+			body + terminator,
 		NoTransaction: true,
 		Unblocking:    true,
 	}
@@ -195,7 +197,7 @@ func uniqueConcurrently(op ir.AddUnique) driver.Rewrite {
 	return driver.Rewrite{
 		Name: driver.RewriteConcurrentIndex,
 		Statements: []driver.Statement{
-			build("UNIQUE ", op.Name, op.Table, op.Columns),
+			build("UNIQUE ", op.Name, op.Table, " ("+quoteAll(op.Columns)+")"),
 			{SQL: "ALTER TABLE " + quote(op.Table) + " ADD CONSTRAINT " + quote(op.Name) +
 				" UNIQUE USING INDEX " + quote(op.Name) + terminator},
 		},
@@ -226,7 +228,8 @@ func keyConcurrently(v serverVersion, op ir.AddPrimaryKey) (driver.Rewrite, bool
 	attach := driver.Statement{SQL: table + addConstraint(op.Name) + "PRIMARY KEY USING INDEX " +
 		quote(index) + terminator}
 
-	stmts := append(append(checks, validates...), build("UNIQUE ", index, op.Table, op.Columns), attach)
+	stmts := append(append(checks, validates...),
+		build("UNIQUE ", index, op.Table, " ("+quoteAll(op.Columns)+")"), attach)
 
 	return driver.Rewrite{
 		Name:       driver.RewriteConcurrentIndex,

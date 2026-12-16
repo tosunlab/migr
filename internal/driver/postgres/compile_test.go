@@ -293,6 +293,56 @@ func TestAnEnumColumnIsRefusedWhereverItAppears(t *testing.T) {
 	t.Log("this reason, so the declaration can say the same thing.")
 }
 
+func TestAPartialIndexCarriesItsPredicateVerbatim(t *testing.T) {
+	statements := sql(t, ir.AddIndex{Table: "users", Name: "idx_live", Columns: []string{"email"},
+		Where: "created_at IS NOT NULL"})
+
+	if len(statements) != 1 ||
+		statements[0] != `CREATE INDEX "idx_live" ON "users" ("email") WHERE created_at IS NOT NULL;` {
+		t.Errorf("compiled to %v", statements)
+	}
+}
+
+func TestAnExpressionIndexParenthesizesEachExpressionAndQuotesEachColumn(t *testing.T) {
+	statements := sql(t, ir.AddIndex{Table: "users", Name: "idx_lower",
+		Keys: []ir.IndexKey{{Column: "id"}, {Expression: "lower(email)"}}})
+
+	if len(statements) != 1 ||
+		statements[0] != `CREATE INDEX "idx_lower" ON "users" ("id", (lower(email)));` {
+		t.Errorf("compiled to %v", statements)
+	}
+}
+
+func TestAUniquePartialIndexSaysUniqueAndKeepsItsPredicate(t *testing.T) {
+	statements := sql(t, ir.AddIndex{Table: "users", Name: "uq_live", Columns: []string{"email"},
+		Where: "active", Unique: true})
+
+	if len(statements) != 1 ||
+		statements[0] != `CREATE UNIQUE INDEX "uq_live" ON "users" ("email") WHERE active;` {
+		t.Errorf("compiled to %v", statements)
+	}
+}
+
+func TestAUniqueExpressionIndexSaysUniqueOverItsExpression(t *testing.T) {
+	statements := sql(t, ir.AddIndex{Table: "users", Name: "uq_lower",
+		Keys: []ir.IndexKey{{Expression: "lower(email)"}}, Unique: true})
+
+	if len(statements) != 1 ||
+		statements[0] != `CREATE UNIQUE INDEX "uq_lower" ON "users" ((lower(email)));` {
+		t.Errorf("compiled to %v", statements)
+	}
+}
+
+func TestAnIndexPredicateOrExpressionHoldingANulByteIsRefused(t *testing.T) {
+	refusalFor(t, ir.AddIndex{Table: "users", Name: "idx", Columns: []string{"email"},
+		Where: "active\x00 anything after"})
+	refusalFor(t, ir.AddIndex{Table: "users", Name: "idx",
+		Keys: []ir.IndexKey{{Expression: "lower(email)\x00 anything after"}}})
+
+	t.Log("The predicate and an expression key are engine SQL this driver embeds without reading,")
+	t.Log("so a NUL gets the same refusal add_check's expression does.")
+}
+
 func TestAnOverlongIdentifierIsRefusedWhereverItAppears(t *testing.T) {
 	tooLong := strings.Repeat("a", maxIdentifier+1)
 

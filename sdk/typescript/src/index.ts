@@ -29,12 +29,13 @@ export { fromDirectory } from "./directory.ts";
 export { replaceColumn, ReplacementError } from "./expand.ts";
 export type { Replacement } from "./expand.ts";
 
-export { columns } from "./builder.ts";
+export { columns, expr, key } from "./builder.ts";
 export type {
   AlterChange,
   ColumnChange,
   CommentChange,
   ForeignKeyChange,
+  IndexChange,
   NewColumn,
   NewTable,
   Recorded,
@@ -57,6 +58,8 @@ export type {
   ColumnsDef,
   CommentDef,
   ForeignKeyDef,
+  IndexDef,
+  IndexKey,
   TableDef,
   ViewDef,
 } from "./define.ts";

@@ -72,6 +72,8 @@ func (c *mysqlConn) Expand(ctx context.Context, op ir.Operation) ([]driver.State
 		return c.expandAlterColumn(ctx, o)
 	case ir.SetComment:
 		return c.expandSetComment(ctx, o)
+	case ir.AddIndex:
+		return c.expandAddIndex(o)
 	default:
 		return nil, fmt.Errorf("%w: %s is not an operation this driver compiles against the "+
 			"database, and only the ones it declares emulated reach here", ErrRedefine, op.Kind())
@@ -96,6 +98,19 @@ func (c *mysqlConn) expandAlterColumn(ctx context.Context, altered ir.AlterColum
 	}
 
 	return one(restated.render()), nil
+}
+
+// expandAddIndex builds a functional index this server supports, refusing a flavor or release that does not.
+func (c *mysqlConn) expandAddIndex(op ir.AddIndex) ([]driver.Statement, error) {
+	if problem := c.version.checkFunctionalIndex(op); problem != "" {
+		return nil, refuse(op, problem)
+	}
+
+	if problem := checkExpressionIndex(op); problem != "" {
+		return nil, refuse(op, problem)
+	}
+
+	return one(renderExpressionIndex(op)), nil
 }
 
 // expandSetComment restates a column with its new comment, every other attribute read from the catalog.

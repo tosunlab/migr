@@ -129,7 +129,7 @@ func TestARecordedPriorDefinitionTheLiveSchemaDeniesIsStated(t *testing.T) {
 		{
 			name: "an index recorded over the wrong columns",
 			op: ir.DropIndex{Table: "users", Name: "idx_users_email",
-				From: &ir.ColumnsDef{Columns: []string{"note"}}},
+				From: &ir.IndexDef{Columns: []string{"note"}}},
 			says: "covering (note)",
 		},
 		{
@@ -782,7 +782,7 @@ func TestADroppedForeignKeyMovesTheSideItReferenced(t *testing.T) {
 			ReferencesTable: "users", ReferencesColumns: []string{"id"},
 		}},
 		ir.DropIndex{Table: "users", Name: "idx_users_email",
-			From: &ir.ColumnsDef{Columns: []string{"email"}}},
+			From: &ir.IndexDef{Columns: []string{"email"}}},
 		ir.DropTable{Table: "users", From: &ir.TableDef{
 			Columns: []ir.Column{
 				{Name: "id", Type: mustType(t, "int64")},
@@ -832,5 +832,50 @@ func TestACommentOnWhatItsOwnMigrationCreatesOrRenamesIsNotJudgedAgainstTheStart
 	}
 	if found := Unrestorable(renamed, live); len(found) != 0 {
 		t.Errorf("a comment on a column the same migration renames was reported: %v", details(found))
+	}
+}
+
+func TestAnIndexWhoseEngineSQLSpellsADroppedColumnIsReportedAsGoingWithIt(t *testing.T) {
+	live := usersSchema(t)
+	live.Tables[0].Indexes = append(live.Tables[0].Indexes,
+		schema.Index{Name: "idx_users_live", Columns: []string{"id"}, Where: "note IS NOT NULL"})
+
+	note := ir.Column{Name: "note", Type: mustType(t, "text"), Nullable: true}
+
+	found := Unrestorable(ir.Operations{ir.DropColumn{Table: "users", Column: "note", From: &note}}, live)
+	if len(found) != 1 || !strings.Contains(details(found)[0], "idx_users_live") {
+		t.Errorf("dropping a column a partial index's predicate names reported %v", details(found))
+		t.Log("PostgreSQL drops that index with the column, and add_column's inverse cannot bring it back.")
+	}
+}
+
+func TestARecordedIndexWhosePredicateTheLiveOneContradictsIsReported(t *testing.T) {
+	live := usersSchema(t)
+	live.Tables[0].Indexes[0].Where = "email <> ''"
+
+	drop := ir.DropIndex{Table: "users", Name: "idx_users_email", From: &ir.IndexDef{Columns: []string{"email"}}}
+	if found := Unrestorable(ir.Operations{drop}, live); len(found) != 1 {
+		t.Errorf("a recorded drop_index that leaves out the live predicate reported %v", details(found))
+		t.Log("Reversed, it would rebuild a full index where a partial one stood.")
+	}
+}
+
+func TestAnExpressionIndexsColumnPartIsHeldToTheColumnsTheTableHolds(t *testing.T) {
+	op := ir.AddIndex{Table: "users", Name: "by_ghost", Keys: []ir.IndexKey{{Column: "ghost"}, {Expression: "lower(email)"}}}
+
+	if found := Unrestorable(ir.Operations{op}, usersSchema(t)); len(found) != 1 || !strings.Contains(details(found)[0], "ghost") {
+		t.Errorf("an index keyed on a column the table does not hold reported %v", details(found))
+	}
+}
+
+func TestARecordedIndexSpelledAsItsAuthorWroteItRatherThanAsTheEngineReadsItIsNotReported(t *testing.T) {
+	live := usersSchema(t)
+	live.Tables[0].Indexes[0].Where = "(deleted_at IS NULL)"
+
+	drop := ir.DropIndex{Table: "users", Name: "idx_users_email",
+		From: &ir.IndexDef{Columns: []string{"email"}, Where: "deleted_at IS NULL"}}
+	if found := Unrestorable(ir.Operations{drop}, live); len(found) != 0 {
+		t.Errorf("a recorded predicate differing from the engine's only in spelling was reported: %v", details(found))
+		t.Log("PostgreSQL parenthesizes and MySQL backticks; a down written as the up was must pass.")
 	}
 }
