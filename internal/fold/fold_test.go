@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/fold"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/fold"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // What the round trip cannot reach is tested here, and the two kinds are worth telling apart. A

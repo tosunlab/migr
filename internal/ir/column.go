@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // Function names a default-producing function every driver maps to its own spelling.

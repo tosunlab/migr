@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/emrebdr/migr/sdk/go/internal/wire"
+	"github.com/tosunlab/migr/sdk/go/internal/wire"
 )
 
 // ErrInvalidPhase marks a migration declaring a phase that names no change, no step, or itself.

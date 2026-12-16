@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/checksum"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/checksum"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
 )
 
 // applied is when the run a drift fixture reports on started, deliberately not in UTC.

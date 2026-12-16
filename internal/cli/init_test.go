@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // noon is the instant these tests create migrations at, in a zone two hours ahead of UTC.

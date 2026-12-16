@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // A matched column is judged attribute by attribute, so a column whose type the catalog cannot pin

@@ -10,12 +10,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/emrebdr/migr/internal/capability"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/engine"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/plan"
+	"github.com/tosunlab/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/plan"
 )
 
 // statementIndent is how far a statement sits under the operation it was compiled from.

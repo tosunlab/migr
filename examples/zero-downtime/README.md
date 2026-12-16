@@ -107,4 +107,4 @@ release.
 ## Using this as a starting point
 
 This project links the Go SDK from this repository, since it isn't published yet. In your own copy,
-delete the `replace` line in `go.mod` and run `go get github.com/emrebdr/migr/sdk/go`.
+delete the `replace` line in `go.mod` and run `go get github.com/tosunlab/migr/sdk/go`.

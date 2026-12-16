@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // leading is the indent every line of a table starts with.

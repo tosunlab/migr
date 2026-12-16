@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 // placeholder is the version a capture runs under, a migration handed over as a value having no file.

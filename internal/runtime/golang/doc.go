@@ -31,7 +31,7 @@
 //
 // Exactly two things, and neither is an identifier from the user's code: a blank
 // import of their migrations package, and runner.Main from
-// github.com/emrebdr/migr/sdk/go/runner. Each migration registers itself from an
+// github.com/tosunlab/migr/sdk/go/runner. Each migration registers itself from an
 // init, so adding one is a one-file change and the generated main never has to
 // know a name the user chose. That package arrives in M6-T7; this adapter is what
 // states the contract it owes.

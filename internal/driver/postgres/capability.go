@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/emrebdr/migr/internal/capability"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // facts renders what this server is, for a capability set that reports itself.

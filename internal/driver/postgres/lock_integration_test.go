@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // waitingQuery counts sessions queued behind this key, which is the block seen from the server.

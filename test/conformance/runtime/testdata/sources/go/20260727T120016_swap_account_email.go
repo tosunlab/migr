@@ -1,6 +1,6 @@
 package migrations
 
-import migr "github.com/emrebdr/migr/sdk/go"
+import migr "github.com/tosunlab/migr/sdk/go"
 
 // init registers the swap of widening accounts.email: both columns change nullability, then names.
 func init() {

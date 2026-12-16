@@ -1,7 +1,7 @@
 package rule
 
 import (
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // MissingDown is the id of the rule that reports a migration whose undo migr had to derive.

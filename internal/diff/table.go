@@ -3,8 +3,8 @@ package diff
 import (
 	"fmt"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // Tables, columns and views are matched by name, because add_column, drop_column, alter_column and

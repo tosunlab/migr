@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/plan"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/plan"
 )
 
 // Apply runs every pending migration in the order it was given, under the migration lock.

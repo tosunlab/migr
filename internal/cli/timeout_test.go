@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/engine"
 )
 
 // bounding stages a project whose migr.yaml ends in a safety block of the test's choosing.

@@ -1,6 +1,6 @@
 package migrations
 
-import migr "github.com/emrebdr/migr/sdk/go"
+import migr "github.com/tosunlab/migr/sdk/go"
 
 // init registers the expand of widening accounts.email: the column it is rebuilt in, added nullable.
 func init() {

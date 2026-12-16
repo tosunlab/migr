@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // The reads one snapshot is built from, each over the database this session's DSN named.

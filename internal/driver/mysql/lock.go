@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // lockPrefix marks every name migr locks on, so one is recognizable in IS_USED_LOCK.

@@ -6,12 +6,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/plan"
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/plan"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // Mode is whether the engine is running a migration or asking it a question.

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/engine"
 )
 
 // MariaDB's cutover is a holder, a renamer and a prober beside the session, and these hold it

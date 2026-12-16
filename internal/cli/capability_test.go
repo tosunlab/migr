@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/engine"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/validate"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/validate"
 )
 
 // refusedStatement is the one statement the staged server compiles and declares it cannot perform.

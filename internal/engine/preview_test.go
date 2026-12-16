@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/checksum"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/checksum"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // versionsPreviewed returns the versions a preview said would run, in the order it would run them.

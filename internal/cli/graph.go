@@ -10,12 +10,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/emrebdr/migr/internal/engine"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/remedy"
-	"github.com/emrebdr/migr/internal/validate"
-	"github.com/emrebdr/migr/internal/visual"
+	"github.com/tosunlab/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/validate"
+	"github.com/tosunlab/migr/internal/visual"
 )
 
 // drawing is one of the three things migr graph renders to.

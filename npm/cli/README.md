@@ -1,6 +1,6 @@
 # @migr/cli
 
-The [migr](https://github.com/emrebdr/migr) command-line tool for your platform, installed from npm.
+The [migr](https://github.com/tosunlab/migr) command-line tool for your platform, installed from npm.
 migr is a polyglot, database-agnostic migration framework: migrations written in Go, TypeScript or
 SQL, run against PostgreSQL, MySQL, MariaDB or SQLite, safe on a live database.
 

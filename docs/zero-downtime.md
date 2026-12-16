@@ -608,14 +608,14 @@ first queued migration's table-dependent costs are read from the table, so this 
 ### A GitHub Actions job
 
 The release images run migr with nothing to install. Use
-`ghcr.io/emrebdr/migr:<version>-node` for a TypeScript project, and the minimal
-`ghcr.io/emrebdr/migr:<version>` for a `.sql` one. Both run `migr` as their entrypoint, as a
+`ghcr.io/tosunlab/migr:<version>-node` for a TypeScript project, and the minimal
+`ghcr.io/tosunlab/migr:<version>` for a `.sql` one. Both run `migr` as their entrypoint, as a
 non-root user, in `/work`, so the job mounts the checkout there. The project's own `node_modules`,
 with `@migr/sdk` in it, comes along in the mount.
 
 ```yaml
 env:
-  MIGR: ghcr.io/emrebdr/migr:0.1.0-node   # pin the version your migrations were written against
+  MIGR: ghcr.io/tosunlab/migr:0.1.0-node   # pin the version your migrations were written against
 
 jobs:
   migrations:
@@ -677,7 +677,7 @@ A few things to know about this job:
   already builds with:
 
   ```dockerfile
-  COPY --from=ghcr.io/emrebdr/migr:0.1.0 /usr/local/bin/migr /usr/local/bin/migr
+  COPY --from=ghcr.io/tosunlab/migr:0.1.0 /usr/local/bin/migr /usr/local/bin/migr
   ```
 - **Where migr writes into the mount**, which is SQLite's database file and a Go project's `.migr/`,
   run the container as the runner's user: `--user "$(id -u):$(id -g)"`.

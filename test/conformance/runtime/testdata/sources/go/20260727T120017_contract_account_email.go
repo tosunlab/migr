@@ -1,6 +1,6 @@
 package migrations
 
-import migr "github.com/emrebdr/migr/sdk/go"
+import migr "github.com/tosunlab/migr/sdk/go"
 
 // init registers the contract of widening accounts.email, whose down copies the old values back.
 func init() {

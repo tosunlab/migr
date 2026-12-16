@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/history"
+	"github.com/tosunlab/migr/internal/history"
 )
 
 func TestAReleaseIsRecordedBesideTheHistoryAndReadBack(t *testing.T) {

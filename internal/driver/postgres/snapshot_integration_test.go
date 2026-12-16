@@ -5,8 +5,8 @@ package postgres
 import (
 	"testing"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // M11-T6 replaced M3-T5's stand-in with the comparison that task's done-when actually asked for.

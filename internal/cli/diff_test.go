@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // A desired schema is every migration folded forward, so the fixtures here are a Go project a

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // ErrNoToolchain marks a machine with no node on PATH, which is the one thing this adapter needs.

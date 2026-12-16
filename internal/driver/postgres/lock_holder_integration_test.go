@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // briefWait is short enough that a blocked acquire gives up promptly and long enough not to be flaky.

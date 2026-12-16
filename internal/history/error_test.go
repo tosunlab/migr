@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/checksum"
+	"github.com/tosunlab/migr/internal/checksum"
 )
 
 func TestACorruptRowIsNotDrift(t *testing.T) {

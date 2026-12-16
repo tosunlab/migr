@@ -5,10 +5,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/emrebdr/migr.git",
+    "url": "git+https://github.com/tosunlab/migr.git",
     "directory": "sdk/typescript"
   },
-  "homepage": "https://github.com/emrebdr/migr/tree/main/sdk/typescript#readme",
+  "homepage": "https://github.com/tosunlab/migr/tree/main/sdk/typescript#readme",
   "type": "module",
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",

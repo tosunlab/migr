@@ -59,5 +59,5 @@ installs migr from npm as `@migr/cli`, so it needs a published release.
 
 This project links the SDKs from this repository, since they aren't published yet. In your own
 copy:
-- delete the `replace` line in `go.mod`, and run `go get github.com/emrebdr/migr/sdk/go`;
+- delete the `replace` line in `go.mod`, and run `go get github.com/tosunlab/migr/sdk/go`;
 - replace `"file:../../sdk/typescript"` in `package.json` with a version of `@migr/sdk`.

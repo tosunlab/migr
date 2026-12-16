@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/runtime/protocol"
+	"github.com/tosunlab/migr/internal/runtime/protocol"
 )
 
 // scriptVar names the environment variable a re-executed test binary reads its script out of.

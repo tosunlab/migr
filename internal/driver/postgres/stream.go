@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/emrebdr/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/capture"
 )
 
 // batchCap is how many changes one read hands over before it stops at the next commit.

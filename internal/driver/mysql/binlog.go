@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-mysql-org/go-mysql/replication"
 
-	"github.com/emrebdr/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/capture"
 )
 
 // A transaction is handed over only once its commit has been read, and the position moves only then.

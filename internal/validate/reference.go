@@ -3,10 +3,10 @@ package validate
 import (
 	"fmt"
 
-	"github.com/emrebdr/migr/internal/fold"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/fold"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // M10-T3's done-when is that adding a column to a nonexistent table, or a foreign key to a

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // leave writes a record into the lock file beside a database, which is what a dead holder leaves.

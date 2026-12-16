@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/cli"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/driver/sqlite"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/cli"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver/sqlite"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // M11-T5's own done-when, measured rather than argued: the command compares the live database to
@@ -33,7 +33,7 @@ const diffPreamble = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 `
 

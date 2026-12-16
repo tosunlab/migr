@@ -12,8 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/emrebdr/migr/internal/capture"
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // asyncWriters and asyncRows are the load a stream is read under: one row per transaction, committed without waiting for a flush.

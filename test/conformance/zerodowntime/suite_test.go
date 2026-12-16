@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/capability"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 func TestAPromiseOfNoWaitFailsPastTheBudgetAndAnHonestWorstNeverFails(t *testing.T) {

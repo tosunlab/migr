@@ -22,12 +22,12 @@ This page is for maintainers. Releases are built, signed and published by
       `checksums.txt.pem`);
    4. attests the provenance of every archive and the checksum file;
    5. publishes the GitHub release, with a changelog of `feat` and `fix` commits since the previous tag;
-   6. commits `Casks/migr.rb` for the new version to `emrebdr/homebrew-tap`. A pre-release skips this
+   6. commits `Casks/migr.rb` for the new version to `tosunlab/homebrew-tap`. A pre-release skips this
       step, so `brew install` only ever gets a final release;
    7. builds the seven npm packages, checks that the runner's binary reports their version, and
       publishes them: the six `@migr/cli-<os>-<arch>` first, then `@migr/cli`. A pre-release is
       published under the `next` tag, so `npx @migr/cli` only ever gets a final release;
-   8. pushes both images to `ghcr.io/emrebdr/migr` for `linux/amd64` and `linux/arm64`, and signs
+   8. pushes both images to `ghcr.io/tosunlab/migr` for `linux/amd64` and `linux/arm64`, and signs
       each with cosign. `latest` and `latest-node` move only on a final release.
 4. Check one download against the commands in the README's **Installing** section.
 
@@ -51,13 +51,13 @@ $ make release-snapshot   # every archive in dist/, unsigned
 
 ## The Homebrew tap
 
-`brew install emrebdr/tap/migr` reads `Casks/migr.rb` from the repository `emrebdr/homebrew-tap`,
+`brew install tosunlab/tap/migr` reads `Casks/migr.rb` from the repository `tosunlab/homebrew-tap`,
 which every release rewrites. Set it up once:
 
-1. Create the **public** repository `emrebdr/homebrew-tap`, with default branch `main` and a README.
-2. Create a fine-grained personal access token whose only repository is `emrebdr/homebrew-tap`, with
+1. Create the **public** repository `tosunlab/homebrew-tap`, with default branch `main` and a README.
+2. Create a fine-grained personal access token whose only repository is `tosunlab/homebrew-tap`, with
    **Contents: Read and write** and nothing else.
-3. In `emrebdr/migr`, add it as the Actions secret `HOMEBREW_TAP_GITHUB_TOKEN`.
+3. In `tosunlab/migr`, add it as the Actions secret `HOMEBREW_TAP_GITHUB_TOKEN`.
 
 When the token expires, a release fails at the cask step after the GitHub release is published.
 Create a new token, replace the secret, delete that GitHub release (keeping its tag), and re-run the
@@ -75,14 +75,14 @@ pinned to its exact version. `npm/cli/build.mjs` writes all seven from gorelease
 1. Create the npm organization `migr` at npmjs.com. Public packages are free, and the organization
    is what owns the `@migr` scope, `@migr/sdk` included.
 2. Create a granular access token with read and write on the `@migr` scope.
-3. In `emrebdr/migr`, add it as the Actions secret `NPM_TOKEN`.
+3. In `tosunlab/migr`, add it as the Actions secret `NPM_TOKEN`.
 
 A re-run skips every package the registry already holds at that version, so a release that failed
 partway can simply be run again. npm never lets a version be published twice, so a broken package is
 fixed by a new release, not by republishing.
 
 Once the first release is out, each of the seven packages can switch to trusted publishing: on
-npmjs.com, name `emrebdr/migr` and `release.yml` as the trusted publisher, then remove `NPM_TOKEN`
+npmjs.com, name `tosunlab/migr` and `release.yml` as the trusted publisher, then remove `NPM_TOKEN`
 and its `NODE_AUTH_TOKEN` line from the workflow. npm can't set that up for a package that doesn't
 exist yet.
 

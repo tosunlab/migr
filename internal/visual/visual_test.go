@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/diff"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/schema"
-	"github.com/emrebdr/migr/internal/visual"
+	"github.com/tosunlab/migr/internal/diff"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/visual"
 )
 
 // update rewrites every golden file here from what the renderings now produce, for make golden-update.

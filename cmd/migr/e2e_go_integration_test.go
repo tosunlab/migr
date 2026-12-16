@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/rule"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/rule"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // goHistoryTable keeps this suite's runs out of the tables the .sql suite and the driver use.
@@ -21,9 +21,9 @@ const goModule = `module example.com/e2e
 
 go 1.26
 
-require github.com/emrebdr/migr/sdk/go v0.0.0
+require github.com/tosunlab/migr/sdk/go v0.0.0
 
-replace github.com/emrebdr/migr/sdk/go => `
+replace github.com/tosunlab/migr/sdk/go => `
 
 // goMigrations are the two this suite applies: one authoring its undo, one leaving it to be derived.
 var goMigrations = []struct{ name, body string }{
@@ -34,7 +34,7 @@ var goMigrations = []struct{ name, body string }{
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddAccounts{}) }
@@ -78,7 +78,7 @@ func (m AddAccounts) Down(ctx context.Context, s *migr.Schema) error {
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddBalance{}) }

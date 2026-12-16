@@ -19,7 +19,7 @@ function platformPackage(platform, arch) {
   if (os === undefined || cpu === undefined) {
     throw new Error(
       `migr ships no binary for ${platform}/${arch}; it ships for ${shipped.join(", ")}. ` +
-        "Build it from source instead: https://github.com/emrebdr/migr#building-from-source",
+        "Build it from source instead: https://github.com/tosunlab/migr#building-from-source",
     );
   }
 

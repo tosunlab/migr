@@ -3,10 +3,10 @@
 **Schema migrations you write once, in the language you already use, and run safely against any
 supported database — including a live, loaded one.**
 
-[![CI](https://github.com/emrebdr/migr/actions/workflows/ci.yml/badge.svg)](https://github.com/emrebdr/migr/actions/workflows/ci.yml)
+[![CI](https://github.com/tosunlab/migr/actions/workflows/ci.yml/badge.svg)](https://github.com/tosunlab/migr/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[Documentation](https://emrebdr.github.io/migr/) ·
+[Documentation](https://tosunlab.github.io/migr/) ·
 [Getting started](docs/getting-started.md) ·
 [Examples](examples/) ·
 [Zero-downtime guide](docs/zero-downtime.md)
@@ -115,7 +115,7 @@ package migrations
 import (
     "context"
 
-    migr "github.com/emrebdr/migr/sdk/go"
+    migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddUsers{}) }
@@ -240,15 +240,15 @@ covers:
 > These channels go live with the first release. Until then, [build from source](#building-from-source).
 
 ```console
-$ brew install emrebdr/tap/migr                 # macOS or Linux, with shell completions
+$ brew install tosunlab/tap/migr                 # macOS or Linux, with shell completions
 $ npx @migr/cli version                         # npm: run it once
 $ npm install --save-dev @migr/cli              #      or pin it beside @migr/sdk, then `npx migr`
-$ docker run --rm -v "$PWD:/work" -e DATABASE_URL ghcr.io/emrebdr/migr:0.1.0 up
+$ docker run --rm -v "$PWD:/work" -e DATABASE_URL ghcr.io/tosunlab/migr:0.1.0 up
 ```
 
 - **Docker:** there are two images. `<version>` is a minimal image for `.sql` projects;
   `<version>-node` adds Node for TypeScript projects. See [`docker/`](docker/README.md).
-- **Archives:** every [GitHub release](https://github.com/emrebdr/migr/releases) carries
+- **Archives:** every [GitHub release](https://github.com/tosunlab/migr/releases) carries
   `migr_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows) for each platform. Each holds a single
   static binary and the bash, zsh and fish completions.
 - **Homebrew trust:** name the cask in full, as above, to trust it under Homebrew's
@@ -265,7 +265,7 @@ issued to this repository's release workflow:
 ```console
 $ cosign verify-blob \
     --certificate checksums.txt.pem --signature checksums.txt.sig \
-    --certificate-identity-regexp '^https://github.com/emrebdr/migr/\.github/workflows/release\.yml@refs/tags/v' \
+    --certificate-identity-regexp '^https://github.com/tosunlab/migr/\.github/workflows/release\.yml@refs/tags/v' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     checksums.txt
 $ sha256sum --check --ignore-missing checksums.txt    # shasum -a 256 -c on macOS
@@ -274,10 +274,10 @@ $ sha256sum --check --ignore-missing checksums.txt    # shasum -a 256 -c on macO
 Each archive also has a build-provenance attestation:
 
 ```console
-$ gh attestation verify migr_<version>_<os>_<arch>.tar.gz --repo emrebdr/migr
+$ gh attestation verify migr_<version>_<os>_<arch>.tar.gz --repo tosunlab/migr
 ```
 
-The images are signed the same way. Verify one with `cosign verify ghcr.io/emrebdr/migr:<version>`
+The images are signed the same way. Verify one with `cosign verify ghcr.io/tosunlab/migr:<version>`
 and the same two certificate flags.
 
 The macOS binaries aren't notarized. If you download one in a browser, release it with
@@ -299,7 +299,7 @@ by this repository's CI:
 
 ## Documentation
 
-The full documentation is at **[emrebdr.github.io/migr](https://emrebdr.github.io/migr/)**:
+The full documentation is at **[tosunlab.github.io/migr](https://tosunlab.github.io/migr/)**:
 
 - [Getting started](docs/getting-started.md)
 - Writing migrations in [Go](docs/guides/go.md), [TypeScript](docs/guides/typescript.md) and [SQL](docs/guides/sql.md)
@@ -345,7 +345,7 @@ the test suite against the code they describe.
 You need **Go 1.26** and **Node 24**. Docker is only needed for the integration tests.
 
 ```console
-$ git clone https://github.com/emrebdr/migr.git && cd migr
+$ git clone https://github.com/tosunlab/migr.git && cd migr
 $ make tools          # pinned golangci-lint into ./bin, and the SDK's npm dependencies
 $ make build          # -> bin/migr
 $ ./bin/migr version

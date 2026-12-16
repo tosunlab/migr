@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/emrebdr/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/capability"
 )
 
 // binlogQuery reads the two binary-log settings a row-image reader needs beyond log_bin itself.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // constrained is everything pg_constraint says about one table, in the shape the model holds it.

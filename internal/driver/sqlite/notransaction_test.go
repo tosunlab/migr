@@ -3,7 +3,7 @@ package sqlite
 import (
 	"testing"
 
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 func TestARawStatementCarriesItsTransactionOptOutAndNoOther(t *testing.T) {

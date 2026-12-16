@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/source/golang"
-	"github.com/emrebdr/migr/internal/source/typescript"
+	"github.com/tosunlab/migr/internal/source/golang"
+	"github.com/tosunlab/migr/internal/source/typescript"
 )
 
 // decodeRun reads the document --json promised of a run, failing the test rather than the command.

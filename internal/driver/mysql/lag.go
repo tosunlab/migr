@@ -12,7 +12,7 @@ import (
 
 	lib "github.com/go-sql-driver/mysql"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // lagWait bounds one replica's lag read, so an unreachable replica holds a chunk rather than hanging it.

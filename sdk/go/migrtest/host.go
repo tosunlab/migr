@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"sync"
 
-	migr "github.com/emrebdr/migr/sdk/go"
-	"github.com/emrebdr/migr/sdk/go/internal/wire"
+	migr "github.com/tosunlab/migr/sdk/go"
+	"github.com/tosunlab/migr/sdk/go/internal/wire"
 )
 
 // The host a capture stands behind, whose answers are a copy of the engine's rather than an invention.

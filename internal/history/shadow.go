@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // shadowSuffix is what a history table's name gains to name the table its shadow-table migrations live in.

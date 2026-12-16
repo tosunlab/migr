@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/driver/postgres/pgtest"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/rule"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/driver/postgres/pgtest"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/rule"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // The TypeScript half of the stack, driven the whole way down to a real server.

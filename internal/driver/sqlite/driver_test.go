@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/capability"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/driver/drivertest"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver/drivertest"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 func TestTheDriverAnswersToTheNameItIsRegisteredUnder(t *testing.T) {

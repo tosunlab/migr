@@ -9,7 +9,7 @@ import (
 const Name = "@migr/sdk-go"
 
 // module is this SDK's own import path, which is how it finds itself in the build's dependencies.
-const module = "github.com/emrebdr/migr/sdk/go"
+const module = "github.com/tosunlab/migr/sdk/go"
 
 // unknownVersion is what a build that records no version for this module reports.
 const unknownVersion = "(devel)"

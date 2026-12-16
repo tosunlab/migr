@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 func TestAnApplyAsksEveryMigrationAsARun(t *testing.T) {

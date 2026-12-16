@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/emrebdr/migr/internal/runtime/protocol"
+	"github.com/tosunlab/migr/internal/runtime/protocol"
 )
 
 // Runtime is one language's adapter: it finds a toolchain and says how to start one process.

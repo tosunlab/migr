@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // ErrMalformed marks a .sql file whose sections cannot be read as this format, for errors.Is.
@@ -116,5 +116,5 @@ func unreadable(file string, err error) error {
 // unknownDirection reports a direction that is neither of the two a migration runs.
 func unknownDirection(file string, dir ir.Direction) error {
 	return malformed(file, fmt.Sprintf("it was asked for direction %q, which is neither %q nor %q",
-		dir, ir.Up, ir.Down), "this is a bug in migr itself: report it at https://github.com/emrebdr/migr/issues")
+		dir, ir.Up, ir.Down), "this is a bug in migr itself: report it at https://github.com/tosunlab/migr/issues")
 }

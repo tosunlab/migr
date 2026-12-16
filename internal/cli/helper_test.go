@@ -10,14 +10,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/runtime"
-	"github.com/emrebdr/migr/internal/runtime/protocol"
-	"github.com/emrebdr/migr/internal/source/golang"
-	"github.com/emrebdr/migr/internal/source/typescript"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/runtime"
+	"github.com/tosunlab/migr/internal/runtime/protocol"
+	"github.com/tosunlab/migr/internal/source/golang"
+	"github.com/tosunlab/migr/internal/source/typescript"
 )
 
 // scriptVar names the behavior this binary plays when it is re-executed as a runtime.

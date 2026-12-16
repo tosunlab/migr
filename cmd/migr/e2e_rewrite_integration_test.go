@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // saferName is a third Go migration, changing a table the first one created and so rewritten.
@@ -20,7 +20,7 @@ const saferBody = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(ConstrainAccounts{}) }

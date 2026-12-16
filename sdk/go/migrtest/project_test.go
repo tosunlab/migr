@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 // How this suite gets a migr to drive, and why it does not skip when it has none.
@@ -79,9 +79,9 @@ const theProjectModule = `module example.com/migrtest
 
 go 1.26
 
-require github.com/emrebdr/migr/sdk/go v0.0.0
+require github.com/tosunlab/migr/sdk/go v0.0.0
 
-replace github.com/emrebdr/migr/sdk/go => `
+replace github.com/tosunlab/migr/sdk/go => `
 
 // fixture is one migration file a staged project holds.
 type fixture struct {
@@ -99,7 +99,7 @@ var addAccounts = fixture{
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddAccounts{}) }
@@ -137,7 +137,7 @@ var addTier = fixture{
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddTier{}) }
@@ -160,7 +160,7 @@ var dropsWithoutRecording = fixture{
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(DropIndex{}) }

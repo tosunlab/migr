@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/driver/postgres"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver/postgres"
 )
 
 // cutoverTable keeps the runs a restarted hold leaves apart from every other shadow suite's.

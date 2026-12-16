@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/runtime/protocol"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/runtime/protocol"
 )
 
 // applySchema records the operations a migration performs, in both modes, per §6.

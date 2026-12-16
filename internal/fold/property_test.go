@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/diff"
-	"github.com/emrebdr/migr/internal/fold"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/diff"
+	"github.com/tosunlab/migr/internal/fold"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // The curated comparisons say the differ and the projection are inverses over pairs somebody thought

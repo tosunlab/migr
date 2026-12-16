@@ -6,8 +6,8 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/engine"
 )
 
 // retrying gives a run its backoff and its two bounds from migr.yaml's safety block, and logs every retry.

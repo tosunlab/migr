@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // program is the toolchain binary this adapter looks for and runs, and the only one it knows.

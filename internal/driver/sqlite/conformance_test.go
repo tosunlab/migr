@@ -3,8 +3,8 @@ package sqlite
 import (
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
-	conformance "github.com/emrebdr/migr/test/conformance/driver"
+	"github.com/tosunlab/migr/internal/driver"
+	conformance "github.com/tosunlab/migr/test/conformance/driver"
 )
 
 func TestTheConformanceSuitePassesOverALiveSession(t *testing.T) {

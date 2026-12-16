@@ -11,9 +11,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // scaffoldDir is the migrations directory init creates, and the one the config it writes names.

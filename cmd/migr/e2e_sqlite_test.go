@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/driver/sqlite"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver/sqlite"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // The whole stack against a real database, untagged, because this engine needs no daemon.

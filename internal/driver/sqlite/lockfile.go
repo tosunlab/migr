@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/emrebdr/migr/internal/version"
+	"github.com/tosunlab/migr/internal/version"
 )
 
 // lockSuffix names the lock file beside the database, following SQLite's own sidecar convention.

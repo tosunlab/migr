@@ -4,9 +4,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/emrebdr/migr/internal/checksum"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/version"
+	"github.com/tosunlab/migr/internal/checksum"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/version"
 )
 
 // Record is one run of one migration, as a row of the history table holds it.

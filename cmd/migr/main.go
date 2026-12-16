@@ -40,13 +40,13 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/emrebdr/migr/internal/cli"
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/cli"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // buildDefect is what to do about a registry this binary built wrong, which no flag or file can fix.
 const buildDefect = "this binary was built wrong, and no flag or file fixes that: report it at " +
-	"https://github.com/emrebdr/migr/issues with the release you installed, and install another meanwhile"
+	"https://github.com/tosunlab/migr/issues with the release you installed, and install another meanwhile"
 
 func main() {
 	os.Exit(run())

@@ -26,7 +26,7 @@ const createAccounts = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(CreateAccounts{}) }
@@ -55,7 +55,7 @@ const fillAccounts = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(FillAccounts{}) }
@@ -82,7 +82,7 @@ func (FillAccounts) Irreversible() string { return "the rows it inserted are not
 func phaseFile(phase string) string {
 	return `package migrations
 
-import migr "github.com/emrebdr/migr/sdk/go"
+import migr "github.com/tosunlab/migr/sdk/go"
 
 func init() { migr.Register(` + replacing + `.` + phase + `()) }
 `
@@ -95,7 +95,7 @@ import (
 	"context"
 	"fmt"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(CheckAccounts{}) }

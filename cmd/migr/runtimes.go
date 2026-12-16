@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/emrebdr/migr/internal/runtime"
-	"github.com/emrebdr/migr/internal/runtime/golang"
-	"github.com/emrebdr/migr/internal/runtime/node"
+	"github.com/tosunlab/migr/internal/runtime"
+	"github.com/tosunlab/migr/internal/runtime/golang"
+	"github.com/tosunlab/migr/internal/runtime/node"
 )
 
 // runtimes builds the registry of languages this binary can run, refusing a name registered twice.

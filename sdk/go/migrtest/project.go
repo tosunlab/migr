@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 // A throwaway database, and one place the config cannot be put.

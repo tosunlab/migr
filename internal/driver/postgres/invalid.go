@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // invalidWait bounds the one catalog read that names an index a failed build left behind.

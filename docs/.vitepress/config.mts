@@ -3,7 +3,7 @@
 import path from "node:path";
 import { defineConfig } from "vitepress";
 
-const repository = "https://github.com/emrebdr/migr";
+const repository = "https://github.com/tosunlab/migr";
 
 // outbound points a link that leaves docs/ at the repository on GitHub, where the file it names lives.
 function outbound(href: string, page: string): string | undefined {

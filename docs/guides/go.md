@@ -14,7 +14,7 @@ Migrations live in a package of their own inside your module, and the SDK is a s
 it brings no database driver into your application:
 
 ```console
-$ go get github.com/emrebdr/migr/sdk/go
+$ go get github.com/tosunlab/migr/sdk/go
 ```
 
 ```yaml
@@ -43,7 +43,7 @@ package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(CreateAccounts{}) }
@@ -188,7 +188,7 @@ The [driver pages](../drivers/postgres.md#shadow-tables) list what each server n
 
 ## Testing
 
-`github.com/emrebdr/migr/sdk/go/migrtest` has three helpers:
+`github.com/tosunlab/migr/sdk/go/migrtest` has three helpers:
 - **`Up` and `Down`** capture what a half emits;
 - **`Reversal`** reports how a migration is undone;
 - **`New`** builds a throwaway project and drives the real `migr` binary against it.
@@ -203,8 +203,8 @@ import (
 	"slices"
 	"testing"
 
-	migr "github.com/emrebdr/migr/sdk/go"
-	"github.com/emrebdr/migr/sdk/go/migrtest"
+	migr "github.com/tosunlab/migr/sdk/go"
+	"github.com/tosunlab/migr/sdk/go/migrtest"
 
 	"example.com/app/migrations"
 )

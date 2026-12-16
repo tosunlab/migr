@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // acceptsNull reports whether a table takes a row whose one named column is NULL.

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // root is what Discover reads, since the filesystem it is handed is already rooted at the directory.

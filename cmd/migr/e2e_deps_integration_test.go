@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // A declared dependency, resolved against a real server, pointing backwards in time.
@@ -67,7 +67,7 @@ export default defineMigration({
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddDepsItems{}) }

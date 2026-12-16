@@ -211,7 +211,7 @@ both module formats, how a migration is loaded, and what each helper returns.
 
 ## In a pipeline
 
-`ghcr.io/emrebdr/migr:<version>-node` runs a TypeScript project with nothing else installed. The
+`ghcr.io/tosunlab/migr:<version>-node` runs a TypeScript project with nothing else installed. The
 project's own `node_modules`, with `@migr/sdk` in it, comes along in the mount. The
 [zero-downtime guide's CI job](../zero-downtime.md#a-github-actions-job) uses it.
 

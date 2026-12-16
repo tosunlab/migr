@@ -11,7 +11,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // specPath is the specification this package answers to, relative to the package directory.

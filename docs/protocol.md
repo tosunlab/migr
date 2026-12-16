@@ -951,7 +951,7 @@ sequence, `host.*` requests from the runtime's; the two sequences are unrelated
 ```
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"runtime":{"name":"go","version":"1.26.3"},"sdk":{"name":"github.com/emrebdr/migr/sdk/go","version":"0.1.0"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"runtime":{"name":"go","version":"1.26.3"},"sdk":{"name":"github.com/tosunlab/migr/sdk/go","version":"0.1.0"}}}
 ```
 
 ```json

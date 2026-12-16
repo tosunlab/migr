@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/cli"
+	"github.com/tosunlab/migr/internal/cli"
 )
 
 // safetyProject is the Go project with the third migration that changes an existing table, nothing applied.

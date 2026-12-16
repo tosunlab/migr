@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/checksum"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/checksum"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 func TestACompleteRecordIsAccepted(t *testing.T) {

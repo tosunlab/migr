@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/runtime"
-	"github.com/emrebdr/migr/internal/runtime/protocol"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/runtime"
+	"github.com/tosunlab/migr/internal/runtime/protocol"
 )
 
 // marker is written over a built binary, so a rebuild is observable as the marker being gone.
@@ -281,7 +281,7 @@ const addTeams = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddTeams{}) }
@@ -303,7 +303,7 @@ const editedUsers = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddUsers{}) }

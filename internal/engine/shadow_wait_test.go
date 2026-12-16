@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/capture"
-	"github.com/emrebdr/migr/internal/history"
+	"github.com/tosunlab/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/history"
 )
 
 // detached runs the staged shadow-table migration and cancels it once the hold has read the log three times.

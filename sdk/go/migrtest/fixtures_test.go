@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 // errFixture is what a fixture returns when a test told it to fail.

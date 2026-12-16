@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	migr "github.com/emrebdr/migr/sdk/go"
-	"github.com/emrebdr/migr/sdk/go/migrtest"
+	migr "github.com/tosunlab/migr/sdk/go"
+	"github.com/tosunlab/migr/sdk/go/migrtest"
 
 	"example.com/go-postgres/migrations"
 )

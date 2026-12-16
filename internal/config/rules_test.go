@@ -6,7 +6,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/emrebdr/migr/internal/rule"
+	"github.com/tosunlab/migr/internal/rule"
 )
 
 // ruleProject is a minimal config whose validation block one case at a time replaces.

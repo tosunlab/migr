@@ -64,7 +64,7 @@ than an irreversible migration can be rolled back past it, so to start over, dro
 $ go test ./...
 ```
 
-`migrationtest/` uses the SDK's test helpers, from `github.com/emrebdr/migr/sdk/go/migrtest`:
+`migrationtest/` uses the SDK's test helpers, from `github.com/tosunlab/migr/sdk/go/migrtest`:
 - `migrtest.Up` and `migrtest.Down` capture what each half emits;
 - `migrtest.Stage` answers `add_accounts_tier`'s read, so the test chooses the branch: with accounts,
   the column gets a default, and on an empty table it doesn't;
@@ -90,4 +90,4 @@ release.
 ## Using this as a starting point
 
 This project links the Go SDK from this repository, since it isn't published yet. In your own copy,
-delete the `replace` line in `go.mod` and run `go get github.com/emrebdr/migr/sdk/go`.
+delete the `replace` line in `go.mod` and run `go get github.com/tosunlab/migr/sdk/go`.

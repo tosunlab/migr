@@ -24,14 +24,14 @@ rely on it or edit it.
 
 | Component | Choice |
 |---|---|
-| Engine + CLI | Go 1.26, module `github.com/emrebdr/migr`, binary `migr`, cobra |
+| Engine + CLI | Go 1.26, module `github.com/tosunlab/migr`, binary `migr`, cobra |
 | Drivers | `jackc/pgx/v5`, `go-sql-driver/mysql`, `modernc.org/sqlite` (pure Go, CGO off) |
 | Log capture | `go-mysql-org/go-mysql` (mysql driver only), `jackc/pglogrepl` (postgres driver only) |
 | Config | `migr.yaml` via `goccy/go-yaml`, `${VAR}` / `${VAR:-default}` expansion |
-| Go SDK | separate module `sdk/go` (`github.com/emrebdr/migr/sdk/go`) |
+| Go SDK | separate module `sdk/go` (`github.com/tosunlab/migr/sdk/go`) |
 | TS SDK | `sdk/typescript`, npm `@migr/sdk`, Node 24, esbuild load hook; major version = protocol version |
 | Docs site | VitePress over `docs/` in place |
-| Release | goreleaser + cosign keyless; Homebrew cask, `@migr/cli` on npm, `ghcr.io/emrebdr/migr` images |
+| Release | goreleaser + cosign keyless; Homebrew cask, `@migr/cli` on npm, `ghcr.io/tosunlab/migr` images |
 
 ## 3. Layout
 

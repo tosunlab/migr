@@ -62,7 +62,7 @@
 // The import path ends in "go" and the package is named migr, because go is a
 // reserved keyword and cannot be a package name. Import it plain and refer to migr:
 //
-//	import migr "github.com/emrebdr/migr/sdk/go"
+//	import migr "github.com/tosunlab/migr/sdk/go"
 //
 // # Down, or a reason there is none
 //
