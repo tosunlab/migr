@@ -18,6 +18,12 @@ import (
 // Each of those rows takes the next ordinal, as a chunked run's do, since the history key refuses
 // two at one.
 //
+// A retry skips every part whose statements all survived, except the last. The last part's
+// transaction also carries the applied row, so its statements can survive -- committed as they ran
+// on an engine whose DDL does, or bare -- while the row did not: the commit waited on a lock, or the
+// history write did. Run again, it sends none of its statements and writes the row they are still
+// owed. Skipped whole, the run reported success and left nothing, or a dirty row, recorded.
+//
 // An operation compiled as it runs is a transactional part's own, because an expansion is held to
 // statements a transaction takes. It runs inside that part's transaction, so what it reads is
 // exactly what the steps before it left: the parts before it committed, and its own part's
@@ -110,7 +116,7 @@ func (e *executor) runMigration(ctx context.Context, ready *prepared, rec *histo
 	parts := partsOf(ready.compiled.Steps)
 
 	for i, p := range parts {
-		if p.known && p.last > 0 && p.last <= e.from {
+		if i < len(parts)-1 && p.known && p.last > 0 && p.last <= e.from {
 			e.position = p.last
 
 			continue
@@ -188,11 +194,13 @@ func (e *executor) runBare(ctx context.Context, ready *prepared, rec *history.Re
 			return err
 		}
 
-		if e.position <= e.committed {
+		final := last && i == len(p.pieces)-1
+
+		if e.position <= e.committed && !final {
 			continue
 		}
 
-		if err := e.recordBare(ctx, ready, rec, last && i == len(p.pieces)-1); err != nil {
+		if err := e.recordBare(ctx, ready, rec, final); err != nil {
 			return err
 		}
 	}

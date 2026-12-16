@@ -338,7 +338,7 @@ func TestTheFirstChunkMarksTheRunDirtyAndTheLastRecordsItApplied(t *testing.T) {
 func TestAFirstChunkRetriedAfterItsCommitWaitedRecordsTheRunAtTheOrdinalsThatCommitted(t *testing.T) {
 	opts, _, conn, table := chunked(t, 25, 10)
 	opts.Backoff = Exponential{Base: 100 * time.Millisecond, Cap: time.Second, Retries: 3}
-	conn.commitBusy = 1
+	conn.commitFails = failingCommit(errCommitWaited, "chunk", 1)
 	table.shrink = 5
 
 	if _, err := Apply(t.Context(), conn, opts); err != nil {

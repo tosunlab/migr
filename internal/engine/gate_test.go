@@ -177,7 +177,7 @@ func TestACommitRetriedAfterALockWaitStillRecordsTheRelease(t *testing.T) {
 	opts.Gates = nil
 	opts.Backoff = Exponential{Base: 100 * time.Millisecond, Cap: time.Second, Retries: 3}
 	opts.Sleep = (&waits{}).sleep
-	conn.commitBusy = 1
+	conn.commitFails = failingCommit(errCommitWaited, "release r1", 1)
 
 	if _, err := Apply(t.Context(), conn, opts); err != nil {
 		t.Fatalf("Apply: %v", err)

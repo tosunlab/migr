@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +21,32 @@ import (
 
 // errRefused is what the recording session reports for the statement a test told it to fail.
 var errRefused = errors.New("the server refused this statement")
+
+// errCommitWaited is a commit that gave up waiting for a lock after its work succeeded, which a run retries.
+var errCommitWaited = fmt.Errorf("%w: the fake's commit waited on a lock", driver.ErrStatementLockTimeout)
+
+// errCommitRefused is a commit the server refused after its work succeeded, which no retry answers.
+var errCommitRefused = errors.New("the fake server refused the commit")
+
+// commitFault decides from the calls a transaction made whether its commit fails, nil letting it commit.
+type commitFault func(inside []string) error
+
+// failingCommit fails the commit of the nth transaction that made a call beginning with marker, and no other.
+func failingCommit(err error, marker string, nth int) commitFault {
+	seen := 0
+
+	return func(inside []string) error {
+		if !slices.ContainsFunc(inside, func(call string) bool { return strings.HasPrefix(call, marker) }) {
+			return nil
+		}
+
+		if seen++; seen != nth {
+			return nil
+		}
+
+		return err
+	}
+}
 
 // start is the instant every staged run begins at, since this package may not read a clock.
 var start = time.Date(2026, 7, 27, 15, 30, 0, 0, time.UTC)
@@ -65,8 +93,8 @@ type recorder struct {
 	lockErr       error
 	live          *schema.Snapshot
 	introspectErr error
-	// commitBusy is how many more commits give up waiting for a lock after their work succeeded.
-	commitBusy int
+	// commitFails decides which commits fail after their work succeeded, nil for none.
+	commitFails commitFault
 }
 
 // newRecorder builds a session whose declaration says whether its DDL is transactional.
@@ -163,19 +191,19 @@ func (r *recorder) describeExec(stmt driver.Statement) string {
 func (r *recorder) Transact(ctx context.Context, work driver.Work) error {
 	r.note("begin")
 	r.inTx = true
-	runs, releases := len(r.store.runs), len(r.store.releases)
+	runs, releases, began := len(r.store.runs), len(r.store.releases), len(r.calls)
+	cps := slices.Clone(r.store.cps)
 
 	err := work(ctx)
-	if err == nil && r.commitBusy > 0 {
-		r.commitBusy--
-		err = fmt.Errorf("%w: the fake's commit waited on a lock", driver.ErrStatementLockTimeout)
+	if err == nil && r.commitFails != nil {
+		err = r.commitFails(r.calls[began:])
 	}
 
 	r.inTx = false
 
 	if err != nil {
 		r.note("rollback")
-		r.store.runs, r.store.releases = r.store.runs[:runs], r.store.releases[:releases]
+		r.store.runs, r.store.releases, r.store.cps = r.store.runs[:runs], r.store.releases[:releases], cps
 
 		return err
 	}
@@ -243,6 +271,8 @@ type journal struct {
 	ensure  error
 	// ensureBusy is how many more times Ensure gives up waiting for a lock before it succeeds.
 	ensureBusy int
+	// recordBusy is how many more times Record gives up waiting for a lock before it succeeds.
+	recordBusy int
 	list       error
 	latest     error
 	record     error
@@ -334,6 +364,12 @@ func (j *journal) Record(_ context.Context, rec history.Record) error {
 
 	if j.record != nil {
 		return j.record
+	}
+
+	if j.recordBusy > 0 {
+		j.recordBusy--
+
+		return fmt.Errorf("%w: the fake's history row is locked", driver.ErrStatementLockTimeout)
 	}
 
 	return j.write(rec, history.Applied, "", 0)
