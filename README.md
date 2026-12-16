@@ -187,6 +187,7 @@ and [SQL](docs/guides/sql.md) guides.
 | `migr graph` | Draw the dependency DAG, or with `--schema` the schema each migration builds, as text, Mermaid or Graphviz |
 | `migr resolve` | Settle a migration a stopped run left between states: `--resume`, `--applied` or `--rolled-back` |
 | `migr cutover` | List shadow-table migrations waiting to swap; `--confirm VER` lets one proceed |
+| `migr retire` | List the originals shadow-table cutovers kept, with size and age; `retire VER` drops one |
 | `migr seed` | Apply data seeds for this database's environment; also `seed status`, `history`, `down`, `resolve` |
 | `migr config` | Print the resolved configuration, defaults included, with secrets redacted |
 | `migr version` | Version, commit and platform |

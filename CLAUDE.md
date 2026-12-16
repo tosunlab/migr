@@ -151,7 +151,7 @@ SDK checks: `cd sdk/go && go test ./...`, `cd sdk/typescript && npm test`.
 Fixtures: `docker compose -f test/docker-compose.yml up -d` / `down -v`.
 
 CLI: `init`, `create`, `up`, `down`, `status`, `plan`, `validate`, `diff`, `history`, `resolve`,
-`cutover`, `seed {status,history,down,resolve}`, `graph`, `config`, `version`. Global flags:
+`cutover`, `retire`, `seed {status,history,down,resolve}`, `graph`, `config`, `version`. Global flags:
 `--config`, `--database`, `--json`, `-v/-vv`, `--lock-timeout`. `--json` switches both streams to JSON.
 
 **Exit codes:** `0` success · `1` runtime (the world is not ready) · `2` validation (the argument is

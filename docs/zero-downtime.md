@@ -425,8 +425,11 @@ the holder reads, and the holder then cuts over. It exits **2** for a version no
 | run `migr resolve --rolled-back` | abandons it: releases the stream, drops the copy, and says what it drops first. |
 | run `migr down` | refuses while a migration is waiting. |
 
-After the cutover, the original stays under its retired name until a later step drops it, so a
-mistake is recoverable by hand until then.
+After the cutover, the original stays under its retired name, so a mistake is recoverable by hand
+until it is dropped. `migr retire` lists every original kept this way, with its size and how long ago
+it was cut over; `migr retire VERSION` drops one under the migration lock once the new table has
+proven itself, and `--dry-run` prints the drop without running it. Until then the original holds
+its disk.
 
 ### Changing the table while its shadow is held
 

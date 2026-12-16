@@ -25,6 +25,8 @@ type shadowing struct {
 	shadows bool
 	// states is the shadow-table state beside the migration history.
 	states map[string]history.ShadowState
+	// sizes is how many bytes each table the fake server reports a size for holds.
+	sizes map[string]int64
 	// slots names every capture resource the server holds.
 	slots map[string]bool
 	// confirmAfter is how many reads of the held log pass before the fake confirms, zero for never.
@@ -116,6 +118,13 @@ func (c *shadowConn) DropShadow(s driver.Shadow) ([]driver.Statement, error) {
 // DropRetired compiles dropping the retired original.
 func (c *shadowConn) DropRetired(s driver.Shadow) ([]driver.Statement, error) {
 	return []driver.Statement{{SQL: "-- drop " + s.Retired}}, nil
+}
+
+// TableSize reports what the fake server was told a table holds, and no such table where it was told nothing.
+func (c *shadowConn) TableSize(_ context.Context, table string) (int64, bool, error) {
+	size, found := c.fake.sizes[table]
+
+	return size, found, nil
 }
 
 // Capture opens a stream on a log nothing writes to, or refuses where the server permits no capture.

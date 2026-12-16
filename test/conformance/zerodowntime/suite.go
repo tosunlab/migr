@@ -299,7 +299,7 @@ func (r *run) runCase(t *testing.T, sc scenario) {
 	}
 
 	if sc.online {
-		if _, err := engine.Retire(t.Context(), conn, opts, change.Version); err != nil {
+		if _, err := engine.Retire(t.Context(), conn, opts, engine.Retirement{Version: change.Version}); err != nil {
 			t.Fatalf("retiring the original: %v", err)
 		}
 

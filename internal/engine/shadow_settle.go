@@ -98,7 +98,15 @@ func (e *executor) clearShadow(ctx context.Context, version string) error {
 	return store.ClearShadow(ctx, version)
 }
 
-// Retired is what a retirement dropped: the original a shadow-table migration's cutover kept.
+// Retirement asks for the original one shadow-table migration's cutover kept to be dropped.
+type Retirement struct {
+	// Version is the migration whose retired original is dropped.
+	Version string
+	// DryRun stops once the drop is compiled, having taken the lock and changed nothing.
+	DryRun bool
+}
+
+// Retired is what a retirement dropped, or would drop: the original a shadow-table migration's cutover kept.
 type Retired struct {
 	// Version is the migration whose original was dropped.
 	Version string
@@ -106,20 +114,26 @@ type Retired struct {
 	Table string
 	// Dropped is the retired original's name.
 	Dropped string
+	// Statements are what the drop ran, or would run where it is a dry run.
+	Statements []driver.Statement
+	// DryRun reports a retirement that ran nothing.
+	DryRun bool
 }
 
 // Retire drops the original a shadow-table migration's cutover kept, under the migration lock.
-func Retire(ctx context.Context, conn driver.Conn, opts Options, version string) (Retired, error) {
+func Retire(ctx context.Context, conn driver.Conn, opts Options, ask Retirement) (Retired, error) {
 	e, err := bind(conn, opts, ModeApply)
 	if err != nil {
 		return Retired{}, err
 	}
 
-	return locked(ctx, e, func(ctx context.Context) (Retired, error) { return e.retire(ctx, version) })
+	return locked(ctx, e, func(ctx context.Context) (Retired, error) { return e.retire(ctx, ask) })
 }
 
 // retire drops one retired original and its state, refusing a migration that has not cut over.
-func (e *executor) retire(ctx context.Context, version string) (Retired, error) {
+func (e *executor) retire(ctx context.Context, ask Retirement) (Retired, error) {
+	version := ask.Version
+
 	states, err := e.shadowStates(ctx)
 	if err != nil {
 		return Retired{}, err
@@ -139,6 +153,13 @@ func (e *executor) retire(ctx context.Context, version string) (Retired, error) 
 		return Retired{}, err
 	}
 
+	retired := Retired{Version: version, Table: state.Table, Dropped: state.Retired, Statements: stmts,
+		DryRun: ask.DryRun}
+
+	if ask.DryRun {
+		return retired, nil
+	}
+
 	if err := e.execAll(ctx, stmts); err != nil {
 		return Retired{}, fmt.Errorf("dropping the retired original %s: %w", state.Retired, err)
 	}
@@ -149,5 +170,5 @@ func (e *executor) retire(ctx context.Context, version string) (Retired, error) 
 		return Retired{}, fmt.Errorf("clearing the state of %s: %w", version, err)
 	}
 
-	return Retired{Version: version, Table: state.Table, Dropped: state.Retired}, nil
+	return retired, nil
 }
