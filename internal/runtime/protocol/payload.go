@@ -152,6 +152,14 @@ type ValidateParams struct {
 	ID string `json:"id"`
 }
 
+// DeclareParams carries nothing, since a declaration names no migration and reads no state.
+type DeclareParams struct{}
+
+// DeclareResult reports how many operations the declarations emitted, which the engine checks its own count against.
+type DeclareResult struct {
+	Operations int `json:"operations"`
+}
+
 // CancelParams names a request the sender made and is still waiting on.
 type CancelParams struct {
 	ID int64 `json:"id"`

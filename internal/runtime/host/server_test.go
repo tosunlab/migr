@@ -96,6 +96,34 @@ func TestSchemaApplyRecordsInOrderAcrossCalls(t *testing.T) {
 	}
 }
 
+func TestADeclarationWindowRecordsOperationsButRefusesTheDatabase(t *testing.T) {
+	server := newServer(t, newSession(t, capability.Native(capability.LockFree)))
+
+	call, err := server.Declare()
+	if err != nil {
+		t.Fatalf("opening the declaration: %v", err)
+	}
+
+	defer call.Close()
+
+	if recorded := applied(t, server, `{"operations":[{"op":"drop_table","table":"a"}]}`); recorded != 1 {
+		t.Errorf("a declaration recorded %d operations through host.schema.apply, want 1", recorded)
+	}
+
+	for _, method := range []string{protocol.HostDBQuery, protocol.HostDBExec} {
+		reply := serve(t, server, protocol.NewRequest(1, method, paramsFor(t, method)))
+		assertCode(t, reply, protocol.CodeSessionState)
+	}
+
+	for _, method := range []string{protocol.HostCapabilityGet, protocol.HostInfo} {
+		reply := serve(t, server, protocol.NewRequest(1, method, paramsFor(t, method)))
+		if reply.Error != nil {
+			t.Errorf("%s was refused during a declaration, and a declaration may ask it: %v",
+				method, reply.Error)
+		}
+	}
+}
+
 func TestAnOperationThatIsNotOneIsRefusedAsOne(t *testing.T) {
 	server := newServer(t, newSession(t, capability.Native(capability.LockFree)))
 

@@ -32,6 +32,67 @@ func TestTheGoSDKPassesTheRuntimeConformanceSuite(t *testing.T) {
 	t.Log("compared byte for byte against a file no language owns.")
 }
 
+func TestTheGoSDKEmitsTheDeclaredSchema(t *testing.T) {
+	adapter, err := New()
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	conformance.Suite{Runtime: adapter, Project: declaredProject(t)}.RunDeclared(t)
+
+	t.Log("The declared schema is read from a directory of declarations rather than migrations,")
+	t.Log("and every operation it emits is held byte for byte against a file no language owns.")
+}
+
+// declaredProject assembles the declared-schema sources into a module this repository's SDK can build.
+func declaredProject(t *testing.T) runtime.Project {
+	t.Helper()
+
+	root := filepath.Join(t.TempDir(), "declared")
+	dir := filepath.Join(root, "schema")
+
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatalf("making the schema directory: %v", err)
+	}
+
+	writeModule(t, root)
+	writeDeclaredSources(t, dir)
+
+	return runtime.Project{
+		Root: root, Dir: dir, Language: Name, Database: "default", Driver: "postgres",
+	}
+}
+
+// writeDeclaredSources copies every declaration's Go expression into the module's schema directory.
+func writeDeclaredSources(t *testing.T, dir string) {
+	t.Helper()
+
+	sources, err := conformance.DeclaredSources(Name)
+	if err != nil {
+		t.Fatalf("opening the %s declared-schema sources: %v", Name, err)
+	}
+
+	entries, err := fs.ReadDir(sources, ".")
+	if err != nil {
+		t.Fatalf("reading the %s declared-schema sources: %v", Name, err)
+	}
+
+	if len(entries) == 0 {
+		t.Fatalf("the %s declared-schema sources are empty, so this run would prove nothing", Name)
+	}
+
+	for _, entry := range entries {
+		content, err := fs.ReadFile(sources, entry.Name())
+		if err != nil {
+			t.Fatalf("reading %s: %v", entry.Name(), err)
+		}
+
+		if err := os.WriteFile(filepath.Join(dir, entry.Name()), content, 0o600); err != nil {
+			t.Fatalf("writing %s: %v", entry.Name(), err)
+		}
+	}
+}
+
 // conformanceProject assembles the fixture sources into a module this repository's SDK can build.
 func conformanceProject(t *testing.T) runtime.Project {
 	t.Helper()

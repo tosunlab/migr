@@ -104,6 +104,7 @@ func validate(cfg *Config, source string) error {
 
 	validateMigrations(v, cfg.Migrations)
 	validateSeeds(v, cfg, source)
+	validateSchema(v, cfg, source)
 	validateDatabases(v, cfg.Databases)
 	validateLock(v, cfg.Lock)
 	validateRuntime(v, cfg.Runtime)
@@ -201,6 +202,27 @@ func validateSeeds(v *validator, cfg *Config, source string) {
 		anchor(cfg.Migrations.Dir, source)); overlap != "" {
 		v.add("seeds.dir", "%q %s migrations.dir %q, and seeds never mix with migrations",
 			cfg.Seeds.Dir, overlap, cfg.Migrations.Dir)
+	}
+}
+
+// validateSchema checks the schema block, whose directory a runtime reads apart from the migrations and the seeds.
+func validateSchema(v *validator, cfg *Config, source string) {
+	if !v.require("schema.dir", cfg.Schema.Dir) {
+		return
+	}
+
+	for _, other := range []struct{ key, dir string }{
+		{"migrations.dir", cfg.Migrations.Dir},
+		{"seeds.dir", cfg.Seeds.Dir},
+	} {
+		if other.dir == "" {
+			continue
+		}
+
+		if overlap := overlapping(anchor(cfg.Schema.Dir, source), anchor(other.dir, source)); overlap != "" {
+			v.add("schema.dir", "%q %s %s %q, and a declared schema never mixes with what runs",
+				cfg.Schema.Dir, overlap, other.key, other.dir)
+		}
 	}
 }
 

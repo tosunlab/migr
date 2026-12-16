@@ -36,7 +36,7 @@ var errSchemaDrifted = errors.New("this database's schema is not the one its mig
 
 // newDiffCmd builds the `migr diff` subcommand.
 func newDiffCmd(opts *options) *cobra.Command {
-	var check bool
+	var check, fromSchema bool
 
 	cmd := &cobra.Command{
 		Use:   "diff [name]",
@@ -49,23 +49,31 @@ func newDiffCmd(opts *options) *cobra.Command {
 			"half of whose migrations have not run would propose everything they do.\n\n" +
 			"--check writes nothing and asks nothing: it prints the gap and exits 4 where there is\n" +
 			"one, 0 where the database holds exactly what the migrations describe -- a drift check\n" +
-			"for CI or cron.",
+			"for CI or cron.\n\n" +
+			"--from-schema compares the migrations with the schema declared in schema.dir instead of a\n" +
+			"database, and opens none: it writes the migration that takes the migrations to the\n" +
+			"declared schema, and with --check exits 4 where they do not describe it yet.",
 		Args: argsOf(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !check {
-				return runDiff(cmd, opts, nameOf(args))
-			}
-
-			if len(args) > 0 {
+			if check && len(args) > 0 {
 				return NewExitError(ExitValidation, remedy.With(errCheckNamed, "run migr diff --check alone"))
 			}
 
-			return runDiffCheck(cmd, opts)
+			switch {
+			case fromSchema:
+				return runFromSchema(cmd, opts, nameOf(args), check)
+			case check:
+				return runDiffCheck(cmd, opts)
+			}
+
+			return runDiff(cmd, opts, nameOf(args))
 		},
 	}
 
 	cmd.Flags().BoolVar(&check, "check", false,
 		"write nothing: print the gap, and exit 4 where the database has drifted from the migrations")
+	cmd.Flags().BoolVar(&fromSchema, "from-schema", false,
+		"compare the migrations with the schema declared in schema.dir, opening no database")
 
 	return cmd
 }
@@ -101,7 +109,12 @@ func runDiffCheck(cmd *cobra.Command, opts *options) (err error) {
 		return err
 	}
 
-	report, err := checkGap(t.name, written{live: live, desired: desired})
+	return reportGap(cmd, opts, t, written{live: live, desired: desired}, againstDatabase)
+}
+
+// reportGap prints the gap between two schemas and exits 4 where there is one, naming what the migrations were compared with.
+func reportGap(cmd *cobra.Command, opts *options, t *target, w written, against string) error {
+	report, err := checkGap(t.name, w, against)
 	if err != nil {
 		return err
 	}
@@ -110,8 +123,12 @@ func runDiffCheck(cmd *cobra.Command, opts *options) (err error) {
 		return err
 	}
 
-	if !report.Drifted {
+	switch {
+	case !report.Drifted:
 		return nil
+	case against == againstSchema:
+		return NewExitError(ExitDrift, remedy.With(errSchemaNotDescribed, "run migr diff --from-schema to "+
+			"write the migration that takes the migrations to the declared schema"))
 	}
 
 	return NewExitError(ExitDrift, remedy.With(errSchemaDrifted, "find what changed the database outside "+
@@ -123,7 +140,7 @@ func runDiffCheck(cmd *cobra.Command, opts *options) (err error) {
 // it so the person reading the report can tell the two apart.
 
 // checkGap closes the gap on paper, confirming no rename, and reports it.
-func checkGap(database string, w written) (driftCheck, error) {
+func checkGap(database string, w written, against string) (driftCheck, error) {
 	ops, refused := schemaGap(w.live, w.desired)
 
 	encoded, err := ir.Marshal(ops)
@@ -131,7 +148,7 @@ func checkGap(database string, w written) (driftCheck, error) {
 		return driftCheck{}, fmt.Errorf("encoding the operations that would close the gap: %w", err)
 	}
 
-	report := driftCheck{Database: database, Drifted: len(ops)+len(refused) > 0, IR: encoded,
+	report := driftCheck{Database: database, Against: against, Drifted: len(ops)+len(refused) > 0, IR: encoded,
 		Operations: []gapOperation{}, Unmatched: unmatchedOf(w, diff.Renames{}),
 		Refusals: describedRefusals(refused)}
 
@@ -171,6 +188,8 @@ type gapOperation struct {
 type driftCheck struct {
 	// Database is the name migr.yaml holds the target under.
 	Database string `json:"database"`
+	// Against is what the migrations were compared with: the database, or the declared schema.
+	Against string `json:"against"`
 	// Drifted reports a gap: operations that would close it, or differences no operation expresses.
 	Drifted bool `json:"drifted"`
 	// Operations are what closing the gap takes, in the order a generated migration would carry them.
@@ -187,13 +206,20 @@ type driftCheck struct {
 func (c driftCheck) String() string {
 	var out strings.Builder
 
+	settled, drifted := c.Database+" holds exactly the schema the migrations describe",
+		c.Database+" has drifted from the schema the migrations describe"
+	if c.Against == againstSchema {
+		settled, drifted = "the migrations describe exactly the declared schema",
+			"the declared schema is not the one the migrations describe"
+	}
+
 	if !c.Drifted {
-		fmt.Fprintf(&out, "%s holds exactly the schema the migrations describe\n", c.Database)
+		fmt.Fprintln(&out, settled)
 
 		return out.String()
 	}
 
-	fmt.Fprintf(&out, "%s has drifted from the schema the migrations describe\n", c.Database)
+	fmt.Fprintln(&out, drifted)
 
 	if len(c.Operations) > 0 {
 		fmt.Fprintf(&out, "\nclosing the gap takes %d %s:\n", len(c.Operations),
@@ -276,7 +302,7 @@ func runDiff(cmd *cobra.Command, opts *options, name string) (err error) {
 		return err
 	}
 
-	return writeDiff(cmd, opts, t, written{live: live, desired: desired, file: target})
+	return writeDiff(cmd, opts, t, written{live: live, desired: desired, file: target}, againstDatabase)
 }
 
 // The file is named and claimed before anything connects, so a name the grammar refuses and a
@@ -390,7 +416,7 @@ func (s *session) readSchemas(ctx context.Context, opts *options,
 		return schema.Snapshot{}, schema.Snapshot{}, fmt.Errorf("reading the live schema: %w", err)
 	}
 
-	desired, err := s.project(ctx, read)
+	desired, err := projectOf(ctx, read)
 	if err != nil {
 		return schema.Snapshot{}, schema.Snapshot{}, err
 	}
@@ -485,8 +511,8 @@ func nextFor(state history.State) string {
 	}
 }
 
-// project folds every migration's up operations forward, which is the schema the project describes.
-func (s *session) project(ctx context.Context, read readable) (schema.Snapshot, error) {
+// projectOf folds every migration's up operations forward, which is the schema the project describes.
+func projectOf(ctx context.Context, read readable) (schema.Snapshot, error) {
 	var held schema.Snapshot
 
 	for _, m := range read.ordered {
@@ -529,7 +555,7 @@ func unfoldableError(m migration.Migration, refused []fold.Refusal) error {
 }
 
 // writeDiff asks about the renames, closes the gap, and writes the migration that does it.
-func writeDiff(cmd *cobra.Command, opts *options, t *target, w written) error {
+func writeDiff(cmd *cobra.Command, opts *options, t *target, w written, against string) error {
 	confirmed, err := confirmations(cmd, opts, w)
 	if err != nil {
 		return err
@@ -539,6 +565,7 @@ func writeDiff(cmd *cobra.Command, opts *options, t *target, w written) error {
 	ops, refused := diff.Diff(w.live, desired, confirmed)
 
 	result, err := generate(opts, t, w, ops, refused, confirmed)
+	result.Against = against
 	if err != nil {
 		return err
 	}
@@ -690,6 +717,8 @@ type generated struct {
 	File string `json:"file,omitempty"`
 	// Database is the name migr.yaml holds the target under.
 	Database string `json:"database"`
+	// Against is what the migrations were compared with: the database, or the declared schema.
+	Against string `json:"against"`
 	// Language is what the migration was written in, spelled as migr.yaml spells it.
 	Language config.Language `json:"language"`
 	// Operations are the operations it carries, in the order it carries them.
@@ -718,6 +747,12 @@ func (g generated) String() string {
 
 // writeDiffFile names the migration that was written, or says the two schemas already agreed.
 func writeDiffFile(out io.Writer, g generated) {
+	if g.File == "" && g.Against == againstSchema {
+		fmt.Fprintln(out, "the migrations already describe the declared schema; nothing to write")
+
+		return
+	}
+
 	if g.File == "" {
 		fmt.Fprintf(out, "%s already holds the schema the migrations describe; nothing to write\n",
 			g.Database)

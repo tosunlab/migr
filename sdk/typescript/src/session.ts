@@ -15,7 +15,7 @@
 // table legitimately runs for hours.
 
 import { check, undone } from "./migration.ts";
-import type { Loaded, Registry } from "./load.ts";
+import type { Declared, Loaded, Registry } from "./load.ts";
 import type { Migration } from "./migration.ts";
 import type { Schema, Window } from "./schema.ts";
 import type { Host } from "./schema.ts";
@@ -53,9 +53,11 @@ import {
   MIGRATION_EXECUTE,
   MIGRATION_VALIDATE,
   PROTOCOL_VERSION,
+  SCHEMA_DECLARE,
   SHUTDOWN,
 } from "./wire/method.ts";
 import type {
+  DeclareResult,
   Direction,
   Discovered,
   ExecuteResult,
@@ -275,6 +277,22 @@ async function serve(
     return { operations: await performed(chosen(entry, asked.direction), window) };
   };
 
+  const declareSchema = async (signal: AbortSignal): Promise<DeclareResult> => {
+    const registry = await migrations();
+    const window = newSchema(
+      {
+        migration: DECLARE_SUBJECT,
+        direction: "up",
+        mode: "plan",
+        signal,
+        irVersion: project?.irVersion ?? IR_VERSION,
+      },
+      host,
+    );
+
+    return { operations: await declaredThrough(registry.declarations(), window) };
+  };
+
   const validate = async (params: unknown): Promise<Record<string, never>> => {
     const entry = await found(readValidate(params).id);
 
@@ -307,13 +325,28 @@ async function serve(
     signal: AbortSignal,
   ): Promise<Message> => {
     try {
-      const result =
-        method === MIGRATION_VALIDATE ? await validate(params) : await execute(params, signal);
+      const result = await handled(method, params, signal);
 
       return signal.aborted ? failure(id, canceled(method)) : response(id, result);
     } catch (thrown) {
       return failure(id, signal.aborted ? canceled(method) : failed(thrown));
     }
+  };
+
+  const handled = async (
+    method: string,
+    params: unknown,
+    signal: AbortSignal,
+  ): Promise<unknown> => {
+    if (method === MIGRATION_VALIDATE) {
+      return validate(params);
+    }
+
+    if (method === SCHEMA_DECLARE) {
+      return declareSchema(signal);
+    }
+
+    return execute(params, signal);
   };
 
   const background = (id: number, method: string, params: unknown): void => {
@@ -374,7 +407,11 @@ async function serve(
   };
 
   const served = async (id: number, method: string, params: unknown): Promise<void> => {
-    if (method === MIGRATION_EXECUTE || method === MIGRATION_VALIDATE) {
+    if (
+      method === MIGRATION_EXECUTE ||
+      method === MIGRATION_VALIDATE ||
+      method === SCHEMA_DECLARE
+    ) {
       background(id, method, params);
 
       return;
@@ -512,6 +549,39 @@ function unloadable(thrown: unknown): ProtocolError {
     : new ProtocolError(INTERNAL_ERROR, describe(thrown));
 }
 
+/** DECLARE_SUBJECT is what a declared schema's recording is keyed by, since it names no migration. */
+const DECLARE_SUBJECT = "schema";
+
+/** declaredThrough runs every declaration through one window, in order, then seals it. */
+async function declaredThrough(
+  declarations: readonly Declared[],
+  window: Window,
+): Promise<number> {
+  let raisedBy: unknown;
+
+  try {
+    for (const { declare } of declarations) {
+      await declare(window);
+    }
+  } catch (thrown) {
+    raisedBy = thrown;
+  }
+
+  let emitted = 0;
+
+  try {
+    emitted = await window.seal();
+  } catch (thrown) {
+    raisedBy ??= thrown;
+  }
+
+  if (raisedBy !== undefined) {
+    throw raisedBy;
+  }
+
+  return emitted;
+}
+
 /** performed runs one direction of a migration, then seals the window it acted through. */
 async function performed(
   direction: (s: Schema) => void | Promise<void>,
@@ -574,6 +644,7 @@ function knows(method: string): boolean {
     method === MIGRATION_DISCOVER ||
     method === MIGRATION_EXECUTE ||
     method === MIGRATION_VALIDATE ||
+    method === SCHEMA_DECLARE ||
     method === SHUTDOWN
   );
 }

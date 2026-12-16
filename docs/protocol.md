@@ -296,8 +296,9 @@ one that crashed.
 
 ## 4. Engine → runtime
 
-Three methods beyond the two the session is made of. Each is a request, each names one migration by
-its version except `migration.discover`, and each may fail with any code
+Four methods beyond the two the session is made of. Each is a request; each names one migration by
+its version except `migration.discover` and `schema.declare`, which name none, and each may fail
+with any code
 [§7.3](#73-the-application-band) marks as a runtime's — in particular
 [`unknown_migration`](#73-the-application-band), for an `id` naming nothing this runtime loaded.
 
@@ -457,6 +458,41 @@ way round — a self-check that wrote to the database would not be one.
 self-check is a question by construction: nothing it says is executed, and the two callbacks that
 could change anything are refused outright rather than recorded. A runtime that branches on the mode
 therefore sees a validation as the preview it is.
+
+### `schema.declare`
+
+Asks a runtime for the **declared schema** its declarations describe, as operations.
+
+```json
+{"jsonrpc":"2.0","id":5,"method":"schema.declare","params":{}}
+```
+
+A runtime that holds declarations runs every one of them, in a deterministic order, and each
+operation reaches the engine during the call through [`host.schema.apply`](#hostschemaapply) — the
+same callback, the same batching, the same accumulation in order as [`migration.execute`](#migrationexecute).
+The result reports how many were emitted, so the engine can check its own count against the
+runtime's:
+
+```json
+{"jsonrpc":"2.0","id":5,"result":{"operations":2}}
+```
+
+A disagreement between that number and what the host recorded is a protocol error, exactly as it is
+for `migration.execute`: it means one side dropped a call. A runtime holding no declarations answers
+`{"operations":0}`.
+
+This call runs the declarations the way `migration.execute` runs an `up` in `plan` mode, so the
+operations are **byte-identical** to what an equivalent migration would emit: the engine folds the
+migrations it already has against this schema and writes the difference as the next migration. A
+declaration describes a desired state and therefore **reads nothing** — [`host.db.query`](#hostdbquery)
+and [`host.db.exec`](#hostdbexec) are refused with [`session_state`](#73-the-application-band) while
+one is in flight, for the reason `migration.validate` refuses the writing callbacks: a declaration
+that branched on live data could describe two different schemas on two runs. [`host.capability.get`](#hostcapabilityget),
+[`host.info`](#hostinfo) and [`host.log`](#hostlog) are served as everywhere else.
+
+It was **added** as a method, which [§10.2](#102-what-is-a-breaking-change) makes no break: an SDK
+that predates declared schemas does not serve it and answers `-32601`, which the engine reports as
+an SDK too old to declare a schema.
 
 ---
 
@@ -934,6 +970,9 @@ implementer has to re-read to know whether they are finished.
       empty operation list.
 - [ ] A migration declaring itself one-way answers `declared_irreversible` with `data.reason`.
 - [ ] `migration.validate` runs the migration's own check and emits no operations.
+- [ ] `schema.declare` runs every declaration this SDK holds, in a deterministic order, emitting
+      through `host.schema.apply` and returning the count — or, where the SDK has no notion of a
+      declared schema, answers `-32601` rather than serving it falsely.
 - [ ] An unknown `id` is `unknown_migration`; a method from a later version is `-32601`.
 
 **Behaviour**

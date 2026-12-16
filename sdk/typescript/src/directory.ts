@@ -24,10 +24,11 @@ import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { isSchemaDeclaration } from "./declare.ts";
 import { MigrationError } from "./error.ts";
 import { install } from "./hook.ts";
 import { Registry } from "./load.ts";
-import { foreign, parseName } from "./name.ts";
+import { EXTENSIONS, foreign, parseName } from "./name.ts";
 import { systemOf } from "./system.ts";
 
 /** DOT opens the name of a file discovery ignores, which is the one exemption the grammar has. */
@@ -82,32 +83,81 @@ async function considered(registry: Registry, at: string, entry: Dirent): Promis
     return;
   }
 
-  if (!named(registry, entry.name)) {
+  const path = join(at, entry.name);
+  const malformed = refusedName(entry.name);
+
+  if (malformed !== undefined) {
+    await declared(registry, path, entry.name, malformed);
+
     return;
   }
 
-  await imported(registry, join(at, entry.name), entry.name);
+  await imported(registry, path, entry.name);
 }
 
-/** named reports whether a filename is one the grammar accepts, recording the reason when it is not. */
-function named(registry: Registry, file: string): boolean {
+/** refusedName returns why a filename is not a migration, or undefined when the grammar accepts it. */
+function refusedName(file: string): Error | undefined {
   try {
     parseName(file);
   } catch (thrown) {
-    registry.refuse(errorOf(thrown));
-
-    return false;
+    return errorOf(thrown);
   }
 
-  return true;
+  return undefined;
+}
+
+/** declared reads a file that is not a migration as a schema declaration, or refuses it as it was. */
+async function declared(
+  registry: Registry,
+  path: string,
+  file: string,
+  malformed: Error,
+): Promise<void> {
+  if (!loadable(file)) {
+    registry.refuse(malformed);
+
+    return;
+  }
+
+  const namespace = await load(registry, path, file);
+
+  if (namespace === undefined) {
+    return;
+  }
+
+  const value = (exportsOf(path, namespace) as { default?: unknown }).default;
+
+  if (isSchemaDeclaration(value)) {
+    registry.declare(file, value);
+
+    return;
+  }
+
+  registry.refuse(malformed);
+}
+
+/** loadable reports whether a filename ends in an extension this runtime can import. */
+function loadable(file: string): boolean {
+  const dot = file.lastIndexOf(".");
+
+  return dot > 0 && (EXTENSIONS as readonly string[]).includes(file.slice(dot));
 }
 
 /** imported loads one migration file and hands the registry what it exported. */
 async function imported(registry: Registry, path: string, file: string): Promise<void> {
-  let namespace: unknown;
+  const namespace = await load(registry, path, file);
 
+  if (namespace === undefined) {
+    return;
+  }
+
+  registry.add(file, exportsOf(path, namespace));
+}
+
+/** load imports one file, recording the reason it could not be loaded rather than throwing. */
+async function load(registry: Registry, path: string, file: string): Promise<unknown> {
   try {
-    namespace = await import(pathToFileURL(path).href);
+    return await import(pathToFileURL(path).href);
   } catch (thrown) {
     registry.refuse(
       new MigrationError(
@@ -120,10 +170,8 @@ async function imported(registry: Registry, path: string, file: string): Promise
       ),
     );
 
-    return;
+    return undefined;
   }
-
-  registry.add(file, exportsOf(path, namespace));
 }
 
 /** exportsOf unwraps what a CommonJS module reaches an import as, which is not what it exported. */

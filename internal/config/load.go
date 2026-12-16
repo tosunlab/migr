@@ -27,6 +27,9 @@ const DefaultFilename = "migr.yaml"
 // DefaultSeedsDir is where seeds live when migr.yaml names no other directory.
 const DefaultSeedsDir = "./seeds"
 
+// DefaultSchemaDir is where a declared schema lives when migr.yaml names no other directory.
+const DefaultSchemaDir = "./schema"
+
 // DefaultCutoverLag is how far a stream may trail and an unattended cutover still count it caught up, at most half of lock_timeout.
 const DefaultCutoverLag = time.Second
 
@@ -90,6 +93,7 @@ func parse(src []byte, source string, lookup func(string) (string, bool)) (*Conf
 func resolvePaths(cfg *Config, source string) {
 	cfg.Migrations.Dir = anchor(cfg.Migrations.Dir, source)
 	cfg.Seeds.Dir = anchor(cfg.Seeds.Dir, source)
+	cfg.Schema.Dir = anchor(cfg.Schema.Dir, source)
 }
 
 // anchor joins a relative path to the directory its config file sits in, leaving absolute ones be.
@@ -120,6 +124,7 @@ func applyDefaults(cfg *Config) {
 	setString(&cfg.History.Table, driver.DefaultHistoryTable)
 	setString(&cfg.Seeds.Dir, DefaultSeedsDir)
 	setString(&cfg.Seeds.Table, driver.DefaultSeedTable)
+	setString(&cfg.Schema.Dir, DefaultSchemaDir)
 	setEnvironments(cfg)
 	setDuration(&cfg.Lock.Timeout, driver.DefaultLockWait)
 	setDuration(&cfg.Runtime.HandshakeTimeout, protocol.DefaultHandshake)

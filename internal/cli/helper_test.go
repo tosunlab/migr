@@ -77,6 +77,14 @@ const (
 	actTables = "tables"
 	// actTablesShort is actTables with a squash that creates only the first table it folded in.
 	actTablesShort = "tables-short"
+	// actDeclaresMore migrates as actTypes does and declares that table with an index on it besides.
+	actDeclaresMore = "declares-more"
+	// actDeclaresChange migrates as actTypes does and declares a drop, which no declaration may hold.
+	actDeclaresChange = "declares-change"
+	// actDeclaresNothing migrates as actTypes does and declares nothing at all.
+	actDeclaresNothing = "declares-nothing"
+	// actPredatesSchemas migrates as actTypes does and does not know schema.declare, as an older SDK.
+	actPredatesSchemas = "predates-schemas"
 )
 
 // The declarations a scripted runtime reports, which compose with every act above.
@@ -167,6 +175,12 @@ func (r *scriptedRuntime) answer(m *protocol.Message) bool {
 		return r.execute(m)
 	case protocol.MigrationValidate:
 		return r.reply(m, struct{}{})
+	case protocol.SchemaDeclare:
+		if r.act == actPredatesSchemas {
+			return r.refuse(m, protocol.NewError(protocol.CodeMethodNotFound, m.Method))
+		}
+
+		return r.declare(m)
 	case protocol.Shutdown:
 		r.mark()
 		r.reply(m, struct{}{})
@@ -428,6 +442,31 @@ func (r *scriptedRuntime) execute(m *protocol.Message) bool {
 	return r.reply(m, protocol.ExecuteResult{Operations: r.emitted(p.Direction)})
 }
 
+// declare answers schema.declare with what this script declares, delivered through host.schema.apply as a runtime does.
+func (r *scriptedRuntime) declare(m *protocol.Message) bool {
+	declared, count := declaredFor(r.act)
+	if count > 0 {
+		r.callback(protocol.HostSchemaApply, declared)
+	}
+
+	return r.reply(m, protocol.DeclareResult{Operations: count})
+}
+
+// declaredFor renders what each script declares, and how many operations that is.
+func declaredFor(act string) (string, int) {
+	switch act {
+	case actTypes:
+		return typedOperationsFor(ir.Up), 1
+	case actDeclaresMore:
+		return strings.TrimSuffix(typedOperationsFor(ir.Up), "]}") + fmt.Sprintf(`,{"op":"add_index",`+
+			`"table":%q,"name":"idx_scripted_note","columns":["note"]}]}`, scriptedTable), 2
+	case actDeclaresChange:
+		return fmt.Sprintf(`{"operations":[{"op":"drop_table","table":%q}]}`, scriptedTable), 1
+	}
+
+	return "", 0
+}
+
 // tableOf names the table one version creates under actTables.
 func tableOf(version string) string {
 	return "t" + strings.ToLower(version)
@@ -502,7 +541,7 @@ const sentStatement = `{"sql":"UPDATE scripted SET note = 'backfilled'","args":[
 // operations renders the one operation this script emits for one direction.
 func (r *scriptedRuntime) operations(direction ir.Direction) string {
 	switch r.act {
-	case actTypes:
+	case actTypes, actDeclaresMore, actDeclaresChange, actDeclaresNothing, actPredatesSchemas:
 		return typedOperationsFor(direction)
 	case actLints:
 		return unfillableOperationsFor(direction)

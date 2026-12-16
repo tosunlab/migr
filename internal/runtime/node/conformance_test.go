@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tosunlab/migr/internal/runtime"
 	conformance "github.com/tosunlab/migr/test/conformance/runtime"
 )
 
@@ -38,6 +39,71 @@ func TestTheTypeScriptSDKPassesTheRuntimeConformanceSuite(t *testing.T) {
 
 	t.Log("Two languages, one set of fixtures, byte for byte: this is the mechanical proof of the")
 	t.Log("claim that a migration's meaning is independent of the language it was written in.")
+}
+
+func TestTheTypeScriptSDKEmitsTheDeclaredSchema(t *testing.T) {
+	adapter, err := New()
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	root := declaredProject(t)
+
+	conformance.Suite{Runtime: adapter, Project: runtime.Project{
+		Root: root, Dir: filepath.Join(root, "schema"),
+		Language: Name, Database: "default", Driver: "postgres",
+	}}.RunDeclared(t)
+
+	t.Log("The declared schema is a directory of declarations the loader runs in filename order,")
+	t.Log("and every operation it emits is held byte for byte against the same neutral manifest.")
+}
+
+// declaredProject writes the declared-schema sources into a project this repository's own SDK can run.
+func declaredProject(t *testing.T) string {
+	t.Helper()
+
+	demandToolchain(t)
+
+	root := t.TempDir()
+
+	linked(t, root)
+
+	if err := os.MkdirAll(filepath.Join(root, "schema"), 0o750); err != nil {
+		t.Fatalf("making the schema directory: %v", err)
+	}
+
+	write(t, filepath.Join(root, "package.json"), `{"name":"conformance","type":"module"}`)
+	writeDeclaredSources(t, filepath.Join(root, "schema"))
+
+	return root
+}
+
+// writeDeclaredSources copies every declaration's TypeScript expression into the schema directory.
+func writeDeclaredSources(t *testing.T, dir string) {
+	t.Helper()
+
+	sources, err := conformance.DeclaredSources(Name)
+	if err != nil {
+		t.Fatalf("opening the %s declared-schema sources: %v", Name, err)
+	}
+
+	entries, err := fs.ReadDir(sources, ".")
+	if err != nil {
+		t.Fatalf("reading the %s declared-schema sources: %v", Name, err)
+	}
+
+	if len(entries) == 0 {
+		t.Fatalf("the %s declared-schema sources are empty, so this run would prove nothing", Name)
+	}
+
+	for _, entry := range entries {
+		content, err := fs.ReadFile(sources, entry.Name())
+		if err != nil {
+			t.Fatalf("reading %s: %v", entry.Name(), err)
+		}
+
+		write(t, filepath.Join(dir, entry.Name()), string(content))
+	}
 }
 
 func TestAMachineThatCannotRunTheSuiteFailsRatherThanSkipping(t *testing.T) {
