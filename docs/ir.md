@@ -73,12 +73,14 @@ here would create fields that can disagree with their own container.
 An integer: `1`, `2`, `3` or `4`. Each is a **superset** of the one before it. Version 2 added
 [`data_copy`](#data_copy), [`data_backfill`](#data_backfill) and
 [`data_transform`](#data_transform); version 3 added [`raw`](#raw)'s `no_transaction`; version 4
-added [`set_comment`](#set_comment). So a consumer that reads 4 reads every document 1, 2 or 3 can
-hold.
+added [`set_comment`](#set_comment), the `comment` a table or column carries, and
+[`add_index`](#add_index)'s `keys`, `where` and `unique`. So a consumer that reads 4 reads every
+document 1, 2 or 3 can hold.
 
 **A producer states the oldest version that carries every operation in the document**: `1` for a
 document of schema operations alone, `2` for one holding a data operation, `3` for one holding a
-`raw` that sets `no_transaction`, `4` for one holding `set_comment`. A version is therefore a
+`raw` that sets `no_transaction`, `4` for one holding `set_comment`, a comment, or an index using
+`keys`, `where` or `unique`. A version is therefore a
 property of an operation's *fields* as well as of its kind. A version-1 document keeps its exact
 bytes, and an engine that reads only 1 keeps reading it. A document stating a version that does
 not carry one of its operations — `irVersion` 1 holding `data_copy`, or `2` holding
@@ -351,15 +353,17 @@ reason. See [§8](#8-reversal).
 |---|---|---|
 | **TableDef** | `columns` (array of Column, at least one), `primary_key` (array of string, omitted when empty), `comment` (string, omitted when none) | `drop_table` |
 | **Column** | as [§6.1](#61-column) | `drop_column` |
-| **ColumnsDef** | `columns` (array of string, at least one, distinct) | `drop_index`, `drop_unique`, `drop_primary_key` |
+| **ColumnsDef** | `columns` (array of string, at least one, distinct) | `drop_unique`, `drop_primary_key` |
+| **IndexDef** | `columns`, `keys`, `where`, `unique`, as on [`add_index`](#add_index) | `drop_index` |
 | **ForeignKeyDef** | `columns`, `references_table`, `references_columns`, `on_delete`, `on_update` | `drop_foreign_key` |
 | **CheckDef** | `expression` (string) | `drop_check` |
 | **ViewDef** | `query` (string) | `create_view`, `drop_view` |
 | **ColumnState** | `type`, `nullable`, `default`, `no_default` — all optional | `alter_column` |
 | **CommentDef** | `comment` (string, omitted where there was none) | `set_comment` |
 
-`ColumnsDef` is shared by index, unique, and primary key because all three are literally a list of
-columns. That is type reuse, not three spellings of one fact.
+`ColumnsDef` is shared by unique and primary key because both are literally a list of columns. That
+is type reuse, not two spellings of one fact. An index is more than its columns since `irVersion` 4,
+so it records an `IndexDef`; one that uses only `columns` is the same JSON as a `ColumnsDef`.
 
 **ColumnState** carries `no_default: true` to record that the column *had no default*, which is a
 different statement from saying nothing about defaults at all. Without it, an `alter_column` that
@@ -400,7 +404,7 @@ The two never appear on the same operation, so the type is always determined by 
 | [`rename_column`](#rename_column) | no | itself, arguments swapped | — |
 | [`alter_column`](#alter_column) | when `type` is present | itself, restoring `from` | ColumnState |
 | [`add_index`](#add_index) | no | `drop_index` | — |
-| [`drop_index`](#drop_index) | no | `add_index` | ColumnsDef |
+| [`drop_index`](#drop_index) | no | `add_index` | IndexDef |
 | [`add_foreign_key`](#add_foreign_key) | no | `drop_foreign_key` | — |
 | [`drop_foreign_key`](#drop_foreign_key) | no | `add_foreign_key` | ForeignKeyDef |
 | [`add_unique`](#add_unique) | no | `drop_unique` | — |
@@ -697,21 +701,48 @@ Setting a default on a column that had none, which is not:
 
 ### `add_index`
 
-Creates a non-unique index. A unique constraint is [`add_unique`](#add_unique) — one schema fact,
-one spelling, so there is no `unique` flag here.
+Creates an index: over columns, over expressions, over some rows only, and unique where
+[`add_unique`](#add_unique) cannot say it.
 
 - **Destructive:** no
-- **Inverse:** `drop_index` naming the same index, carrying no `from`.
+- **Inverse:** `drop_index` naming the same index. It carries no `from` for an index over plain
+  columns, and the index's own `keys`, `where` and `unique` as `from` for one using them, so the
+  drop is ordered and reversed by what it removes.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `table` | string | yes | |
 | `name` | string | yes | |
-| `columns` | array of string | yes | At least one, all distinct. Order is significant. |
+| `columns` | array of string | one of `columns`, `keys` | At least one, all distinct. Order is significant. |
+| `keys` | array of IndexKey | one of `columns`, `keys` | The key's parts in order, each `{"column": …}` or `{"expression": …}`. At least one must be an expression. `irVersion` 4. |
+| `where` | string | no | The rows a partial index covers, in the engine's own SQL. Omitted when it covers every row; never blank. `irVersion` 4. |
+| `unique` | boolean | no | Only alongside `keys` or `where`. Omitted when false. `irVersion` 4. |
 
 ```json
 { "op": "add_index", "table": "users", "name": "idx_users_email", "columns": ["email"] }
 ```
+
+```json
+{
+  "op": "add_index",
+  "table": "users",
+  "name": "uq_users_live_email",
+  "keys": [{ "column": "tenant_id" }, { "expression": "lower(email)" }],
+  "where": "deleted_at IS NULL",
+  "unique": true
+}
+```
+
+Every index has one spelling. A key of plain columns is `columns`, never `keys`, so `keys` must hold
+an expression. A unique key over plain columns that covers every row is a unique constraint, so it
+is [`add_unique`](#add_unique) and `unique` is refused here without `keys` or `where`. A partial or
+expression-keyed unique index has no constraint form on PostgreSQL, which is why it is an index.
+
+`where` and each `expression` are engine SQL embedded as written, like
+[`add_check`](#add_check)'s expression. An engine reports them back in its own spelling, and a
+recorded `from` carries that spelling, which the engine accepts and reads back unchanged. Where an
+engine has no partial indexes (MySQL, MariaDB) or no expression keys (MariaDB), the operation is
+`Unsupported` there with a reason, never built without the field.
 
 `columns` names columns and carries **no prefix length**, and v1 has no field for one. An engine that
 requires a prefix to index a column of some type therefore refuses the operation rather than choosing
@@ -732,7 +763,7 @@ Removes an index. The table's rows are untouched.
 |---|---|---|---|
 | `table` | string | yes | |
 | `name` | string | yes | |
-| `from` | [ColumnsDef](#65-recorded-prior-state--the-from-payloads) | no | The indexed columns. Required for reversal. |
+| `from` | [IndexDef](#65-recorded-prior-state--the-from-payloads) | no | The index's key, predicate and uniqueness. Required for reversal. |
 
 ```json
 {

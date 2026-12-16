@@ -107,7 +107,7 @@ var refusals = map[Kind][]refused{
 	KindDropIndex: {
 		{why: "a required field is empty", op: DropIndex{Table: "users"}, says: "name is required"},
 		{why: "the recorded list repeats", op: DropIndex{
-			Table: "users", Name: "idx", From: &ColumnsDef{Columns: []string{"a", "a"}},
+			Table: "users", Name: "idx", From: &IndexDef{Columns: []string{"a", "a"}},
 		}, says: "more than once"},
 	},
 	KindAddForeignKey: {

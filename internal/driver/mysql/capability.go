@@ -37,6 +37,20 @@ const (
 // redefineStrategy names how this driver achieves a column change, which migr plan displays.
 const redefineStrategy = "column redefinition"
 
+// functionalIndexStrategy names how this driver achieves an expression index, which migr plan displays.
+const functionalIndexStrategy = "functional index"
+
+// The release where MySQL gained functional key parts, and the EXPRESSION column that reads them back.
+//
+// Below it an index over an expression has no spelling at all, and MariaDB has none across its whole
+// range -- it indexes an expression only through a generated column, a different shape the operation
+// set has no field for. So the verdict is MySQL's from this release on, and a refusal everywhere else.
+const (
+	functionalIndexMajor = 8
+	functionalIndexMinor = 0
+	functionalIndexPatch = 13
+)
+
 // The release where MySQL began enforcing a check constraint rather than parsing and discarding it.
 //
 // Below it the syntax is accepted, the constraint does not exist, and the migration reports success --
@@ -130,10 +144,19 @@ func (f serverFacts) verdict(op ir.Operation) capability.Verdict {
 	}
 
 	if errors.Is(err, driver.ErrNeedsSession) {
-		return capability.Emulated(redefineStrategy, f.lockImpact(op))
+		return capability.Emulated(emulationStrategy(op), f.lockImpact(op))
 	}
 
 	return referencing(op, f.dependOnTable(op, capability.Native(f.lockImpact(op))))
+}
+
+// emulationStrategy names how this driver carries out an operation it compiles against the database.
+func emulationStrategy(op ir.Operation) string {
+	if _, ok := op.(ir.AddIndex); ok {
+		return functionalIndexStrategy
+	}
+
+	return redefineStrategy
 }
 
 // checkServer reports what this server will not do, by its release and by how it is configured.
@@ -174,9 +197,29 @@ func (v serverVersion) checkVersion(op ir.Operation) string {
 		return v.checkDropConstraint()
 	case ir.RenameColumn:
 		return v.checkRenameColumn()
+	case ir.AddIndex:
+		return v.checkFunctionalIndex(o)
 	default:
 		return ""
 	}
+}
+
+// checkFunctionalIndex reports a server that cannot build an index keyed on an expression.
+func (v serverVersion) checkFunctionalIndex(op ir.AddIndex) string {
+	if len(op.Keys) == 0 ||
+		v.AtLeastPatch(MySQL, functionalIndexMajor, functionalIndexMinor, functionalIndexPatch) {
+		return ""
+	}
+
+	if v.variant == MariaDB {
+		return fmt.Sprintf("index %q keys on an expression, which MySQL builds as a functional key "+
+			"part and MariaDB has no form of: it indexes an expression only through a generated "+
+			"column, a different shape the operation set has no field for", op.Name)
+	}
+
+	return fmt.Sprintf("index %q keys on an expression, a functional key part MySQL gained in "+
+		"%d.%d.%d and this server is %s", op.Name, functionalIndexMajor, functionalIndexMinor,
+		functionalIndexPatch, v)
 }
 
 // checkColumnDefaults reports a table whose columns need a default syntax this server does not have.

@@ -248,7 +248,7 @@ func TestDropsReverseExactlyWhenPriorStateIsRecorded(t *testing.T) {
 		},
 		{
 			name: "drop_index",
-			op:   DropIndex{Table: "users", Name: "idx", From: &ColumnsDef{Columns: []string{"email"}}},
+			op:   DropIndex{Table: "users", Name: "idx", From: &IndexDef{Columns: []string{"email"}}},
 			want: AddIndex{Table: "users", Name: "idx", Columns: []string{"email"}},
 		},
 		{

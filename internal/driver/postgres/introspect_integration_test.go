@@ -224,6 +224,213 @@ func TestASequenceDefaultIsEngineTextAndIsMarked(t *testing.T) {
 	})
 }
 
+func TestPartialAndExpressionIndexesReadBackAndRoundTrip(t *testing.T) {
+	shapes := []struct {
+		name string
+		add  ir.AddIndex
+	}{
+		{"partial", ir.AddIndex{Table: "users", Name: "idx_live",
+			Columns: []string{"email"}, Where: "created_at IS NOT NULL"}},
+		{"expression", ir.AddIndex{Table: "users", Name: "idx_lower",
+			Keys: []ir.IndexKey{{Column: "id"}, {Expression: "lower(email)"}}}},
+		{"unique_partial", ir.AddIndex{Table: "users", Name: "uq_live",
+			Columns: []string{"email"}, Where: "created_at IS NOT NULL", Unique: true}},
+		{"unique_expression", ir.AddIndex{Table: "users", Name: "uq_lower",
+			Keys: []ir.IndexKey{{Expression: "lower(email)"}}, Unique: true}},
+	}
+
+	for _, shape := range shapes {
+		t.Run(shape.name, func(t *testing.T) {
+			eachMajor(t, func(t *testing.T, session *pgConn) {
+				roundTripIndex(t, session, shape.add)
+			})
+		})
+	}
+}
+
+// roundTripIndex builds one index shape, reads it back, drops it with a recorded from, and rebuilds it.
+func roundTripIndex(t *testing.T, session *pgConn, add ir.AddIndex) {
+	t.Helper()
+
+	apply(t, session, ir.Operations{indexFixtureTable(t), add})
+
+	built := describeSchema(t, session)
+	index := indexNamed(t, introspect(t, session), "users", add.Name)
+	assertIndexShape(t, index, add)
+
+	drop := ir.DropIndex{Table: "users", Name: add.Name, From: indexDefOf(index)}
+	apply(t, session, ir.Operations{drop})
+
+	if left := tableIn(t, introspect(t, session), "users").Indexes; len(left) != 0 {
+		t.Fatalf("dropping the index left %+v behind", left)
+	}
+
+	apply(t, session, ir.Operations{reverse(t, drop)})
+
+	if rebuilt := describeSchema(t, session); rebuilt != built {
+		t.Errorf("rebuilding from the recorded from did not reach the schema it was dropped from:\n"+
+			"--- built\n%s--- rebuilt\n%s", built, rebuilt)
+	}
+}
+
+// indexFixtureTable is the table every index shape is built over, with a column each shape's key names.
+func indexFixtureTable(t *testing.T) ir.CreateTable {
+	t.Helper()
+
+	return ir.CreateTable{Table: "users", PrimaryKey: []string{"id"}, Columns: []ir.Column{
+		{Name: "id", Type: probeType(t, "uuid")},
+		{Name: "email", Type: probeType(t, "string(255)")},
+		{Name: "created_at", Type: probeType(t, "timestamptz"), Nullable: true},
+	}}
+}
+
+// indexNamed returns the index of a table by name, failing the test when the table does not carry it.
+func indexNamed(t *testing.T, snapshot *schema.Snapshot, table, name string) schema.Index {
+	t.Helper()
+
+	for _, index := range tableIn(t, snapshot, table).Indexes {
+		if index.Name == name {
+			return index
+		}
+	}
+
+	t.Fatalf("table %q carries no index %q", table, name)
+
+	return schema.Index{}
+}
+
+// assertIndexShape holds a read-back index to the shape its add declared, less the engine's own text.
+func assertIndexShape(t *testing.T, index schema.Index, add ir.AddIndex) {
+	t.Helper()
+
+	if index.Beyond != nil {
+		t.Errorf("a representable index is marked beyond: %s", index.Beyond.Detail)
+	}
+
+	if index.Unique != add.Unique {
+		t.Errorf("index unique reads back %v, want %v", index.Unique, add.Unique)
+	}
+
+	if (add.Where != "") != (index.Where != "") {
+		t.Errorf("index where reads back %q, want a predicate present=%v", index.Where, add.Where != "")
+	}
+
+	if len(add.Keys) > 0 {
+		assertExpressionKey(t, index, add)
+
+		return
+	}
+
+	if len(index.Keys) != 0 {
+		t.Errorf("a column index reads back with expression keys %+v", index.Keys)
+	}
+
+	if strings.Join(index.Columns, ",") != strings.Join(add.Columns, ",") {
+		t.Errorf("index columns read back %v, want %v", index.Columns, add.Columns)
+	}
+}
+
+// assertExpressionKey holds an expression index's read-back key to the parts its add named, in order.
+func assertExpressionKey(t *testing.T, index schema.Index, add ir.AddIndex) {
+	t.Helper()
+
+	if len(index.Columns) != 0 {
+		t.Errorf("an expression index reads back with plain columns %v", index.Columns)
+	}
+
+	if len(index.Keys) != len(add.Keys) {
+		t.Fatalf("index key reads back %d parts, want %d", len(index.Keys), len(add.Keys))
+	}
+
+	for at, key := range add.Keys {
+		read := index.Keys[at]
+
+		if key.Column != "" && read.Column != key.Column {
+			t.Errorf("key part %d reads back column %q, want %q", at, read.Column, key.Column)
+		}
+
+		if key.Expression != "" && read.Expression == "" {
+			t.Errorf("key part %d reads back no expression text", at)
+		}
+	}
+}
+
+// indexDefOf records an introspected index as the differ would, in the engine's own text.
+func indexDefOf(index schema.Index) *ir.IndexDef {
+	def := &ir.IndexDef{Where: index.Where, Unique: index.Unique}
+
+	if len(index.Keys) == 0 {
+		def.Columns = index.Columns
+
+		return def
+	}
+
+	keys := make([]ir.IndexKey, len(index.Keys))
+	for at, key := range index.Keys {
+		keys[at] = ir.IndexKey{Column: key.Column, Expression: key.Expression}
+	}
+
+	def.Keys = keys
+
+	return def
+}
+
+func TestIndexAttributesNoOperationCarriesAreMarkedBeyond(t *testing.T) {
+	eachMajor(t, func(t *testing.T, session *pgConn) {
+		exec(t, session, `CREATE TABLE "t" ("a" text, "b" text)`)
+
+		for _, ddl := range []string{
+			`CREATE INDEX "ix_gin" ON "t" USING gin (to_tsvector('english', "a"))`,
+			`CREATE INDEX "ix_hash" ON "t" USING hash (lower("a"))`,
+			`CREATE INDEX "ix_opclass" ON "t" ("a" text_pattern_ops)`,
+			`CREATE INDEX "ix_collate" ON "t" (("a" || "b") COLLATE "C")`,
+			`CREATE INDEX "ix_nulls" ON "t" ("a" NULLS FIRST)`,
+			`CREATE UNIQUE INDEX "ix_nnd" ON "t" ("a") NULLS NOT DISTINCT`,
+		} {
+			exec(t, session, ddl)
+		}
+
+		snapshot := introspect(t, session)
+
+		for _, want := range []struct{ name, says string }{
+			{"ix_gin", "gin access method"},
+			{"ix_hash", "hash access method"},
+			{"ix_opclass", "operator class"},
+			{"ix_collate", "collation"},
+			{"ix_nulls", "NULLs against the default"},
+		} {
+			index := indexNamed(t, snapshot, "t", want.name)
+			if index.Beyond == nil || !strings.Contains(index.Beyond.Detail, want.says) {
+				t.Errorf("%s is marked %v, which does not say %q", want.name, index.Beyond, want.says)
+			}
+		}
+
+		assertNullsNotDistinctUnique(t, tableIn(t, snapshot, "t"))
+
+		t.Log("Each of these reads back as a plain index now that the shapes are representable, so")
+		t.Log("a differ would drop and rebuild a weaker one unless the attribute keeps it beyond.")
+	})
+}
+
+// assertNullsNotDistinctUnique holds the one unique index to the marker its weaker inverse needs.
+func assertNullsNotDistinctUnique(t *testing.T, table schema.Table) {
+	t.Helper()
+
+	for _, unique := range table.Uniques {
+		if unique.Name != "ix_nnd" {
+			continue
+		}
+
+		if unique.Beyond == nil || !strings.Contains(unique.Beyond.Detail, "NULLS NOT DISTINCT") {
+			t.Errorf("ix_nnd is marked %v, which does not say NULLS NOT DISTINCT", unique.Beyond)
+		}
+
+		return
+	}
+
+	t.Errorf("ix_nnd is not reported as a unique of %q at all", table.Name)
+}
+
 func TestAUniqueConstraintAndAUniqueIndexAreBothReportedAsConstraints(t *testing.T) {
 	eachMajor(t, func(t *testing.T, session *pgConn) {
 		apply(t, session, ir.Operations{
@@ -387,7 +594,6 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 			{"column:id", "identity"},
 			{"column:gen", "generated"},
 			{"column:shouty", "collation"},
-			{"index:idx_partial", "partial index"},
 			{"index:idx_desc", "descending order"},
 			{"view:counted", "materialized"},
 		} {
@@ -403,9 +609,10 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 			}
 		}
 
-		carrier := tableIn(t, snapshot, "beyond")
-		if carrier.Beyond == nil || !strings.Contains(carrier.Beyond.Detail, "idx_expr") {
-			t.Errorf("an index over an expression is not named on its table: %v", carrier.Beyond)
+		for _, name := range []string{"idx_partial", "idx_expr"} {
+			if index := indexNamed(t, snapshot, "beyond", name); index.Beyond != nil {
+				t.Errorf("%s is representable now, yet marked %q", name, index.Beyond.Detail)
+			}
 		}
 
 		for _, key := range tableIn(t, snapshot, "deferred").ForeignKeys {

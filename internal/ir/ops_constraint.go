@@ -2,11 +2,19 @@ package ir
 
 import "fmt"
 
-// AddIndex creates a non-unique index. A unique constraint is AddUnique.
+// AddIndex creates an index: partial, over expressions or unique where that is more than AddUnique says.
 type AddIndex struct {
-	Table   string   `json:"table"`
-	Name    string   `json:"name"`
-	Columns []string `json:"columns"`
+	Table   string     `json:"table"`
+	Name    string     `json:"name"`
+	Columns []string   `json:"columns,omitempty"`
+	Keys    []IndexKey `json:"keys,omitempty"`
+	Where   string     `json:"where,omitempty"`
+	Unique  bool       `json:"unique,omitempty"`
+}
+
+// Def returns what the index is besides its name and table.
+func (o AddIndex) Def() IndexDef {
+	return IndexDef{Columns: o.Columns, Keys: o.Keys, Where: o.Where, Unique: o.Unique}
 }
 
 // Kind returns the operation's discriminator.
@@ -17,7 +25,13 @@ func (o AddIndex) Destructive() bool { return false }
 
 // Reverse returns the operation that undoes this one.
 func (o AddIndex) Reverse() (Operation, error) {
-	return DropIndex{Table: o.Table, Name: o.Name}, nil
+	if !o.Def().extended() {
+		return DropIndex{Table: o.Table, Name: o.Name}, nil
+	}
+
+	def := o.Def()
+
+	return DropIndex{Table: o.Table, Name: o.Name, From: &def}, nil
 }
 
 func (o AddIndex) isOperation() {}
@@ -29,16 +43,20 @@ func (o AddIndex) MarshalJSON() ([]byte, error) {
 	return marshalOp(KindAddIndex, alias(o))
 }
 
-// Validate reports whether the operation names a table, an index, and its columns.
+// Validate reports whether the operation names a table, an index, and a key it can be built over.
 func (o AddIndex) Validate() error {
-	return validateNamedColumns(o.Table, o.Name, o.Columns)
+	if err := validateNamed(o.Table, o.Name); err != nil {
+		return err
+	}
+
+	return o.Def().Validate()
 }
 
 // DropIndex removes an index, which rebuilds from the table without data loss.
 type DropIndex struct {
-	Table string      `json:"table"`
-	Name  string      `json:"name"`
-	From  *ColumnsDef `json:"from,omitempty"`
+	Table string    `json:"table"`
+	Name  string    `json:"name"`
+	From  *IndexDef `json:"from,omitempty"`
 }
 
 // Kind returns the operation's discriminator.
@@ -53,7 +71,8 @@ func (o DropIndex) Reverse() (Operation, error) {
 		return nil, missingFrom(KindDropIndex, "index definition")
 	}
 
-	return AddIndex{Table: o.Table, Name: o.Name, Columns: o.From.Columns}, nil
+	return AddIndex{Table: o.Table, Name: o.Name, Columns: o.From.Columns, Keys: o.From.Keys,
+		Where: o.From.Where, Unique: o.From.Unique}, nil
 }
 
 func (o DropIndex) isOperation() {}
@@ -71,7 +90,15 @@ func (o DropIndex) Validate() error {
 		return err
 	}
 
-	return o.From.Validate()
+	if o.From == nil {
+		return nil
+	}
+
+	if err := o.From.Validate(); err != nil {
+		return fmt.Errorf("from: %w", err)
+	}
+
+	return nil
 }
 
 // AddForeignKey adds a foreign key from one table's columns to another's.

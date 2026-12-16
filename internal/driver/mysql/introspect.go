@@ -45,8 +45,14 @@ const (
 		"WHERE k.TABLE_SCHEMA = DATABASE() AND k.TABLE_NAME NOT IN (?, ?, ?, ?, ?, ?, ?, ?) " +
 		"ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION"
 
-	indexesQuery = "SELECT TABLE_NAME, INDEX_NAME, coalesce(COLUMN_NAME, ''), NON_UNIQUE, " +
-		"coalesce(COLLATION, ''), coalesce(SUB_PART, 0) " +
+	indexesWithExpression = "SELECT TABLE_NAME, INDEX_NAME, coalesce(COLUMN_NAME, ''), NON_UNIQUE, " +
+		"coalesce(COLLATION, ''), coalesce(SUB_PART, 0), coalesce(EXPRESSION, '') " +
+		"FROM information_schema.STATISTICS " +
+		"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME NOT IN (?, ?, ?, ?, ?, ?, ?, ?) " +
+		"ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX"
+
+	indexesWithoutExpression = "SELECT TABLE_NAME, INDEX_NAME, coalesce(COLUMN_NAME, ''), NON_UNIQUE, " +
+		"coalesce(COLLATION, ''), coalesce(SUB_PART, 0), '' " +
 		"FROM information_schema.STATISTICS " +
 		"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME NOT IN (?, ?, ?, ?, ?, ?, ?, ?) " +
 		"ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX"

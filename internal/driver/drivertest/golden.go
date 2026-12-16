@@ -71,16 +71,31 @@ func (s Suite) check(ops []ir.Operation, updating bool) []string {
 		return []string{err.Error()}
 	}
 
+	var variants []Variant
 	if len(ops) == 0 {
-		ops = Operations(s.Driver)
+		ops, variants = Operations(s.Driver), Variants()
 	}
 
 	problems := checkCoverage(ops)
 	for _, op := range ops {
-		problems = append(problems, s.checkOperation(root, op, updating)...)
+		problems = append(problems, s.checkOperation(root, goldenName(op, ""), op, updating)...)
 	}
 
-	return append(problems, s.checkOrphans(root, ops)...)
+	for _, variant := range variants {
+		problems = append(problems,
+			s.checkOperation(root, goldenName(variant.Op, variant.Label), variant.Op, updating)...)
+	}
+
+	return append(problems, s.checkOrphans(root, ops, variants)...)
+}
+
+// goldenName names an operation's golden file, a variant's label set between its kind and the extension.
+func goldenName(op ir.Operation, label string) string {
+	if label == "" {
+		return op.Kind().String() + extension
+	}
+
+	return op.Kind().String() + "." + label + extension
 }
 
 // checkSuite reports a suite that cannot compile anything before it reaches the filesystem.
@@ -146,8 +161,8 @@ func describeCoverage(kind ir.Kind, count int) string {
 }
 
 // checkOperation compiles one operation and records or compares it, as the mode requires.
-func (s Suite) checkOperation(root string, op ir.Operation, updating bool) []string {
-	rel := path.Join(s.Driver, op.Kind().String()+extension)
+func (s Suite) checkOperation(root, name string, op ir.Operation, updating bool) []string {
+	rel := path.Join(s.Driver, name)
 
 	if err := op.Validate(); err != nil {
 		return []string{fmt.Sprintf("%s: the fixture is not a well-formed operation: %v", rel, err)}
@@ -361,10 +376,14 @@ func record(root, rel, compiled string) []string {
 }
 
 // checkOrphans reports golden files no operation claims, which is what a renamed op leaves.
-func (s Suite) checkOrphans(root string, ops []ir.Operation) []string {
-	claimed := make(map[string]bool, len(ops))
+func (s Suite) checkOrphans(root string, ops []ir.Operation, variants []Variant) []string {
+	claimed := make(map[string]bool, len(ops)+len(variants))
 	for _, op := range ops {
-		claimed[op.Kind().String()+extension] = true
+		claimed[goldenName(op, "")] = true
+	}
+
+	for _, variant := range variants {
+		claimed[goldenName(variant.Op, variant.Label)] = true
 	}
 
 	entries, err := fs.ReadDir(os.DirFS(root), s.Driver)

@@ -15,7 +15,8 @@ import (
 // addIndex folds an index onto the table it names.
 func (f *folder) addIndex(at int32, op ir.AddIndex) {
 	f.rewrite(at, op.Kind(), op.Table, func(table schema.Table) (schema.Table, string) {
-		if problem := coverable(table, op.Columns); problem != "" {
+		built := projectedIndex(op)
+		if problem := coverable(table, built.Covered()); problem != "" {
 			return table, problem
 		}
 
@@ -23,11 +24,20 @@ func (f *folder) addIndex(at int32, op ir.AddIndex) {
 			return table, fmt.Sprintf("it already carries an index %q", op.Name)
 		}
 
-		table.Indexes = append(table.Indexes,
-			schema.Index{Name: op.Name, Columns: op.Columns})
+		table.Indexes = append(table.Indexes, built)
 
 		return table, ""
 	})
+}
+
+// projectedIndex renders an add_index as a snapshot holds the index it creates.
+func projectedIndex(op ir.AddIndex) schema.Index {
+	var keys []schema.IndexKey
+	for _, key := range op.Keys {
+		keys = append(keys, schema.IndexKey{Column: key.Column, Expression: key.Expression})
+	}
+
+	return schema.Index{Name: op.Name, Columns: op.Columns, Keys: keys, Where: op.Where, Unique: op.Unique}
 }
 
 // dropIndex folds an index off the table it names.

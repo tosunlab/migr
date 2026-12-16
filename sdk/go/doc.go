@@ -49,6 +49,16 @@
 // operation, not a create followed by a set_comment. The TypeScript SDK spells the two
 // comment and commented, which its type system forces apart where Go's method set does not.
 //
+// AddIndex takes columns and is qualified by Where (a partial index's predicate, in the
+// engine's own SQL) and Unique. AddIndexOn takes key parts instead -- Key for a column,
+// Expr for an expression -- for an index with an expression in its key. A key of only
+// columns is spelled columns, never keys, so AddIndexOn canonicalises one back to AddIndex's
+// form; a unique index over plain columns covering every row is AddUnique, not AddIndex.
+//
+// DropIndex's Was records what the index was, and takes either an IndexDef or the Columns an
+// older migration wrote: a migration generated before irVersion 4 spells it Was(migr.Columns(...)),
+// and an applied migration builds forever, so both spell the same recorded columns.
+//
 // The structs the builder produces are exported and can be constructed by hand, and
 // Schema.Apply takes them directly. The builder is sugar over that, never a second path:
 // a chain and the operation written out emit the same bytes.

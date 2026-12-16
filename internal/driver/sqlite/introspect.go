@@ -27,8 +27,10 @@ const (
 
 	indexListQuery = `SELECT name, "unique", origin, partial FROM pragma_index_list(?)`
 
-	indexColumnsQuery = `SELECT coalesce(name, ''), cid, "desc" FROM pragma_index_xinfo(?) ` +
+	indexColumnsQuery = `SELECT coalesce(name, ''), cid, "desc", coll FROM pragma_index_xinfo(?) ` +
 		`WHERE key = 1 ORDER BY seqno`
+
+	indexSQLQuery = `SELECT coalesce(sql, '') FROM sqlite_master WHERE type = 'index' AND name = ?`
 
 	foreignKeysQuery = `SELECT id, "table", "from", coalesce("to", ''), on_update, on_delete ` +
 		`FROM pragma_foreign_key_list(?) ORDER BY id, seq`

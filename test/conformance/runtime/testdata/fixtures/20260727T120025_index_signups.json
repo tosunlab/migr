@@ -1,0 +1,10 @@
+{
+  "up": [
+    {"op":"add_index","table":"people","name":"uq_people_live_email","columns":["email"],"where":"deleted_at IS NULL","unique":true},
+    {"op":"add_index","table":"people","name":"idx_people_lower_email","keys":[{"column":"id"},{"expression":"lower(email)"}]}
+  ],
+  "down": [
+    {"op":"drop_index","table":"people","name":"idx_people_lower_email","from":{"keys":[{"column":"id"},{"expression":"lower(email)"}]}},
+    {"op":"drop_index","table":"people","name":"uq_people_live_email","from":{"columns":["email"],"where":"deleted_at IS NULL","unique":true}}
+  ]
+}

@@ -1,6 +1,10 @@
 package fold
 
-import "github.com/tosunlab/migr/internal/schema"
+import (
+	"slices"
+
+	"github.com/tosunlab/migr/internal/schema"
+)
 
 // Three things in a snapshot are engine text and a projection has never seen an engine,
 // so it holds what the migration wrote and the database holds what the server made of it. Measured
@@ -44,11 +48,28 @@ func Comparable(live, desired schema.Snapshot) schema.Snapshot {
 		}
 
 		table.Checks = sharedChecks(table.Checks, from.Checks)
+		table.Indexes = sharedIndexes(table.Indexes, from.Indexes)
 
 		return table
 	})
 
 	return held.Canonical()
+}
+
+// sharedIndexes returns one table's indexes with the engine text of every one the live table holds in the same shape taken from it.
+func sharedIndexes(held, reference []schema.Index) []schema.Index {
+	return mapped(held, func(index schema.Index) schema.Index {
+		for _, from := range reference {
+			if from.Name == index.Name && from.SameShape(index) {
+				index.Where = from.Where
+				index.Keys = slices.Clone(from.Keys)
+
+				break
+			}
+		}
+
+		return index
+	})
 }
 
 // sharedChecks returns one table's checks with every expression the live table also names taken from it.

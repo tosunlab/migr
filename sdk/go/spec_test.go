@@ -443,7 +443,7 @@ func fieldRow(line string, number int) (field, bool) {
 	}
 
 	required := strings.TrimSpace(strings.ReplaceAll(cells[2], "*", ""))
-	if required != "yes" && required != "no" {
+	if required != "yes" && required != "no" && !strings.HasPrefix(required, "one of") {
 		return field{}, false
 	}
 

@@ -503,7 +503,6 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 		{"column:stored", "stored generated"},
 		{"column:shouty", "COLLATE"},
 		{"column:id", "AUTOINCREMENT"},
-		{"index:idx_partial", "partial index"},
 		{"index:idx_desc", "descending order"},
 		{"table:", "WITHOUT ROWID"},
 		{"foreign_key:fk_deferred", "DEFERRABLE"},
@@ -520,24 +519,24 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 		}
 	}
 
-	expression := tableIn(t, snapshot, "beyond")
-	if expression.Beyond == nil || !strings.Contains(expression.Beyond.Detail, "idx_expr") {
-		t.Errorf("an index over an expression is not named on its table: %v", expression.Beyond)
-		t.Log("schema.Index holds columns, and an expression is not one, so the index cannot be")
-		t.Log("reported as an index at all -- it is named on the table's own marker instead.")
+	beyond := tableIn(t, snapshot, "beyond")
+	shapes := make(map[string]schema.Index, len(beyond.Indexes))
+	for _, index := range beyond.Indexes {
+		shapes[index.Name] = index
 	}
 
-	for _, index := range expression.Indexes {
-		if index.Name == "idx_expr" || index.Name == "idx_mixed" {
-			t.Errorf("index %q is reported as an index over columns", index.Name)
-			t.Log("idx_mixed covers a column and an expression, so reporting the column half of")
-			t.Log("it would be an index a differ could act on that is not the index that exists.")
+	if partial := shapes["idx_partial"]; partial.Where == "" || len(partial.Columns) != 1 || partial.Beyond != nil {
+		t.Errorf("a partial index over a column reads back as %+v, want its predicate in Where "+
+			"and nothing beyond", partial)
+		t.Log("partial is a shape the operation set now expresses, so it is reported rather than")
+		t.Log("named on the table's own marker as something no operation can create.")
+	}
+
+	for _, name := range []string{"idx_expr", "idx_mixed"} {
+		if shape := shapes[name]; len(shape.Keys) == 0 || shape.Beyond != nil {
+			t.Errorf("expression index %q reads back as %+v, want its key in Keys and nothing beyond",
+				name, shape)
 		}
-	}
-
-	if !strings.Contains(expression.Beyond.Detail, "idx_mixed") {
-		t.Errorf("an index covering a column and an expression is not named on its table: %v",
-			expression.Beyond)
 	}
 }
 

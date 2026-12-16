@@ -4,7 +4,62 @@ import (
 	"testing"
 
 	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/ir"
 )
+
+func TestALeftoverIndexMatchesTheShapeItsOperationBuilds(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		def         ir.IndexDef
+		columns     []string
+		expressions []bool
+		want        bool
+	}{
+		{"plain columns match", ir.IndexDef{Columns: []string{"a", "b"}},
+			[]string{"a", "b"}, []bool{false, false}, true},
+		{"a different column does not", ir.IndexDef{Columns: []string{"a"}},
+			[]string{"b"}, []bool{false}, false},
+		{"an expression position matches by position, not by text",
+			ir.IndexDef{Keys: []ir.IndexKey{{Column: "a"}, {Expression: "lower(b)"}}},
+			[]string{"a", ""}, []bool{false, true}, true},
+		{"a column where an expression is expected does not",
+			ir.IndexDef{Keys: []ir.IndexKey{{Expression: "lower(a)"}}},
+			[]string{"a"}, []bool{false}, false},
+		{"a shorter key does not", ir.IndexDef{Columns: []string{"a", "b"}},
+			[]string{"a"}, []bool{false}, false},
+	} {
+		if got := sameKey(tc.def, tc.columns, tc.expressions); got != tc.want {
+			t.Errorf("%s: sameKey = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	t.Log("The catalog normalizes an expression it stores, so its text never equals the author's;")
+	t.Log("the key is matched by its columns and which positions are expressions, and the unique")
+	t.Log("index name a repair looked up already identifies the index.")
+}
+
+func TestBuiltDefReadsWhatEachAddBuilds(t *testing.T) {
+	for _, tc := range []struct {
+		op     ir.Operation
+		unique bool
+		builds bool
+	}{
+		{ir.AddIndex{Table: "t", Columns: []string{"a"}}, false, true},
+		{ir.AddIndex{Table: "t", Keys: []ir.IndexKey{{Expression: "lower(a)"}}, Unique: true}, true, true},
+		{ir.AddUnique{Table: "t", Columns: []string{"a"}}, true, true},
+		{ir.AddPrimaryKey{Table: "t", Columns: []string{"a"}}, true, true},
+		{ir.DropIndex{Table: "t", Name: "i"}, false, false},
+	} {
+		def, table, builds := builtDef(tc.op)
+		if builds != tc.builds {
+			t.Errorf("%s: builds = %v, want %v", tc.op.Kind(), builds, tc.builds)
+		}
+
+		if builds && (table != "t" || def.Unique != tc.unique) {
+			t.Errorf("%s: read table %q unique %v", tc.op.Kind(), table, def.Unique)
+		}
+	}
+}
 
 func TestAConcurrentStatementIsReadForTheIndexItTouches(t *testing.T) {
 	for sql, want := range map[string]struct {

@@ -21,11 +21,14 @@ import type {
   ColumnState,
   ColumnsDef,
   ForeignKeyDef,
+  IndexDef,
+  IndexKey,
   TableDef,
   ViewDef,
 } from "./define.ts";
 import type {
   AddForeignKey,
+  AddIndex,
   AlterColumn,
   CopyColumn,
   CreateTable,
@@ -102,10 +105,12 @@ export interface TableChain {
   renameColumn(from: string, to: string): TableChain;
   /** Changes a column's type, nullability, or default; at least one is required. */
   alterColumn(name: string): AlterChange;
-  /** Creates a non-unique index over the given columns. */
-  addIndex(name: string, ...columns: string[]): TableChain;
+  /** Creates an index over the given columns, which where and unique qualify. */
+  addIndex(name: string, ...columns: string[]): IndexChange;
+  /** Creates an index over key parts, each key or expr, which where and unique qualify. */
+  addIndexOn(name: string, ...keys: IndexKey[]): IndexChange;
   /** Removes an index, which was makes reversible. */
-  dropIndex(name: string): Recorded<ColumnsDef>;
+  dropIndex(name: string): Recorded<IndexDef>;
   /** References another table's columns, which onDelete and onUpdate qualify. */
   addForeignKey(
     name: string,
@@ -155,6 +160,14 @@ export interface CommentChange extends TableChain {
   was(prior: string): TableChain;
   /** Records that there was no comment before, which is what inverts setting one. */
   wasNone(): TableChain;
+}
+
+/** IndexChange is an index being added, and the predicate and uniqueness it may carry. */
+export interface IndexChange extends TableChain {
+  /** Makes the index partial, covering only the rows its predicate (engine SQL) selects. */
+  where(predicate: string): IndexChange;
+  /** Makes the index reject duplicates, which over plain columns covering every row is addUnique. */
+  unique(): IndexChange;
 }
 
 /** ColumnChange is a column being added to an existing table, and the modifiers it accepts. */
@@ -258,6 +271,45 @@ export function columns(...names: string[]): ColumnsDef {
   return { columns: names };
 }
 
+/** key names a column part of an index key, which an expression index lists among its parts. */
+export function key(column: string): IndexKey {
+  return { column };
+}
+
+/** expr names an expression part of an index key, written in the engine's own SQL. */
+export function expr(expression: string): IndexKey {
+  return { expression };
+}
+
+/** indexChange returns the predicate and uniqueness an index being added may carry. */
+function indexChange(chain: TableChain, op: AddIndex): IndexChange {
+  const change: IndexChange = extend(chain, {
+    where: (predicate: string): IndexChange => {
+      op.where = predicate;
+
+      return change;
+    },
+    unique: (): IndexChange => {
+      op.unique = true;
+
+      return change;
+    },
+  });
+
+  return change;
+}
+
+/** canonicaliseKeys spells a key of only columns as columns, so every index has one spelling. */
+function canonicaliseKeys(op: AddIndex, keys: IndexKey[]): void {
+  if (keys.some((part) => part.expression !== undefined)) {
+    op.keys = keys;
+
+    return;
+  }
+
+  op.columns = keys.map((part) => part.column ?? "");
+}
+
 /** extend returns a view of one chain that carries its own modifiers, as Go's embedding does. */
 function extend<P extends object, E extends object>(chain: P, modifiers: E): P & E {
   return Object.assign(Object.create(chain) as P, modifiers);
@@ -330,15 +382,23 @@ export function tableChain(build: Builder): TableChain {
       return alterChange(chain, op);
     },
     addIndex: (name: string, ...over: string[]) => {
-      build.add({ op: "add_index", table: build.name, name, columns: over });
+      const op: AddIndex = { op: "add_index", table: build.name, name, columns: over };
+      build.add(op);
 
-      return chain;
+      return indexChange(chain, op);
+    },
+    addIndexOn: (name: string, ...keys: IndexKey[]) => {
+      const op: AddIndex = { op: "add_index", table: build.name, name };
+      canonicaliseKeys(op, keys);
+      build.add(op);
+
+      return indexChange(chain, op);
     },
     dropIndex: (name: string) => {
       const op: DropIndex = { op: "drop_index", table: build.name, name };
       build.add(op);
 
-      return recorded<ColumnsDef>(chain, (prior) => {
+      return recorded<IndexDef>(chain, (prior) => {
         op.from = prior;
       });
     },

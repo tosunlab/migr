@@ -71,7 +71,7 @@ func renderedConstraints(table Table) []string {
 
 	for _, index := range table.Indexes {
 		lines = append(lines, line("index", named(table.Name, index.Name),
-			columns(index.Columns)+unique(index.Unique), index.Beyond))
+			indexKey(index)+unique(index.Unique)+predicate(index.Where), index.Beyond))
 	}
 
 	for _, one := range table.Uniques {
@@ -137,6 +137,33 @@ func named(table, name string) string {
 	}
 
 	return table + " " + name
+}
+
+// indexKey renders an index's key, an expression part quoted so it is never read as a column's name.
+func indexKey(index Index) string {
+	if len(index.Keys) == 0 {
+		return columns(index.Columns)
+	}
+
+	parts := make([]string, 0, len(index.Keys))
+	for _, key := range index.Keys {
+		if key.Column != "" {
+			parts = append(parts, key.Column)
+		} else {
+			parts = append(parts, quoted(key.Expression))
+		}
+	}
+
+	return columns(parts)
+}
+
+// predicate renders the rows a partial index covers, and nothing for one covering every row.
+func predicate(where string) string {
+	if where == "" {
+		return ""
+	}
+
+	return " where " + quoted(where)
 }
 
 // columns renders an ordered column list, the order being part of every element that has one.

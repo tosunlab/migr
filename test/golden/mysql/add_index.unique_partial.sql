@@ -1,0 +1,1 @@
+-- migr:unsupported add_index: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted

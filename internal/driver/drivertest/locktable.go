@@ -55,9 +55,26 @@ func variantsOf(op ir.Operation) []LockCase {
 		replacing.OrReplace = true
 
 		return []LockCase{{Label: "create_view", Op: o}, {Label: "create_view, or replace", Op: replacing}}
+	case ir.AddIndex:
+		return addIndexVariants(o)
 	default:
 		return []LockCase{{Label: op.Kind().String(), Op: op}}
 	}
+}
+
+// addIndexVariants are the plain index and every shape an engine may build, cost or refuse on its own.
+func addIndexVariants(o ir.AddIndex) []LockCase {
+	cases := []LockCase{{Label: "add_index", Op: o}}
+
+	for _, variant := range Variants() {
+		if variant.Op.Kind() == ir.KindAddIndex {
+			cases = append(cases, LockCase{
+				Label: "add_index, " + strings.ReplaceAll(variant.Label, "_", " "), Op: variant.Op,
+			})
+		}
+	}
+
+	return cases
 }
 
 // addColumnVariants are the three defaults whose cost differs: none, a constant, and one evaluated per row.

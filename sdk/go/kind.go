@@ -69,8 +69,8 @@ func (k Kind) Since() int {
 // noTransactionSince is the irVersion that first carries raw's no_transaction.
 const noTransactionSince = 3
 
-// commentSince is the irVersion that first carries a comment, inline or through set_comment.
-const commentSince = 4
+// fieldsSince4 is the irVersion that first carries comments and an index's keys, where and unique.
+const fieldsSince4 = 4
 
 // since returns the oldest irVersion that carries one operation, which a field can raise above its kind's.
 func since(op Operation) int {
@@ -85,11 +85,39 @@ func since(op Operation) int {
 		}
 	}
 
-	if carriesComment(op) {
-		return commentSince
+	if raisedTo4(op) != "" {
+		return fieldsSince4
 	}
 
 	return op.Kind().Since()
+}
+
+// raisedTo4 names what an operation of an older kind carries that irVersion 4 added, or nothing.
+func raisedTo4(op Operation) string {
+	switch {
+	case carriesComment(op):
+		return "a comment"
+	case extendedIndex(op):
+		return "keys, where or unique"
+	}
+
+	return ""
+}
+
+// extendedIndex reports an add_index, or a drop_index's record, using what irVersion 4 added, as both value and pointer.
+func extendedIndex(op Operation) bool {
+	switch o := op.(type) {
+	case AddIndex:
+		return o.Def().extended()
+	case *AddIndex:
+		return o != nil && o.Def().extended()
+	case DropIndex:
+		return o.From != nil && o.From.extended()
+	case *DropIndex:
+		return o != nil && o.From != nil && o.From.extended()
+	default:
+		return false
+	}
 }
 
 // Kinds returns every operation kind, in declaration order.

@@ -112,6 +112,10 @@ row describes, and is judged at that row.
 | alter_column, set default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_index | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
+| add_index, partial | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
+| add_index, expression | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
+| add_index, unique partial | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
+| add_index, unique expression | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
 | drop_index | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
 | add_foreign_key | native | `long_exclusive`; `brief_exclusive` from a table the migration creates | `brief_exclusive`, rewritten (`safety.rewrites.not_valid`) | yes |
 | drop_foreign_key | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -166,6 +170,10 @@ row describes, and is judged at that row.
 | alter_column, set default | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
+| add_index, partial | unsupported | — | — | — |
+| add_index, expression | emulated (functional index) | `long_exclusive` | `long_exclusive` | **no** |
+| add_index, unique partial | unsupported | — | — | — |
+| add_index, unique expression | emulated (functional index) | `long_exclusive` | `long_exclusive` | **no** |
 | drop_index | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_foreign_key | native | `table_rewrite`; `brief_exclusive` from a table the migration creates | `table_rewrite` | from a table the migration creates |
 | drop_foreign_key | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -187,6 +195,8 @@ row describes, and is judged at that row.
 Refused on this server:
 
 - **add_column, default evaluated per row (uuid)**: column "nickname" is added with a uuid default, which MySQL writes into every existing row and therefore refuses outright with error 1674 while it writes a binary log: the value would differ on a replica. This server has log_bin on. A new table may declare the same default, and so may a later alter_column, so adding the column without one and setting it afterwards is two operations that do work -- or generate the value in the application
+- **add_index, partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
+- **add_index, unique partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
 <!-- /migr:lock-table -->
 
 - **The table decides `add_column` and `drop_column`.** MySQL performs them instantly unless the
@@ -221,6 +231,10 @@ Refused on this server:
 | alter_column, set default | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
+| add_index, partial | unsupported | — | — | — |
+| add_index, expression | unsupported | — | — | — |
+| add_index, unique partial | unsupported | — | — | — |
+| add_index, unique expression | unsupported | — | — | — |
 | drop_index | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_foreign_key | native | `table_rewrite`; `brief_exclusive` from a table the migration creates | `table_rewrite` | from a table the migration creates |
 | drop_foreign_key | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -238,6 +252,13 @@ Refused on this server:
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
 | data_transform | native | `table_rewrite` | `table_rewrite` | **no** |
+
+Refused on this server:
+
+- **add_index, partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
+- **add_index, expression**: index "idx_users_id_email" keys on an expression, which MySQL builds as a functional key part and MariaDB has no form of: it indexes an expression only through a generated column, a different shape the operation set has no field for
+- **add_index, unique partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
+- **add_index, unique expression**: index "uq_users_email_lower" keys on an expression, which MySQL builds as a functional key part and MariaDB has no form of: it indexes an expression only through a generated column, a different shape the operation set has no field for
 <!-- /migr:lock-table -->
 
 - MariaDB has no instant row-version limit, so only `COMPRESSED` and `FULLTEXT` keep `add_column`
@@ -264,6 +285,10 @@ Refused on this server:
 | alter_column, set default | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | alter_column, drop default | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
+| add_index, partial | native | `long_exclusive` | `long_exclusive` | **no** |
+| add_index, expression | native | `long_exclusive` | `long_exclusive` | **no** |
+| add_index, unique partial | native | `long_exclusive` | `long_exclusive` | **no** |
+| add_index, unique expression | native | `long_exclusive` | `long_exclusive` | **no** |
 | drop_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | add_foreign_key | emulated (table rebuild) | `table_rewrite`; `brief_exclusive` from a table the migration creates | `table_rewrite` | from a table the migration creates |
 | drop_foreign_key | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |

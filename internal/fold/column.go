@@ -73,10 +73,32 @@ func (f *folder) dropColumn(at int32, op ir.DropColumn) {
 			return table, fmt.Sprintf("it holds no column %q", op.Column)
 		}
 
+		if problem := spelledBy(table, op.Column); problem != "" {
+			return table, problem
+		}
+
 		table.Columns = withoutColumn(table.Columns, op.Column)
 
 		return uncovered(table, op.Column), ""
 	})
+}
+
+// An index's expressions and predicate are engine SQL, so what a column drop or rename does to one
+// that spells the column is the engine's to decide -- PostgreSQL drops the index or rewrites its text,
+// SQLite and MySQL refuse the drop -- and no projection can say which. One that does not spell the
+// column cannot use it, and the operation folds as it would without it.
+
+// spelledBy refuses a column drop or rename an index's engine SQL spells, naming the index it would have to guess about.
+func spelledBy(table schema.Table, column string) string {
+	for _, index := range table.Indexes {
+		if index.Spelled(column) {
+			return fmt.Sprintf("index %q spells column %q in its expression or predicate, which "+
+				"is engine SQL this projection cannot rewrite: drop the index first and add it back "+
+				"after", index.Name, column)
+		}
+	}
+
+	return ""
 }
 
 // Every engine drops the constraints a dropped column was part of along with it -- that is M3-T7's
@@ -101,7 +123,7 @@ func keptIndexes(held []schema.Index, column string) []schema.Index {
 	var kept []schema.Index
 
 	for _, one := range held {
-		if !covers(one.Columns, column) {
+		if !covers(one.Covered(), column) {
 			kept = append(kept, one)
 		}
 	}
@@ -170,6 +192,10 @@ func (f *folder) renameColumn(at int32, op ir.RenameColumn) {
 			return table, fmt.Sprintf("it already holds a column %q", op.To)
 		}
 
+		if problem := spelledBy(table, op.From); problem != "" {
+			return table, problem
+		}
+
 		return renamedWithin(table, op.From, op.To), ""
 	})
 
@@ -210,6 +236,13 @@ func renamedWithin(table schema.Table, from, to string) schema.Table {
 
 	table.Indexes = mapped(table.Indexes, func(one schema.Index) schema.Index {
 		one.Columns = renamedIn(one.Columns, from, to)
+		one.Keys = mapped(one.Keys, func(key schema.IndexKey) schema.IndexKey {
+			if key.Column == from {
+				key.Column = to
+			}
+
+			return key
+		})
 
 		return one
 	})

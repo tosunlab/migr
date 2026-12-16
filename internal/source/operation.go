@@ -20,9 +20,9 @@ func chainOf(op ir.Operation) (Chain, error) {
 	case ir.AlterColumn:
 		return alterColumn(o), nil
 	case ir.AddIndex:
-		return table(o.Table, call("AddIndex", Name(o.Name), Names(o.Columns))), nil
+		return addIndex(o), nil
 	case ir.DropIndex:
-		return dropped(o.Table, "DropIndex", o.Name, ShapeColumnsDef, columnsDef(o.From)), nil
+		return dropIndex(o), nil
 	case ir.AddUnique:
 		return table(o.Table, call("AddUnique", Name(o.Name), Names(o.Columns))), nil
 	case ir.DropUnique:
@@ -202,6 +202,99 @@ func nullability(nullable bool) Call {
 	}
 
 	return call("NotNull")
+}
+
+// An index over plain columns is AddIndex; one with an expression in its key is AddIndexOn, each
+// part a Key or an Expr. Where and Unique qualify both, and a drop records the whole definition.
+
+// addIndex writes an index, over columns or over key parts, with the predicate and uniqueness it states.
+func addIndex(op ir.AddIndex) Chain {
+	links := []Call{indexHead(op)}
+
+	if op.Where != "" {
+		links = append(links, call("Where", Literal(op.Where)))
+	}
+
+	if op.Unique {
+		links = append(links, call("Unique"))
+	}
+
+	return table(op.Table, links...)
+}
+
+// indexHead names AddIndex over columns, or AddIndexOn over the key parts an expression index has.
+func indexHead(op ir.AddIndex) Call {
+	if len(op.Keys) == 0 {
+		return call("AddIndex", Name(op.Name), Names(op.Columns))
+	}
+
+	args := []Arg{Name(op.Name)}
+	for _, key := range op.Keys {
+		args = append(args, Record{Shape: ShapeIndexKey, Fields: indexKeyFields(key)})
+	}
+
+	return Call{Method: "AddIndexOn", Args: args}
+}
+
+// indexKeyFields writes one key part as the one field it carries: a column, or an expression.
+func indexKeyFields(key ir.IndexKey) []Field {
+	if key.Expression != "" {
+		return []Field{{Member: "Expression", Value: Literal(key.Expression)}}
+	}
+
+	return []Field{{Member: "Column", Value: Name(key.Column)}}
+}
+
+// dropIndex writes an index's removal, recording plain columns as older migrations did, or a whole IndexDef.
+func dropIndex(op ir.DropIndex) Chain {
+	if indexFromExtended(op.From) {
+		return table(op.Table, recorded([]Call{call("DropIndex", Name(op.Name))},
+			ShapeIndexDef, indexDefFields(op.From), true)...)
+	}
+
+	var held *ir.ColumnsDef
+	if op.From != nil {
+		held = &ir.ColumnsDef{Columns: op.From.Columns}
+	}
+
+	return dropped(op.Table, "DropIndex", op.Name, ShapeColumnsDef, columnsDef(held))
+}
+
+// indexFromExtended reports whether a recorded index uses keys, where or unique, which irVersion 4 added.
+func indexFromExtended(held *ir.IndexDef) bool {
+	return held != nil && (len(held.Keys) > 0 || held.Where != "" || held.Unique)
+}
+
+// indexDefFields writes a recorded index definition as its fields, each omitted when it carries none.
+func indexDefFields(held *ir.IndexDef) []Field {
+	if held == nil {
+		return nil
+	}
+
+	var fields []Field
+
+	if len(held.Columns) > 0 {
+		fields = append(fields, Field{Member: "Columns", Value: Names(held.Columns)})
+	}
+
+	if len(held.Keys) > 0 {
+		keys := make(List, 0, len(held.Keys))
+		for _, key := range held.Keys {
+			keys = append(keys, Record{Shape: ShapeIndexKey, Fields: indexKeyFields(key)})
+		}
+
+		fields = append(fields, Field{Member: "Keys", Value: keys})
+	}
+
+	if held.Where != "" {
+		fields = append(fields, Field{Member: "Where", Value: Literal(held.Where)})
+	}
+
+	if held.Unique {
+		fields = append(fields, Field{Member: "Unique", Value: Flag(true)})
+	}
+
+	return fields
 }
 
 // addForeignKey writes a reference, with the two referential actions it states.

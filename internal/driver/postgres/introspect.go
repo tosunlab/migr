@@ -56,14 +56,22 @@ SELECT t.relname, c.conname, c.contype::text, c.condeferrable,
  ORDER BY t.relname, c.conname, k.ord`
 
 	indexQuery = `
-SELECT t.relname, i.relname, x.indisunique, x.indpred IS NOT NULL, x.indexprs IS NOT NULL,
-       coalesce(a.attname, ''), (x.indoption[s] & 1) = 1, NOT x.indisvalid
+SELECT t.relname, i.relname, x.indisunique,
+       coalesce(pg_get_expr(x.indpred, x.indrelid), ''), x.indkey[s] = 0,
+       coalesce(a.attname, ''),
+       CASE WHEN x.indkey[s] = 0 THEN pg_get_indexdef(x.indexrelid, (s + 1)::int, true) ELSE '' END,
+       (x.indoption[s] & 1) = 1, NOT x.indisvalid,
+       am.amname, (x.indoption[s] & 2) = 2,
+       coalesce(oc.opcname, ''), coalesce(ic.collname, ''), x.indnullsnotdistinct
   FROM pg_index x
   JOIN pg_class i ON i.oid = x.indexrelid
   JOIN pg_class t ON t.oid = x.indrelid
   JOIN pg_namespace n ON n.oid = t.relnamespace
+  JOIN pg_am am ON am.oid = i.relam
   CROSS JOIN LATERAL generate_subscripts(x.indkey, 1) AS s
   LEFT JOIN pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = x.indkey[s]
+  LEFT JOIN pg_opclass oc ON oc.oid = x.indclass[s] AND NOT oc.opcdefault
+  LEFT JOIN pg_collation ic ON ic.oid = x.indcollation[s] AND ic.collname <> 'default'
  WHERE n.nspname = current_schema() AND t.relname NOT IN ($1, $2, $3, $4, $5, $6, $7, $8)
    AND NOT EXISTS (SELECT 1 FROM pg_constraint o
                     WHERE o.conindid = x.indexrelid AND o.conrelid = x.indrelid

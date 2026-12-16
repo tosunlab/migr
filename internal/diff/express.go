@@ -81,12 +81,26 @@ func indexProblem(index schema.Index) string {
 		return marked
 	}
 
-	if index.Unique {
-		return "it enforces uniqueness, and add_index has no field for that: a unique element is a " +
-			"unique constraint here, which is what every driver reports one as"
+	if index.Unique && len(index.Keys) == 0 && index.Where == "" {
+		return "it enforces uniqueness over plain columns covering every row, which is a unique " +
+			"constraint here, which is what every driver reports one as"
 	}
 
 	return ""
+}
+
+// irIndexDef renders an index as an operation carries it, which is everything but its name.
+func irIndexDef(index schema.Index) ir.IndexDef {
+	keys := make([]ir.IndexKey, 0, len(index.Keys))
+	for _, key := range index.Keys {
+		keys = append(keys, ir.IndexKey{Column: key.Column, Expression: key.Expression})
+	}
+
+	if len(keys) == 0 {
+		keys = nil
+	}
+
+	return ir.IndexDef{Columns: index.Columns, Keys: keys, Where: index.Where, Unique: index.Unique}
 }
 
 // uniqueProblem reports what stops a unique constraint from being expressed by an operation.

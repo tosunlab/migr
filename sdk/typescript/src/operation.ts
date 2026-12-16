@@ -22,6 +22,8 @@ import type {
   ColumnsDef,
   CommentDef,
   ForeignKeyDef,
+  IndexDef,
+  IndexKey,
   TableDef,
   ViewDef,
 } from "./define.ts";
@@ -118,8 +120,14 @@ export interface AddIndex {
   table: string;
   /** The index's own name. */
   name: string;
-  /** The indexed columns, in order. At least one, all distinct. */
-  columns: string[];
+  /** The indexed columns, in order, for an index keyed by plain columns. */
+  columns?: string[];
+  /** The key parts, in order, for an index with an expression in its key. */
+  keys?: IndexKey[];
+  /** The partial-index predicate in the engine's own SQL, omitted to cover every row. */
+  where?: string;
+  /** Whether the index rejects duplicates, allowed only alongside keys or where. */
+  unique?: boolean;
 }
 
 /** DropIndex removes an index. The table's rows are untouched. */
@@ -129,8 +137,8 @@ export interface DropIndex {
   table: string;
   /** The index's own name. */
   name: string;
-  /** Which columns it covered, without which the drop cannot be undone. */
-  from?: ColumnsDef;
+  /** What the index was, without which the drop cannot be undone. */
+  from?: IndexDef;
 }
 
 /** AddForeignKey references another table's columns. */
@@ -411,8 +419,19 @@ const TABLE_DEF: Shape = [
   opt("comment"),
 ];
 
-/** COLUMNS_DEF is the bare column list an index, unique, or primary key is. */
+/** COLUMNS_DEF is the bare column list a unique constraint or primary key is. */
 const COLUMNS_DEF: Shape = [req("columns")];
+
+/** INDEX_KEY is one part of an index key, exactly one of a column or an expression. */
+const INDEX_KEY: Shape = [opt("column", undefined, EMPTY), opt("expression", undefined, EMPTY)];
+
+/** INDEX_DEF is everything an index is besides its name, which a drop records. */
+const INDEX_DEF: Shape = [
+  opt("columns", undefined, EMPTY),
+  opt("keys", INDEX_KEY, { list: true }),
+  opt("where", undefined, EMPTY),
+  opt("unique", undefined, EMPTY),
+];
 
 /** FOREIGN_KEY_DEF is the definition a dropped foreign key had. */
 const FOREIGN_KEY_DEF: Shape = [
@@ -465,8 +484,15 @@ export const SHAPES: Readonly<Record<Kind, Shape>> = {
     opt("drop_default", undefined, EMPTY),
     opt("from", COLUMN_STATE),
   ],
-  add_index: [req("table"), req("name"), req("columns")],
-  drop_index: [req("table"), req("name"), opt("from", COLUMNS_DEF)],
+  add_index: [
+    req("table"),
+    req("name"),
+    opt("columns", undefined, EMPTY),
+    opt("keys", INDEX_KEY, { list: true }),
+    opt("where", undefined, EMPTY),
+    opt("unique", undefined, EMPTY),
+  ],
+  drop_index: [req("table"), req("name"), opt("from", INDEX_DEF)],
   add_foreign_key: [
     req("table"),
     req("name"),
@@ -532,6 +558,21 @@ export function carriesComment(op: Operation): boolean {
     default:
       return false;
   }
+}
+
+/** extendedIndex reports an add_index, or a drop_index's record, using what irVersion 4 added. */
+export function extendedIndex(op: Operation): boolean {
+  if (op.op === "add_index") {
+    return (op.keys?.length ?? 0) > 0 || op.where !== undefined || op.unique === true;
+  }
+
+  if (op.op === "drop_index" && op.from !== undefined) {
+    const d = op.from;
+
+    return (d.keys?.length ?? 0) > 0 || d.where !== undefined || d.unique === true;
+  }
+
+  return false;
 }
 
 /** ordered rebuilds one object in the order the document lists its members. */

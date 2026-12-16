@@ -2,6 +2,7 @@ package diff
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/tosunlab/migr/internal/ir"
 	"github.com/tosunlab/migr/internal/schema"
@@ -143,7 +144,7 @@ func (d *differ) alignIndexes(before, after schema.Table) {
 func (d *differ) addIndex(table string, index schema.Index) {
 	problem := indexProblem(index)
 	if problem == "" {
-		problem = d.coveredProblem(table, index.Columns)
+		problem = d.coveredProblem(table, index.Covered())
 	}
 
 	if problem != "" {
@@ -152,7 +153,9 @@ func (d *differ) addIndex(table string, index schema.Index) {
 		return
 	}
 
-	d.emit(ir.AddIndex{Table: table, Name: index.Name, Columns: index.Columns})
+	def := irIndexDef(index)
+	d.emit(ir.AddIndex{Table: table, Name: index.Name, Columns: def.Columns, Keys: def.Keys,
+		Where: def.Where, Unique: def.Unique})
 }
 
 // dropIndex emits an index this schema holds and the target does not, recording what it covered.
@@ -163,8 +166,49 @@ func (d *differ) dropIndex(table string, index schema.Index) {
 		return
 	}
 
-	d.emit(ir.DropIndex{Table: table, Name: index.Name,
-		From: &ir.ColumnsDef{Columns: index.Columns}})
+	def := irIndexDef(index)
+	if textualIndex(def) {
+		def = d.beforeRenames(table, def)
+	}
+
+	d.emit(ir.DropIndex{Table: table, Name: index.Name, From: &def})
+}
+
+// beforeRenames returns an index definition with its column parts named as they were before this diff's column renames.
+func (d *differ) beforeRenames(table string, def ir.IndexDef) ir.IndexDef {
+	named := func(column string) string {
+		for _, one := range slices.Backward(d.renamedColumns) {
+			if one.Table == table && one.To == column {
+				column = one.From
+			}
+		}
+
+		return column
+	}
+
+	columns := make([]string, 0, len(def.Columns))
+	for _, column := range def.Columns {
+		columns = append(columns, named(column))
+	}
+
+	keys := make([]ir.IndexKey, 0, len(def.Keys))
+	for _, key := range def.Keys {
+		if key.Column != "" {
+			key.Column = named(key.Column)
+		}
+
+		keys = append(keys, key)
+	}
+
+	if len(columns) == 0 {
+		columns = nil
+	}
+
+	if len(keys) == 0 {
+		keys = nil
+	}
+
+	return ir.IndexDef{Columns: columns, Keys: keys, Where: def.Where, Unique: def.Unique}
 }
 
 // alignUniques emits the unique constraints one table differs by, matched as a set.

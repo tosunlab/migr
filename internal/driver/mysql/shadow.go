@@ -62,9 +62,11 @@ const (
 
 // Shadows reports why an operation cannot be performed through a shadow table on MySQL.
 func (c *mysqlConn) Shadows(op ir.Operation) error {
-	switch op.(type) {
-	case ir.AddColumn, ir.DropColumn, ir.AlterColumn, ir.AddIndex, ir.DropIndex, ir.AddCheck, ir.DropUnique:
+	switch o := op.(type) {
+	case ir.AddColumn, ir.DropColumn, ir.AlterColumn, ir.DropIndex, ir.AddCheck, ir.DropUnique:
 		return nil
+	case ir.AddIndex:
+		return shadowAddIndex(o)
 	case ir.AddUnique:
 		return errors.New("a unique constraint added through a shadow would keep the first of each " +
 			"duplicate the copy meets and silently drop the rest, where adding it in place refuses them")
@@ -79,6 +81,16 @@ func (c *mysqlConn) Shadows(op ir.Operation) error {
 	default:
 		return fmt.Errorf("%s is not a change to a table's columns, indexes or checks", op.Kind())
 	}
+}
+
+// shadowAddIndex refuses a unique index through a shadow, which the copy and replay would quietly dedupe.
+func shadowAddIndex(op ir.AddIndex) error {
+	if op.Unique {
+		return errors.New("a unique index added through a shadow would keep the first of each " +
+			"duplicate the copy meets and silently drop the rest, where adding it in place refuses them")
+	}
+
+	return nil
 }
 
 // Admits reports why this table cannot be changed through a shadow on this server, reading its catalog.
@@ -259,14 +271,22 @@ func (c *mysqlConn) CreateShadow(ctx context.Context, s driver.Shadow) ([]driver
 	return stmts, nil
 }
 
-// expandOnto redefines a shadow's column from the original's catalog row, the two being identical before the change.
+// expandOnto compiles against the database the one shadow change that needs a session: a column or an expression index.
 func (c *mysqlConn) expandOnto(ctx context.Context, op, moved ir.Operation) ([]driver.Statement, error) {
-	altered, ok := op.(ir.AlterColumn)
-	if !ok {
+	switch o := op.(type) {
+	case ir.AlterColumn:
+		return c.expandColumnOnto(ctx, o, moved.(ir.AlterColumn))
+	case ir.AddIndex:
+		return c.expandAddIndex(moved.(ir.AddIndex))
+	default:
 		return nil, fmt.Errorf("%w: %s is not an operation this driver compiles against the database",
 			ErrRedefine, op.Kind())
 	}
+}
 
+// expandColumnOnto redefines a shadow's column from the original's catalog row, the two being identical before the change.
+func (c *mysqlConn) expandColumnOnto(ctx context.Context, altered, moved ir.AlterColumn,
+) ([]driver.Statement, error) {
 	found, err := c.readColumn(ctx, altered.Table, altered.Column)
 	if err != nil {
 		return nil, err
@@ -276,7 +296,7 @@ func (c *mysqlConn) expandOnto(ctx context.Context, op, moved ir.Operation) ([]d
 		return nil, err
 	}
 
-	restated, err := restate(moved.(ir.AlterColumn), found)
+	restated, err := restate(moved, found)
 	if err != nil {
 		return nil, err
 	}

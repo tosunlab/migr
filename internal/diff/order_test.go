@@ -38,7 +38,7 @@ func TestEveryOperationInTheOrderIsOneSomeComparisonEmits(t *testing.T) {
 		ops, _ := Diff(one.from, one.to, one.confirmed)
 
 		for _, op := range ops {
-			emitted[op.Kind()] = true
+			emitted[slotOf(op)] = true
 		}
 	}
 
@@ -64,9 +64,9 @@ func TestEveryProposedListIsInTheOneOrder(t *testing.T) {
 			highest := -1
 
 			for i, op := range ops {
-				place := slices.Index(order, op.Kind())
+				place := slices.Index(order, slotOf(op))
 				if place < 0 {
-					t.Fatalf("operation %d is a %s, which the order does not place", i+1, op.Kind())
+					t.Fatalf("operation %d is a %s, which the order does not place", i+1, slotOf(op))
 				}
 
 				if place < highest {
@@ -121,7 +121,7 @@ func checkReversedOrder(t *testing.T, reversed ir.Operations) {
 			continue
 		}
 
-		place := slices.Index(core, op.Kind())
+		place := slices.Index(core, slotOf(op))
 		if place < 0 {
 			renamed = i
 
@@ -133,7 +133,7 @@ func checkReversedOrder(t *testing.T, reversed ir.Operations) {
 				i+1, op.Kind(), kindsOf(reversed))
 		}
 
-		if renamed >= 0 && renamesAfter(reversed[renamed].Kind(), op.Kind()) {
+		if renamed >= 0 && renamesAfter(reversed[renamed].Kind(), slotOf(op)) {
 			t.Errorf("operation %d is a %s and operation %d renames before it: %v",
 				i+1, op.Kind(), renamed+1, kindsOf(reversed))
 		}
@@ -148,7 +148,8 @@ func renamesAfter(rename, kind ir.Kind) bool {
 		return kind != ir.KindCreateView
 	}
 
-	return kind != ir.KindAddCheck && kind != ir.KindRenameTable && kind != ir.KindCreateView
+	return kind != ir.KindAddCheck && kind != slotAddIndexText && kind != ir.KindRenameTable &&
+		kind != ir.KindCreateView
 }
 
 func TestReplacingATablesOnlyColumnAddsTheNewOneFirst(t *testing.T) {
@@ -196,7 +197,7 @@ func TestEveryOperationSitsOppositeItsOwnInverse(t *testing.T) {
 
 		mirror := len(core) - 1 - i
 
-		if place := slices.Index(core, inverse.Kind()); place != mirror {
+		if place := slices.Index(core, slotOf(inverse)); place != mirror {
 			t.Errorf("%s is at %d and its inverse %s is at %d, where the mirror of %d is %d",
 				kind, i, inverse.Kind(), place, i, mirror)
 			t.Log("Everything but a rename has to be exactly palindromic for a reversed list to")
@@ -225,7 +226,7 @@ func TestARenameComesBeforeEveryOperationThatSpeaksItsNewName(t *testing.T) {
 		after  []ir.Kind
 	}{
 		{ir.KindRenameTable, []ir.Kind{ir.KindDropView}},
-		{ir.KindRenameColumn, []ir.Kind{ir.KindDropView, ir.KindRenameTable, ir.KindDropCheck}},
+		{ir.KindRenameColumn, []ir.Kind{ir.KindDropView, ir.KindRenameTable, ir.KindDropCheck, slotDropIndexText}},
 	}
 
 	for _, one := range cases {
@@ -244,10 +245,10 @@ func TestARenameComesBeforeEveryOperationThatSpeaksItsNewName(t *testing.T) {
 		}
 	}
 
-	t.Log("Only two operations may precede a rename, and each records something a rename would")
+	t.Log("Only three operations may precede a rename, and each records something a rename would")
 	t.Log("otherwise have moved out from under it: a dropped view's recorded body names the old")
-	t.Log("table, and a dropped check's recorded expression names the old column. MySQL 8.0 also")
-	t.Log("refuses to rename a column a check names at all (error 3959, measured).")
+	t.Log("table, and a dropped check's expression or an engine-text index's key or predicate names")
+	t.Log("the old column. MySQL 8.0 also refuses to rename a column a check names (error 3959).")
 }
 
 // representative returns one operation of a kind, carrying enough of a payload to be inverted.
@@ -272,7 +273,11 @@ func representative(t *testing.T, kind ir.Kind) (ir.Operation, bool) {
 	case ir.KindAddIndex:
 		return ir.AddIndex{Table: "t", Name: "i", Columns: []string{"id"}}, true
 	case ir.KindDropIndex:
-		return ir.DropIndex{Table: "t", Name: "i", From: columns}, true
+		return ir.DropIndex{Table: "t", Name: "i", From: &ir.IndexDef{Columns: columns.Columns}}, true
+	case slotAddIndexText:
+		return ir.AddIndex{Table: "t", Name: "i", Columns: []string{"id"}, Where: "id > 0"}, true
+	case slotDropIndexText:
+		return ir.DropIndex{Table: "t", Name: "i", From: &ir.IndexDef{Columns: columns.Columns, Where: "id > 0"}}, true
 	case ir.KindAddUnique:
 		return ir.AddUnique{Table: "t", Name: "u", Columns: []string{"id"}}, true
 	case ir.KindDropUnique:

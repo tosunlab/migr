@@ -68,6 +68,33 @@ Types are logical, and each driver maps them to native ones: `t.string(n)`, `t.t
 `t.decimal(p, s)`, `t.uuid()`, `t.json()`, `t.timestamp()`, `t.timestamptz()`, `t.date()`,
 `t.time()`, `t.binary()`, `t.enum(...values)` and `t.array(of)`.
 
+## Indexes and comments
+
+An index can cover some rows only, can be keyed on expressions, and can be unique. The predicate
+and each expression are your database's own SQL, embedded as written:
+
+```ts
+import { defineMigration, expr, key } from "@migr/sdk";
+
+export default defineMigration({
+  async up(s) {
+    await s
+      .table("accounts")
+      .addIndex("uq_accounts_live_email", "email").where("deleted_at IS NULL").unique()
+      .addIndexOn("idx_accounts_email_lower", key("tenant_id"), expr("lower(email)"))
+      .commentColumn("email", "where receipts go")
+      .apply();
+  },
+});
+```
+
+A unique key over plain columns that covers every row is `addUnique`, so `.unique()` needs a
+`.where()` or an expression key. A new table or column takes its comment inline with
+`.commented("…")`. MySQL and MariaDB have no partial indexes, MariaDB has no expression keys, and
+SQLite stores no comments; each refuses the operation with the reason rather than building less
+than you asked for. `dropIndex(...).was(...)` takes `{ columns }` for a plain index, or
+`{ columns | keys, where, unique }` for the rest.
+
 ## The down
 
 There are three ways a migration can be undone, and it uses exactly one of them:

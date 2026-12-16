@@ -1,0 +1,1 @@
+-- migr:needs-session add_index: an index keys on an expression, which MySQL builds as a functional key part backed by a hidden generated column and MariaDB has no form of: whether this server can build it is the flavor and the release, read from the database rather than assumed

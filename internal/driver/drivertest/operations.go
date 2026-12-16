@@ -9,6 +9,28 @@ import (
 // driver package (CLAUDE.md invariant #3) and no golden file can be mistaken for real DDL.
 const rawFixture = "-- a raw statement, passed through verbatim"
 
+// Variant is an operation whose payload rather than its kind decides what a driver compiles, golden-filed apart.
+type Variant struct {
+	// Label names the variant in its golden file, add_index.partial.sql, and in its lock-table row.
+	Label string
+	// Op is the operation compiled.
+	Op ir.Operation
+}
+
+// Variants returns the payloads compiled apart from their kind's representative, each a shape an engine may refuse alone.
+func Variants() []Variant {
+	return []Variant{
+		{Label: "partial", Op: ir.AddIndex{Table: "users", Name: "idx_users_live_email",
+			Columns: []string{"email"}, Where: "created_at IS NOT NULL"}},
+		{Label: "expression", Op: ir.AddIndex{Table: "users", Name: "idx_users_id_email",
+			Keys: []ir.IndexKey{{Column: "id"}, {Expression: "lower(email)"}}}},
+		{Label: "unique_partial", Op: ir.AddIndex{Table: "users", Name: "uq_users_live_email",
+			Columns: []string{"email"}, Where: "created_at IS NOT NULL", Unique: true}},
+		{Label: "unique_expression", Op: ir.AddIndex{Table: "users", Name: "uq_users_email_lower",
+			Keys: []ir.IndexKey{{Expression: "lower(email)"}}, Unique: true}},
+	}
+}
+
 // Operations returns one representative operation per kind, in the order the IR declares them.
 func Operations(driver string) ir.Operations {
 	ops := ir.Operations{

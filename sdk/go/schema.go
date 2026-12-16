@@ -179,8 +179,8 @@ func describeSince(op Operation) string {
 	switch {
 	case since(op) <= op.Kind().Since():
 		return string(op.Kind())
-	case carriesComment(op):
-		return string(op.Kind()) + " carrying a comment"
+	case raisedTo4(op) != "":
+		return string(op.Kind()) + " carrying " + raisedTo4(op)
 	}
 
 	return string(op.Kind()) + " carrying no_transaction"

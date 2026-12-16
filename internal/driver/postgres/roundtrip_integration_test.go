@@ -79,6 +79,10 @@ func buildScript(t *testing.T) ir.Operations {
 		ir.AddUnique{Table: ordersTable, Name: "uq_probe_orders", Columns: []string{"id"}},
 		ir.AddCheck{Table: ordersTable, Name: "ck_probe_orders", Expression: checkExpression},
 		ir.AddIndex{Table: ordersTable, Name: "idx_probe_orders", Columns: []string{renamedColumn}},
+		ir.AddIndex{Table: ordersTable, Name: "idx_probe_live", Columns: []string{"user_id"},
+			Where: "user_id IS NOT NULL"},
+		ir.AddIndex{Table: ordersTable, Name: "idx_probe_lower",
+			Keys: []ir.IndexKey{{Expression: `lower(` + quote(renamedColumn) + `)`}}},
 		ir.AddForeignKey{
 			Table:             ordersTable,
 			Name:              "fk_probe_orders",
@@ -122,7 +126,17 @@ func teardownScript(t *testing.T) ir.Operations {
 		ir.DropIndex{
 			Table: ordersTable,
 			Name:  "idx_probe_orders",
-			From:  &ir.ColumnsDef{Columns: []string{renamedColumn}},
+			From:  &ir.IndexDef{Columns: []string{renamedColumn}},
+		},
+		ir.DropIndex{
+			Table: ordersTable,
+			Name:  "idx_probe_live",
+			From:  &ir.IndexDef{Columns: []string{"user_id"}, Where: "user_id IS NOT NULL"},
+		},
+		ir.DropIndex{
+			Table: ordersTable,
+			Name:  "idx_probe_lower",
+			From:  &ir.IndexDef{Keys: []ir.IndexKey{{Expression: `lower(` + quote(renamedColumn) + `)`}}},
 		},
 		ir.DropCheck{
 			Table: ordersTable,

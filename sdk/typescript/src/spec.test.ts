@@ -129,7 +129,7 @@ function fieldRow(line: string, number: number): Field | undefined {
   const cells = cellsOf(line);
   const required = cells[2]?.replaceAll("*", "").trim();
 
-  if (required !== "yes" && required !== "no") {
+  if (required !== "yes" && required !== "no" && required?.startsWith("one of") !== true) {
     return undefined;
   }
 
@@ -272,8 +272,14 @@ test("every documented example decodes into this copy and re-encodes byte for by
 test("an example carrying a member this copy does not declare is refused rather than skipped", () => {
   assert.throws(
     () =>
-      decode({ op: "add_index", table: "users", name: "i", columns: ["email"], unique: true }),
-    /"unique"/,
+      decode({
+        op: "add_index",
+        table: "users",
+        name: "i",
+        columns: ["email"],
+        descending: true,
+      }),
+    /"descending"/,
     "decoding accepted a member the operation does not define",
   );
 });

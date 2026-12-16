@@ -29,6 +29,8 @@ type fixture struct {
 	archive string
 	// view is the view the fixture creates, replaces, and drops.
 	view string
+	// expressionIndex reports whether this server builds a functional index, which only MySQL does.
+	expressionIndex bool
 }
 
 // newFixture names what this test will create and removes whatever a previous run left behind.
@@ -44,10 +46,21 @@ func newFixture(t *testing.T, c *mysqlConn) fixture {
 		view:    prefix + "_v",
 	}
 
+	f.expressionIndex = c.Capabilities().Resolve(ir.AddIndex{Table: f.orders,
+		Name: f.named(expressionIndexSuffix), Keys: expressionIndexKeys()}).Allowed()
+
 	dropLater(t, c, f.owned()...)
 	drop(t.Context(), c, f.owned()...)
 
 	return f
+}
+
+// expressionIndexSuffix names the functional index the fixture builds where the server supports one.
+const expressionIndexSuffix = "fxpr"
+
+// expressionIndexKeys is the functional index's key over a varchar, which MySQL indexes where text errors 3757.
+func expressionIndexKeys() []ir.IndexKey {
+	return []ir.IndexKey{{Column: "id"}, {Expression: "lower(`mapped_00`)"}}
 }
 
 // owned lists this fixture's objects dependents first, since users cannot be dropped before orders.
@@ -172,7 +185,7 @@ const keyIndexSuffix = "fx"
 func keyedScript(t *testing.T, f fixture) ir.Operations {
 	t.Helper()
 
-	return ir.Operations{
+	ops := ir.Operations{
 		ir.AddIndex{Table: f.orders, Name: f.named(keyIndexSuffix), Columns: []string{"user_id"}},
 		ir.AddForeignKey{
 			Table:             f.orders,
@@ -195,6 +208,13 @@ func keyedScript(t *testing.T, f fixture) ir.Operations {
 			From: &ir.CommentDef{Comment: new("probe orders")}},
 		ir.SetComment{Table: f.orders, Column: "id", Comment: new("the key"), From: &ir.CommentDef{}},
 	}
+
+	if f.expressionIndex {
+		ops = append(ops, ir.AddIndex{Table: f.orders, Name: f.named(expressionIndexSuffix),
+			Keys: expressionIndexKeys()})
+	}
+
+	return ops
 }
 
 // firstViewQuery is what the view selects when it is created.
@@ -216,7 +236,14 @@ func (f fixture) secondViewQuery() string {
 func teardownScript(t *testing.T, f fixture) ir.Operations {
 	t.Helper()
 
-	return append(ir.Operations{
+	var ops ir.Operations
+
+	if f.expressionIndex {
+		ops = append(ops, ir.DropIndex{Table: f.orders, Name: f.named(expressionIndexSuffix),
+			From: &ir.IndexDef{Keys: expressionIndexKeys()}})
+	}
+
+	return append(append(ops, ir.Operations{
 		ir.DropView{View: f.view, From: &ir.ViewDef{Query: f.secondViewQuery()}},
 		ir.DropForeignKey{
 			Table: f.orders,
@@ -232,12 +259,12 @@ func teardownScript(t *testing.T, f fixture) ir.Operations {
 		ir.DropIndex{
 			Table: f.orders,
 			Name:  f.named(keyIndexSuffix),
-			From:  &ir.ColumnsDef{Columns: []string{"user_id"}},
+			From:  &ir.IndexDef{Columns: []string{"user_id"}},
 		},
 		ir.DropIndex{
 			Table: f.orders,
 			Name:  f.named("ix"),
-			From:  &ir.ColumnsDef{Columns: []string{renamedColumn}},
+			From:  &ir.IndexDef{Columns: []string{renamedColumn}},
 		},
 		ir.DropCheck{
 			Table: f.orders,
@@ -254,7 +281,7 @@ func teardownScript(t *testing.T, f fixture) ir.Operations {
 			Name:  f.named("pk"),
 			From:  &ir.ColumnsDef{Columns: []string{"id"}},
 		},
-	}, droppedScript(t, f)...)
+	}...), droppedScript(t, f)...)
 }
 
 // droppedScript takes the table apart once nothing is attached to it any more.

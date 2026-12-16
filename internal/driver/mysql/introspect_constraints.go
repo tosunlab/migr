@@ -249,14 +249,14 @@ type waiting struct {
 	name string
 	// unique reports whether it enforces uniqueness, which is what makes it a constraint here.
 	unique bool
-	// expression reports whether its key covers anything that is not a column.
-	expression bool
 	// prefixed reports whether it covers a column's first bytes only, which no operation carries.
 	prefixed bool
 	// descending reports whether any covered column is covered in descending order.
 	descending bool
-	// columns are the covered columns, in the order the index declares them.
-	columns []string
+	// unnamed reports a key part that is neither a column nor an expression, which nothing can represent.
+	unnamed bool
+	// parts are the key's parts in declaration order, a column or an expression each.
+	parts []schema.IndexKey
 }
 
 // Three kinds are suppressed, and the third is this engine's alone: the index a primary key is, the
@@ -264,11 +264,21 @@ type waiting struct {
 // unindexed column -- which it names after the constraint. Reporting any of them would have a differ
 // propose creating a second one.
 
+// indexesQuery selects a functional key part's text only where this server records one at all.
+func (c *mysqlConn) indexesQuery() string {
+	if c.version.AtLeastPatch(MySQL, functionalIndexMajor, functionalIndexMinor,
+		functionalIndexPatch) {
+		return indexesWithExpression
+	}
+
+	return indexesWithoutExpression
+}
+
 // readIndexes reads every table's indexes, less the ones a constraint already stands for.
 func (c *mysqlConn) readIndexes(ctx context.Context,
 	keys map[string]*constrained,
 ) (map[string]*carried, error) {
-	rows, err := c.probe(ctx, indexesQuery)
+	rows, err := c.probe(ctx, c.indexesQuery())
 	if err != nil {
 		return nil, err
 	}
@@ -315,35 +325,45 @@ func suppressed(holds *constrained, name string) bool {
 // scanIndex reads one catalog row, which is one entry of one index's key.
 func (c *mysqlConn) scanIndex(rows *sql.Rows) (string, *waiting, error) {
 	var (
-		table, name, column, collation string
-		nonUnique, prefix              int
+		table, name, column, collation, expression string
+		nonUnique, prefix                          int
 	)
 
-	if err := rows.Scan(&table, &name, &column, &nonUnique, &collation, &prefix); err != nil {
+	if err := rows.Scan(&table, &name, &column, &nonUnique, &collation, &prefix,
+		&expression); err != nil {
 		return "", nil, c.failedProbe("the indexes", err)
 	}
 
 	found := &waiting{
 		name:       name,
 		unique:     nonUnique == 0,
-		expression: column == "",
 		prefixed:   prefix > 0,
 		descending: collation == descendingOrder,
 	}
 
-	if column != "" {
-		found.columns = []string{column}
-	}
+	found.add(column, expression)
 
 	return table, found, nil
 }
 
+// add files one key entry as the part it is, marking a row that names neither a column nor an expression.
+func (w *waiting) add(column, expression string) {
+	switch {
+	case expression != "":
+		w.parts = append(w.parts, schema.IndexKey{Expression: unescapeExpression(expression)})
+	case column != "":
+		w.parts = append(w.parts, schema.IndexKey{Column: column})
+	default:
+		w.unnamed = true
+	}
+}
+
 // merge folds one more key entry into the index already being collected.
 func (w *waiting) merge(found *waiting) {
-	w.columns = append(w.columns, found.columns...)
-	w.expression = w.expression || found.expression
+	w.parts = append(w.parts, found.parts...)
 	w.prefixed = w.prefixed || found.prefixed
 	w.descending = w.descending || found.descending
+	w.unnamed = w.unnamed || found.unnamed
 }
 
 // indexOfWaiting reports where a named index is already being collected, and whether it is.
@@ -374,28 +394,96 @@ func resolveIndexes(grouped map[string][]*waiting) map[string]*carried {
 	return resolved
 }
 
-// add files one index under the element it stands for, which its uniqueness decides.
+// add files one index under the element it stands for, which its shape and uniqueness decide.
 func (i *carried) add(one *waiting) {
-	if one.expression || len(one.columns) == 0 {
+	if one.unnamed || len(one.parts) == 0 {
 		i.beyond = append(i.beyond, fmt.Sprintf("it carries index %q, whose key covers something "+
-			"that is not a column, which nothing here can represent", one.name))
+			"that is neither a column nor an expression, which nothing here can represent", one.name))
 
 		return
 	}
 
 	beyond := marked(indexFindings(one))
 
+	if one.expressed() {
+		if detail := one.unreproducible(); detail != "" {
+			i.beyond = append(i.beyond, detail)
+
+			return
+		}
+
+		i.indexes = append(i.indexes, schema.Index{
+			Name: one.name, Keys: one.parts, Unique: one.unique, Beyond: beyond,
+		})
+
+		return
+	}
+
 	if one.unique {
 		i.uniques = append(i.uniques, schema.Unique{
-			Name: one.name, Columns: one.columns, Beyond: beyond,
+			Name: one.name, Columns: one.columnNames(), Beyond: beyond,
 		})
 
 		return
 	}
 
 	i.indexes = append(i.indexes, schema.Index{
-		Name: one.name, Columns: one.columns, Beyond: beyond,
+		Name: one.name, Columns: one.columnNames(), Beyond: beyond,
 	})
+}
+
+// unescapeExpression undoes one level of EXPRESSION's escaping (\\ to \, \' to '), so a re-fed part parses.
+func unescapeExpression(text string) string {
+	var out strings.Builder
+
+	out.Grow(len(text))
+
+	for i := 0; i < len(text); i++ {
+		if text[i] == '\\' && i+1 < len(text) && (text[i+1] == '\\' || text[i+1] == '\'') {
+			out.WriteByte(text[i+1])
+			i++
+
+			continue
+		}
+
+		out.WriteByte(text[i])
+	}
+
+	return out.String()
+}
+
+// unreproducible reports an expression still carrying a backslash after unescaping, which will not round-trip.
+func (w *waiting) unreproducible() string {
+	for _, part := range w.parts {
+		if part.Expression != "" && strings.Contains(part.Expression, "\\") {
+			return fmt.Sprintf("it carries index %q, whose expression key %q still holds a "+
+				"backslash after unescaping, which this driver cannot spell back faithfully",
+				w.name, part.Expression)
+		}
+	}
+
+	return ""
+}
+
+// expressed reports whether any part of the index's key is an expression rather than a column.
+func (w *waiting) expressed() bool {
+	for _, part := range w.parts {
+		if part.Expression != "" {
+			return true
+		}
+	}
+
+	return false
+}
+
+// columnNames lists the columns a column-only key covers, in the order the index declares them.
+func (w *waiting) columnNames() []string {
+	names := make([]string, len(w.parts))
+	for at, part := range w.parts {
+		names[at] = part.Column
+	}
+
+	return names
 }
 
 // indexFindings lists what one index carries that no operation can express.

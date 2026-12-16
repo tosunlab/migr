@@ -24,7 +24,7 @@ import { checkAll } from "./check.ts";
 import { OperationError } from "./error.ts";
 import { since } from "./kind.ts";
 import type { CreateTable, Operation } from "./operation.ts";
-import { carriesComment, documentOf } from "./operation.ts";
+import { carriesComment, documentOf, extendedIndex } from "./operation.ts";
 import {
   HOST_CAPABILITY_GET,
   HOST_DB_EXEC,
@@ -140,20 +140,33 @@ function carried(ops: readonly Operation[], stated: number): void {
 /** NO_TRANSACTION_SINCE is the irVersion that first carries raw's no_transaction. */
 const NO_TRANSACTION_SINCE = 3;
 
-/** COMMENT_SINCE is the irVersion that first carries a comment, inline or through set_comment. */
-const COMMENT_SINCE = 4;
-
 /** operationSince returns the oldest irVersion carrying one operation, which a field can raise. */
 export function operationSince(op: Operation): number {
   if (op.op === "raw" && op.no_transaction === true) {
     return NO_TRANSACTION_SINCE;
   }
 
-  if (carriesComment(op)) {
-    return COMMENT_SINCE;
+  if (raisedTo4(op) !== "") {
+    return FIELDS_SINCE_4;
   }
 
   return since(op.op);
+}
+
+/** FIELDS_SINCE_4 is the irVersion that first carries comments and an index's keys, where and unique. */
+const FIELDS_SINCE_4 = 4;
+
+/** raisedTo4 names what an operation of an older kind carries that irVersion 4 added, or nothing. */
+function raisedTo4(op: Operation): string {
+  if (carriesComment(op)) {
+    return "a comment";
+  }
+
+  if (extendedIndex(op)) {
+    return "keys, where or unique";
+  }
+
+  return "";
 }
 
 /** describeSince names what needs the newer version: the kind, or the kind and the field raising it. */
@@ -162,7 +175,9 @@ function describeSince(op: Operation): string {
     return op.op;
   }
 
-  return carriesComment(op) ? `${op.op} carrying a comment` : `${op.op} carrying no_transaction`;
+  const what = raisedTo4(op);
+
+  return what !== "" ? `${op.op} carrying ${what}` : `${op.op} carrying no_transaction`;
 }
 
 /** newSchema opens the window one migration.execute acts through. */

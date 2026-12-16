@@ -93,23 +93,47 @@ func Since(op Operation) int {
 		return noTransactionSince
 	}
 
-	if carriesComment(op) {
-		return commentSince
+	if raisedTo4(op) != "" {
+		return fieldsSince4
 	}
 
 	return op.Kind().Since()
 }
 
-// commentSince is the irVersion that first carries a comment, inline or through set_comment.
-const commentSince = 4
+// fieldsSince4 is the irVersion that first carries comments and an index's keys, where and unique.
+const fieldsSince4 = 4
+
+// raisedTo4 names what an operation of an older kind carries that irVersion 4 added, or nothing.
+func raisedTo4(op Operation) string {
+	switch {
+	case carriesComment(op):
+		return "a comment"
+	case extendedIndex(op):
+		return "keys, where or unique"
+	}
+
+	return ""
+}
+
+// extendedIndex reports an add_index, or a drop_index's record, using what irVersion 4 added.
+func extendedIndex(op Operation) bool {
+	switch o := op.(type) {
+	case AddIndex:
+		return o.Def().extended()
+	case DropIndex:
+		return o.From != nil && o.From.extended()
+	default:
+		return false
+	}
+}
 
 // sinceWhat names what an operation needs a newer version for: its kind, or the field that raised it.
 func sinceWhat(op Operation) string {
 	switch {
 	case Since(op) <= op.Kind().Since():
 		return string(op.Kind())
-	case carriesComment(op):
-		return string(op.Kind()) + " carrying a comment"
+	case raisedTo4(op) != "":
+		return string(op.Kind()) + " carrying " + raisedTo4(op)
 	}
 
 	return string(op.Kind()) + " carrying no_transaction"

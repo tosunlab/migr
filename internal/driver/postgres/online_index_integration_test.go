@@ -261,6 +261,49 @@ func strandBuild(t *testing.T, session *pgConn, index string, build ir.Operation
 	return opts
 }
 
+func TestAResumeRecognizesAStrandedPartialOrExpressionBuild(t *testing.T) {
+	for at, server := range servers {
+		t.Run(server.name, func(t *testing.T) {
+			for _, shape := range []struct {
+				name  string
+				index string
+				build ir.Operation
+			}{
+				{"partial", "people_live", ir.AddIndex{Table: "people", Name: "people_live",
+					Columns: []string{"v"}, Where: "v IS NOT NULL"}},
+				{"expression", "people_vexpr", ir.AddIndex{Table: "people", Name: "people_vexpr",
+					Keys: []ir.IndexKey{{Expression: "(v + 1)"}}}},
+			} {
+				t.Run(shape.name, func(t *testing.T) {
+					session, _ := splitSession(t, at, 30*time.Second)
+					people(t, session)
+					opts := strandBuild(t, session, shape.index, shape.build)
+
+					settled, err := engine.Resolve(t.Context(), session, opts,
+						engine.Repair{Mode: engine.RepairResume})
+					if err != nil {
+						t.Fatalf("resuming: %v", err)
+					}
+
+					if repairs := settled.Run.Repairs; len(repairs) != 1 || !repairs[0].Done ||
+						!strings.Contains(repairs[0].Action, "REINDEX INDEX CONCURRENTLY") {
+						t.Errorf("the resume reported %+v, want the %s index rebuilt by REINDEX",
+							repairs, shape.name)
+					}
+
+					if present, valid := indexValidity(t, session, shape.index); !present || !valid {
+						t.Errorf("after the resume %s is present %v, valid %v", shape.index, present, valid)
+					}
+				})
+			}
+		})
+	}
+
+	t.Log("Before the match compared predicate, key and uniqueness, a stranded partial or expression")
+	t.Log("build never matched its own INVALID index, so a resume dropped and rebuilt it rather than")
+	t.Log("REINDEX it -- and a completed one was left for the rerun to collide with.")
+}
+
 func TestAResumeAfterAKilledBuildRebuildsTheIndexItLeftWithReindex(t *testing.T) {
 	for at, server := range servers {
 		t.Run(server.name, func(t *testing.T) {

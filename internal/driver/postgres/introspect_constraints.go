@@ -210,18 +210,33 @@ type indexed struct {
 type waiting struct {
 	// name is the index's own name, which this engine records for every index.
 	name string
-	// unique reports whether it enforces uniqueness, which is what makes it a constraint here.
+	// unique reports whether it enforces uniqueness, which is what makes a plain one a constraint here.
 	unique bool
-	// partial reports whether it covers some rows only, which no operation can express.
-	partial bool
-	// expression reports whether its key covers anything that is not a column.
+	// where is the engine's own text for the rows a partial index covers, empty when it covers every row.
+	where string
+	// keys are the key's parts, in order, each a column or the engine's own text for an expression.
+	keys []schema.IndexKey
+	// expression reports whether any part of its key covers something that is not a column.
 	expression bool
-	// columns are the covered columns, in the order the index declares them.
-	columns []string
 	// descending reports whether any covered column is covered in descending order.
 	descending bool
+	// method is the access method PostgreSQL builds it with, which is btree for everything an operation carries.
+	method string
+	// nonDefaultClass reports whether any key position names a non-default operator class, which no operation carries.
+	nonDefaultClass bool
+	// nonDefaultCollation reports whether any key position names a non-default collation, which no operation carries.
+	nonDefaultCollation bool
+	// reorderedNulls reports whether any key position orders NULLs against the default for its direction.
+	reorderedNulls bool
+	// nullsNotDistinct reports a unique index that treats NULLs as equal, which no operation carries.
+	nullsNotDistinct bool
 	// invalid reports an index PostgreSQL marked INVALID, which every write maintains and no query uses.
 	invalid bool
+}
+
+// extended reports whether the index needs more than a plain column key to describe it.
+func (w *waiting) extended() bool {
+	return w.expression || w.where != ""
 }
 
 // An index backing a primary key, a unique constraint or an exclusion constraint is excluded by the
@@ -252,8 +267,13 @@ func (c *pgConn) readIndexes(ctx context.Context) (map[string]*indexed, error) {
 			continue
 		}
 
-		grouped[table][at].columns = append(grouped[table][at].columns, found.columns...)
+		grouped[table][at].keys = append(grouped[table][at].keys, found.keys...)
 		grouped[table][at].descending = grouped[table][at].descending || found.descending
+		grouped[table][at].expression = grouped[table][at].expression || found.expression
+		grouped[table][at].nonDefaultClass = grouped[table][at].nonDefaultClass || found.nonDefaultClass
+		grouped[table][at].nonDefaultCollation = grouped[table][at].nonDefaultCollation ||
+			found.nonDefaultCollation
+		grouped[table][at].reorderedNulls = grouped[table][at].reorderedNulls || found.reorderedNulls
 	}
 
 	if err := c.finished(rows, "the indexes"); err != nil {
@@ -269,18 +289,26 @@ func (c *pgConn) scanIndex(rows interface {
 },
 ) (string, *waiting, error) {
 	var (
-		table, column string
-		found         waiting
+		table, column, expression, opclass, collation string
+		isExpression, nullsFirst                      bool
+		found                                         waiting
 	)
 
-	if err := rows.Scan(&table, &found.name, &found.unique, &found.partial, &found.expression,
-		&column, &found.descending, &found.invalid); err != nil {
+	if err := rows.Scan(&table, &found.name, &found.unique, &found.where, &isExpression,
+		&column, &expression, &found.descending, &found.invalid, &found.method, &nullsFirst,
+		&opclass, &collation, &found.nullsNotDistinct); err != nil {
 		return "", nil, c.failedProbe("the indexes", err)
 	}
 
-	if column != "" {
-		found.columns = []string{column}
+	if isExpression {
+		found.keys, found.expression = []schema.IndexKey{{Expression: expression}}, true
+	} else {
+		found.keys = []schema.IndexKey{{Column: column}}
 	}
+
+	found.nonDefaultClass = opclass != ""
+	found.nonDefaultCollation = collation != ""
+	found.reorderedNulls = nullsFirst != found.descending
 
 	return table, &found, nil
 }
@@ -313,42 +341,70 @@ func resolveIndexes(grouped map[string][]*waiting) map[string]*indexed {
 	return resolved
 }
 
-// add files one index under the element it stands for, which its uniqueness decides.
+// add files one index under the element it stands for, which its shape and uniqueness decide.
 func (i *indexed) add(one *waiting) {
-	if one.expression || len(one.columns) == 0 {
-		i.beyond = append(i.beyond, fmt.Sprintf("it carries index %q, whose key covers something "+
-			"that is not a column, which nothing here can represent", one.name))
-
-		return
-	}
-
 	beyond := marked(indexFindings(one))
 
-	if one.unique {
+	if !one.extended() && one.unique {
 		i.uniques = append(i.uniques, schema.Unique{
-			Name: one.name, Columns: one.columns, Beyond: beyond, Invalid: one.invalid,
+			Name: one.name, Columns: keyColumns(one.keys), Beyond: beyond, Invalid: one.invalid,
 		})
 
 		return
 	}
 
-	i.indexes = append(i.indexes, schema.Index{
-		Name: one.name, Columns: one.columns, Beyond: beyond, Invalid: one.invalid,
-	})
+	index := schema.Index{Name: one.name, Where: one.where, Unique: one.unique,
+		Beyond: beyond, Invalid: one.invalid}
+
+	if one.expression {
+		index.Keys = one.keys
+	} else {
+		index.Columns = keyColumns(one.keys)
+	}
+
+	i.indexes = append(i.indexes, index)
+}
+
+// keyColumns names the columns an index's key covers, for a key that is columns only.
+func keyColumns(keys []schema.IndexKey) []string {
+	columns := make([]string, len(keys))
+	for at, key := range keys {
+		columns[at] = key.Column
+	}
+
+	return columns
 }
 
 // indexFindings lists what one index carries that no operation can express.
 func indexFindings(one *waiting) []string {
 	var findings []string
 
-	if one.partial {
-		findings = append(findings, "PostgreSQL records it as a partial index, which no operation "+
-			"can create")
+	if one.method != "" && one.method != "btree" {
+		findings = append(findings, "PostgreSQL builds it with the "+one.method+" access method, "+
+			"which no operation can carry")
+	}
+
+	if one.nonDefaultClass {
+		findings = append(findings, "it names a non-default operator class, which no operation can carry")
+	}
+
+	if one.nonDefaultCollation {
+		findings = append(findings, "it names a non-default collation, which no operation can carry")
 	}
 
 	if one.descending {
 		findings = append(findings, "it covers at least one column in descending order, which no "+
 			"operation can carry")
+	}
+
+	if one.reorderedNulls {
+		findings = append(findings, "it orders NULLs against the default for its direction, which no "+
+			"operation can carry")
+	}
+
+	if one.nullsNotDistinct {
+		findings = append(findings, "PostgreSQL records it as NULLS NOT DISTINCT, which no operation "+
+			"can carry")
 	}
 
 	if one.invalid {

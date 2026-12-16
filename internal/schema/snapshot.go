@@ -245,7 +245,7 @@ func (c keyConstraint) describe() string { return "the primary key" }
 type indexConstraint struct{ index Index }
 
 func (c indexConstraint) validate() error  { return c.index.Validate() }
-func (c indexConstraint) covers() []string { return c.index.Columns }
+func (c indexConstraint) covers() []string { return c.index.Covered() }
 func (c indexConstraint) describe() string { return fmt.Sprintf("index %q", c.index.Name) }
 
 // uniqueConstraint adapts a unique constraint to the same.
