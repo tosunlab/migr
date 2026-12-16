@@ -24,16 +24,15 @@ const sdk = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** RUNTIME is the executable package.json's bin field names, which is what a project runs. */
 const RUNTIME = join(sdk, "dist", "esm", "migr-runtime-node.js");
 
-/** MIGRATIONS are the two files every project here holds, one of each format that matters.
- *
- * The .ts one prints twice from inside up, which is where an author's prints are and which is after
- * the guard is installed. §2.1 asks for the redirect "before the first message", so a print from
- * module scope -- before main is even called -- still reaches stdout. That hole is Go's too, and it
- * fails loudly: the engine reports a line it could not frame, naming it.
- *
- * It authors no down, so a rollback of it is §7.4's refusal rather than a failure. The .mjs one
- * authors one, and declares that it follows the first.
- */
+// The .ts migration prints twice from inside up, which is where an author's prints are and which is
+// after the guard is installed. §2.1 asks for the redirect "before the first message", so a print
+// from module scope -- before main is even called -- still reaches stdout. That hole is Go's too, and
+// it fails loudly: the engine reports a line it could not frame, naming it.
+//
+// It authors no down, so a rollback of it is §7.4's refusal rather than a failure. The .mjs one
+// authors one, and declares that it follows the first.
+
+/** MIGRATIONS are the two files every project here holds, one of each format that matters. */
 const MIGRATIONS: Record<string, string> = {
   "migrations/20260727T153000_add_users.ts": `import { defineMigration, t } from "@migr/sdk";
 

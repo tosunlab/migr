@@ -40,12 +40,11 @@ const FIXTURES = join(
   "typescript",
 );
 
-/** ERASABLE is the setting these files are exempt from, and the enum in one of them is why.
- *
- * The package itself must stay erasable so `node --test` can run it with no transpiler. A migration
- * need not: the runtime compiles it with esbuild, and one fixture carries an enum precisely so a run
- * with the transpiler switched off cannot pass.
- */
+// The package itself must stay erasable so `node --test` can run it with no transpiler. A migration
+// need not: the runtime compiles it with esbuild, and one fixture carries an enum precisely so a run
+// with the transpiler switched off cannot pass.
+
+/** ERASABLE is the setting these files are exempt from, and the enum in one of them is why. */
 const ERASABLE = { erasableSyntaxOnly: false };
 
 /** sources lists every fixture this language expresses, refusing a tree that has moved. */

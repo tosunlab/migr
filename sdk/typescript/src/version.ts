@@ -1,23 +1,20 @@
 /** The name this SDK reports itself as in the handshake, which the engine logs. */
 export const SDK_NAME = "@migr/sdk";
 
-/**
- * This package's own version, which the handshake reports as `sdk.version`.
- *
- * It is written here as well as in package.json because a bundle cannot read its own manifest
- * without shipping one; version.test.ts holds the two level rather than a build step doing it.
- */
+// The version is written here as well as in package.json because a bundle cannot read its own
+// manifest without shipping one; version.test.ts holds the two level rather than a build step doing it.
+
+/** VERSION is this package's own version, which the handshake reports as `sdk.version`. */
 export const VERSION = "1.0.0-alpha.0";
 
 /** The protocol version this SDK speaks, which docs/protocol.md specifies. */
 export const PROTOCOL_VERSION = 1;
 
-/**
- * Every protocol version this SDK can be driven with, ascending.
- *
- * `initialize` offers a set and the runtime picks one, so an SDK that grew support for a second
- * version would list both here and keep working with an engine that speaks only the first.
- */
+// `initialize` offers a set of protocol versions and the runtime picks one, so an SDK that grew
+// support for a second version would list both here and keep working with an engine that speaks
+// only the first.
+
+/** PROTOCOL_VERSIONS are every protocol version this SDK can be driven with, ascending. */
 export const PROTOCOL_VERSIONS: readonly number[] = [PROTOCOL_VERSION];
 
 /** The newest Operation IR version this SDK emits; an engine stating an older one still runs it. */

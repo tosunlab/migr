@@ -110,12 +110,11 @@ export function guard(): (line: string) => Promise<void> {
     });
 }
 
-/** State is how far through the lifecycle §3.1 draws the session has got.
- *
- * There is no third state for after shutdown. The loop ends when shutdown is answered and the
- * process exits 0 (§9), so "nothing more is answered" is the loop's shape rather than a branch
- * nothing can reach -- a session that kept reading would need one.
- */
+// There is no third session state for after shutdown. The loop ends when shutdown is answered and
+// the process exits 0 (§9), so "nothing more is answered" is the loop's shape rather than a branch
+// nothing can reach -- a session that kept reading would need one.
+
+/** State is how far through the lifecycle §3.1 draws the session has got. */
 type State = "new" | "ready";
 
 /** serve reads until the engine says shutdown, closes its stdin, or sends a line it cannot frame. */

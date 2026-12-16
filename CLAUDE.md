@@ -229,10 +229,11 @@ registration in `cmd/migr/runtimes.go`, and pass the runtime conformance suite b
 - `.sql` markers: `-- migr:up`, `-- migr:down`, `-- migr:irreversible: <reason>`,
   `-- migr:no-transaction` (on the line above one statement).
 - **Packages:** short, lowercase, singular; no `util`/`common`. Interfaces live in the consuming package.
-- **Comments (enforced by `internal/lint`):** no comments inside function bodies (extract a named
-  function instead); doc comments on funcs, types and fields are one line starting with the
-  identifier. Multi-line context goes in `doc.go` or `docs/`. Exceptions: `//go:`, `// Deprecated:`,
-  and `//nolint:<linter> // reason`.
+- **Comments (enforced by `internal/lint` for Go, `sdk/typescript/lint/comments.ts` for the SDK and
+  `npm/cli`):** no comments inside function bodies (extract a named function instead); doc comments
+  on funcs, types and fields are one line starting with the identifier. Multi-line context goes in
+  `doc.go`, a TypeScript file's header block, or `docs/`. Exceptions: `//go:`, `// Deprecated:`,
+  `//nolint:<linter> // reason`, `// @ts-expect-error <reason>` and `// prettier-ignore`.
 - Stdlib `runtime` is imported as `stdruntime`.
 - TypeScript imports end in `.ts`; `erasableSyntaxOnly` stays on.
 - **Commits:** conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`),

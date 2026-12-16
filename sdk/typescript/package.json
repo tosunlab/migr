@@ -49,7 +49,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "npm run build && node --test",
-    "lint": "tsc --noEmit && prettier --check .",
+    "lint": "tsc --noEmit && prettier --check . && node lint/comments.ts . ../../npm/cli",
     "fmt": "prettier --write .",
     "clean": "node --eval \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },

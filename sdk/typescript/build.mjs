@@ -26,26 +26,27 @@ const root = dirname(fileURLToPath(import.meta.url));
 const dist = join(root, "dist");
 const entry = join(root, "src", "index.ts");
 
+// The test helpers' one non-builtin import is "../index.ts", marked external so the library stays
+// where it is: the emitted file is a few hundred bytes. Node's self-reference ("@migr/sdk" from
+// inside the package) cannot do this job -- each format directory carries a package.json declaring
+// its type, and that manifest shadows the real one, so Node resolves no such package. A relative
+// specifier does work in both formats, and finishing the .ts -> .js rewrite for it is the same
+// rewrite the declarations already get. It emits into a directory of its own so that "../index.js"
+// means dist/<format>/index.js.
+
 // The test helpers, bundled apart from the library and importing it rather than copying it.
-//
-// Its one non-builtin import is "../index.ts", marked external so the library stays where it is: the
-// emitted file is a few hundred bytes. Node's self-reference ("@migr/sdk" from inside the package)
-// cannot do this job -- each format directory carries a package.json declaring its type, and that
-// manifest shadows the real one, so Node resolves no such package. A relative specifier does work in
-// both formats, and finishing the .ts -> .js rewrite for it is the same rewrite the declarations
-// already get. It emits into a directory of its own so that "../index.js" means dist/<format>/index.js.
 const helpers = {
   entry: join(root, "src", "testing", "index.ts"),
   out: join("testing", "index.js"),
   external: ["../index.ts"],
 };
 
+// A format directory's package.json marker is what makes a plain .d.ts unambiguous. Copying one
+// .d.ts into a package whose type is "module" and calling it CJS types is the masquerading case -- a
+// require() consumer would be handed types describing a module it is not loading. A directory that
+// says what it holds cannot have that problem, and it needs no second declaration build to say it.
+
 // One directory per module format, each declaring its own flavour in a package.json of its own.
-//
-// That marker is what makes a plain .d.ts unambiguous. Copying one .d.ts into a package whose type
-// is "module" and calling it CJS types is the masquerading case -- a require() consumer would be
-// handed types describing a module it is not loading. A directory that says what it holds cannot
-// have that problem, and it needs no second declaration build to say it.
 const targets = [
   { dir: join(dist, "esm"), format: "esm", type: "module" },
   { dir: join(dist, "cjs"), format: "cjs", type: "commonjs" },
@@ -54,12 +55,12 @@ const targets = [
 // declarationsIn is the directory tsc emits into, which every other target is copied from.
 const declarationsIn = targets[0].dir;
 
+// migr-runtime-node is generated rather than committed for the same reason each format's
+// package.json is: dist/ is the answer to what ships. A second bundled entry point would put a whole
+// second copy of the library in the package, and there is nothing here worth typechecking -- it
+// names one export and exits with what that returns. process.test.ts drives this file itself.
+
 // The executable this package installs as migr-runtime-node, which is a shebang and three lines.
-//
-// It is generated rather than committed for the same reason each format's package.json is: dist/ is
-// the answer to what ships. A second bundled entry point would put a whole second copy of the
-// library in the package, and there is nothing here worth typechecking -- it names one export and
-// exits with what that returns. process.test.ts drives this file itself.
 const runtime = {
   name: "migr-runtime-node.js",
   dir: targets[0].dir,
@@ -85,13 +86,13 @@ function emitDeclarations() {
   );
 }
 
-// A relative module specifier in a declaration file, which tsc leaves spelled the way it was written.
-//
 // The sources import each other with .ts because that is the only thing Node resolves when it runs
 // them, and running them is how this package is tested with no transpiler in the loop.
 // rewriteRelativeImportExtensions turns those into .js in emitted JavaScript -- and does not reach
 // declaration output, where a .ts specifier is one a consumer cannot resolve at all. So the build
 // finishes the rewrite tsc started, and dist.test.ts holds every shipped declaration to it.
+
+// A relative module specifier in a declaration file, which tsc leaves spelled the way it was written.
 const DECLARED_SPECIFIER = /(from\s*|import\s*\(\s*)(['"])(\.\.?\/[^'"]*)\.ts\2/g;
 
 // The same specifier in emitted JavaScript, which also reaches a require() the CJS bundle writes.
