@@ -182,7 +182,8 @@ func (r statusReport) withShadows(states []history.ShadowState, now time.Time) s
 			r.Statuses[i].Shadow = abandonsOf(&state)
 		case history.StateWaiting:
 			r.Statuses[i].Shadow = waitingOf(state, now)
-		case history.StateApplied, history.StatePending, history.StateMissing, history.StateDrifted:
+		case history.StateApplied, history.StatePending, history.StateMissing, history.StateDrifted,
+			history.StatePartial:
 		}
 	}
 

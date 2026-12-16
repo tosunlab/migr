@@ -30,7 +30,7 @@ func TestAValueNamingNoStateIsNotAState(t *testing.T) {
 }
 
 func TestEveryStateRendersItsWireName(t *testing.T) {
-	want := []string{"applied", "pending", "missing", "drifted", "dirty", "waiting"}
+	want := []string{"applied", "pending", "missing", "drifted", "dirty", "waiting", "partial"}
 
 	rendered := make([]string, 0, len(States()))
 	for _, state := range States() {

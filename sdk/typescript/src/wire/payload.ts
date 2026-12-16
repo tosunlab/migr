@@ -79,6 +79,8 @@ export interface Discovered {
   phase?: WirePhase;
   /** How this migration runs against a live table, absent where it runs as a plain ALTER. */
   online?: string;
+  /** The versions this squash folded in, absent where the migration declares none. */
+  replaces?: string[];
 }
 
 /** WirePhase is one step of a change across deploys, as migration.discover carries it. */

@@ -285,6 +285,13 @@ func runDiff(cmd *cobra.Command, opts *options, name string) (err error) {
 
 // claim names the migration this run will write and refuses it now rather than after the prompt.
 func claim(opts *options, t *target, name string) (migration.Migration, error) {
+	return claimAt(t, func(ext string) (migration.Migration, error) {
+		return migration.New(opts.clock(), name, ext)
+	})
+}
+
+// claimAt claims the file a generated migration is written to, at the version the build function gives it.
+func claimAt(t *target, build func(ext string) (migration.Migration, error)) (migration.Migration, error) {
 	tmpl, err := templateFor(t.cfg.Migrations.Language)
 	if err != nil {
 		return migration.Migration{}, NewExitError(ExitValidation, err)
@@ -295,7 +302,7 @@ func claim(opts *options, t *target, name string) (migration.Migration, error) {
 			unwritableLanguage(t.cfg.Migrations.Language))
 	}
 
-	m, err := migration.New(opts.clock(), name, tmpl.ext)
+	m, err := build(tmpl.ext)
 	if err != nil {
 		return migration.Migration{}, NewExitError(ExitValidation, remedy.With(err, "name it in lowercase words joined by underscores, as add_users"))
 	}
@@ -336,7 +343,7 @@ func (s *session) readable(ctx context.Context, t *target, opts *options,
 		return readable{}, err
 	}
 
-	files, err := hashed(t.fsys, ordered)
+	files, err := hashed(t.fsys, ordered, read.replaces)
 	if err != nil {
 		return readable{}, err
 	}
@@ -468,6 +475,9 @@ func nextFor(state history.State) string {
 	case history.StateWaiting:
 		return "confirm the shadow-table migration with migr cutover --confirm and let migr up swap it " +
 			"in, or abandon it with migr resolve --rolled-back"
+	case history.StatePartial:
+		return "run migr up with the release before the squash, so the database runs every migration it " +
+			"folded in"
 	case history.StateApplied:
 		return ""
 	default:
@@ -566,7 +576,7 @@ func generate(opts *options, t *target, w written, ops ir.Operations, refused []
 		return result, nil
 	}
 
-	body, err := renderWith(t.cfg.Migrations.Language, w.file, ops)
+	body, err := renderWith(t.cfg.Migrations.Language, w.file, ops, nil)
 	if err != nil {
 		return generated{}, NewExitError(ExitValidation, err)
 	}
@@ -651,14 +661,14 @@ func unwritableLanguage(lang config.Language) error {
 }
 
 // renderWith writes the operations as the source of one language, refusing one that writes none.
-func renderWith(lang config.Language, m migration.Migration,
-	ops ir.Operations) (string, error) {
+func renderWith(lang config.Language, m migration.Migration, ops ir.Operations,
+	replaces []string) (string, error) {
 	render, known := renderers[lang]
 	if !known {
 		return "", unwritableLanguage(lang)
 	}
 
-	return render(m, ops)
+	return render(m, ops, replaces)
 }
 
 // renderable names every language a generated migration can be written in, in declaration order.
@@ -767,7 +777,7 @@ func joinKinds(kinds []ir.Kind) string {
 }
 
 // renderers names what writes a generated migration in each language, which is every one but sql.
-var renderers = map[config.Language]func(migration.Migration, ir.Operations) (string, error){
+var renderers = map[config.Language]func(migration.Migration, ir.Operations, []string) (string, error){
 	config.LanguageGo:         golang.Render,
 	config.LanguageTypeScript: typescript.Render,
 }

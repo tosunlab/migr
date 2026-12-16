@@ -178,7 +178,7 @@ func (set seedSet) files() ([]history.File, error) {
 	byVersion := make(map[string]history.File, len(set.all))
 
 	for _, one := range set.shelves {
-		hashes, err := hashed(one.at.fsys, one.found)
+		hashes, err := hashed(one.at.fsys, one.found, nil)
 		if err != nil {
 			return nil, err
 		}

@@ -48,6 +48,27 @@ func New(at time.Time, name, ext string) (Migration, error) {
 	return Parse(Migration{Version: at.UTC().Format(versionLayout), Name: name, Ext: ext}.Filename())
 }
 
+// NextVersion returns the version a second after another, which is the first that sorts after it.
+func NextVersion(version string) (string, error) {
+	at, err := time.Parse(versionLayout, version)
+	if err != nil {
+		return "", malformed(version, fmt.Sprintf("%q is not a %s UTC timestamp: %s", version,
+			versionShape, describeTimeError(err)))
+	}
+
+	return at.Add(time.Second).Format(versionLayout), nil
+}
+
+// Following builds the migration a second after a version, which sorts immediately after it, refusing a name the grammar does not accept.
+func Following(version, name, ext string) (Migration, error) {
+	next, err := NextVersion(version)
+	if err != nil {
+		return Migration{}, err
+	}
+
+	return Parse(Migration{Version: next, Name: name, Ext: ext}.Filename())
+}
+
 // Parse reads a migration filename, or reports what about it is not one.
 func Parse(filename string) (Migration, error) {
 	ext := path.Ext(filename)

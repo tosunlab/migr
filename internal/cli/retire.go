@@ -126,6 +126,10 @@ func runRetire(cmd *cobra.Command, opts *options, version string, dryRun bool) (
 		err = errors.Join(err, s.close(context.WithoutCancel(cmd.Context())))
 	}()
 
+	if files, _, err = s.declaredFiles(cmd.Context(), t, opts, found, files); err != nil {
+		return err
+	}
+
 	s.options.Migrations, s.options.Clock = files, opts.clock
 
 	report, err := s.retirees(cmd.Context(), found, opts.clock())

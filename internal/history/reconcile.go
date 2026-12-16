@@ -14,11 +14,20 @@ type File struct {
 	migration migration.Migration
 	// source is the digest of the bytes it currently holds, the half that decides drift.
 	source checksum.Digest
+	// replaces are the versions this file folded in, which makes it a squash; empty for every other migration.
+	replaces []string
 }
 
 // NewFile pairs a discovered migration with the digest of the source bytes it currently holds.
 func NewFile(m migration.Migration, source []byte) File {
 	return File{migration: m, source: checksum.OfSource(source)}
+}
+
+// Replacing returns the file as a squash that folded in the versions given.
+func (f File) Replacing(versions []string) File {
+	f.replaces = slices.Clone(versions)
+
+	return f
 }
 
 // found reports whether a file was discovered for this version at all.
@@ -36,8 +45,10 @@ type Status struct {
 	Source checksum.Digest
 	// Recorded is the run that left the migration in this state, zero when none did.
 	Recorded Record
-	// State is what this version reconciled to, and it is exactly one of the six.
+	// State is what this version reconciled to, and it is exactly one of the seven.
 	State State
+	// Through are the folded-in versions whose runs account for a squash's state, empty where its own runs do.
+	Through []string
 }
 
 // Report is what a whole migrations directory reconciled to against one database's history.
@@ -61,10 +72,12 @@ func Reconcile(files []File, log Log) Report {
 
 	ordered := log.Runs()
 	runs := group(ordered)
+	unexplained := unfiled(ordered, files)
 
 	return Report{
-		statuses: awaited(append(described(files, runs), undescribed(ordered, files, runs)...), log),
-		present:  true,
+		statuses: awaited(append(described(files, runs, unexplained), undescribed(unexplained, files, runs)...),
+			log),
+		present: true,
 	}
 }
 
@@ -90,23 +103,113 @@ func group(ordered []Record) map[string][]Record {
 }
 
 // described resolves every discovered migration, keeping the order the caller gave them in.
-func described(files []File, runs map[string][]Record) []Status {
+func described(files []File, runs map[string][]Record, unexplained []string) []Status {
 	statuses := make([]Status, 0, len(files))
 	for _, file := range files {
 		version := file.migration.Version
+		if len(file.replaces) > 0 && len(runs[version]) == 0 {
+			statuses = append(statuses, replacedStatus(file, runs, unexplained))
+
+			continue
+		}
+
 		statuses = append(statuses, status(version, file, fold(runs[version])))
 	}
 
 	return statuses
 }
 
-// undescribed resolves the versions the database still carries and no file describes.
-func undescribed(ordered []Record, files []File, runs map[string][]Record) []Status {
+// A squash that has never run itself is answered by the runs of what it folded in. Every one of its
+// own members carried, and none stopped partway, is applied: the database ran exactly what the squash
+// describes. None of them, and nothing older than it that no file explains, is pending: a fresh
+// database. Anything between is partial, which nothing may run over -- the squash would create what
+// the database already holds. An older outstanding row no file explains counts too, because a squash
+// folds from the beginning: it is what an earlier squash's release left on a database that skipped
+// that release.
+
+// replacedStatus answers a squash that never ran by what the runs of the versions it accounts for add up to.
+func replacedStatus(file File, runs map[string][]Record, unexplained []string) Status {
+	version := file.migration.Version
+
+	var (
+		through []string
+		anchor  Record
+		stopped bool
+	)
+
+	for _, older := range accountedBy(file, unexplained) {
+		folded := fold(runs[older])
+		if !folded.outstanding() {
+			continue
+		}
+
+		through = append(through, older)
+		stopped = stopped || folded.dirty
+		anchor = later(anchor, folded.anchor)
+	}
+
+	st := Status{Version: version, Migration: file.migration, Source: file.source, Recorded: anchor,
+		State: StatePartial, Through: through}
+
+	switch {
+	case len(through) == 0:
+		st.State, st.Through = StatePending, nil
+	case !stopped && carriesAll(file.replaces, through):
+		st.State, st.Through = StateApplied, slices.Clone(file.replaces)
+	}
+
+	return st
+}
+
+// accountedBy lists the versions a squash answers for: its own members, and every older one no file explains.
+func accountedBy(file File, unexplained []string) []string {
+	versions := slices.Clone(file.replaces)
+
+	for _, version := range unexplained {
+		if version < file.migration.Version && !slices.Contains(versions, version) {
+			versions = append(versions, version)
+		}
+	}
+
+	slices.Sort(versions)
+
+	return versions
+}
+
+// carriesAll reports whether every member of a squash is among the outstanding versions.
+func carriesAll(members, outstanding []string) bool {
+	for _, member := range members {
+		if !slices.Contains(outstanding, member) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// later returns whichever of two runs was recorded last, by batch and then by position within it.
+func later(a, b Record) Record {
+	if b.Batch > a.Batch || (b.Batch == a.Batch && b.Ordinal > a.Ordinal) {
+		return b
+	}
+
+	return a
+}
+
+// squashed reports whether a squash among the files accounts for a version no file describes.
+func squashed(version string, files []File) bool {
+	return slices.ContainsFunc(files, func(file File) bool {
+		return len(file.replaces) > 0 && version < file.migration.Version
+	})
+}
+
+// undescribed resolves the versions the database still carries and no file or squash describes.
+func undescribed(unexplained []string, files []File, runs map[string][]Record) []Status {
 	var statuses []Status
 
-	for _, version := range unfiled(ordered, files) {
+	for _, version := range unexplained {
 		folded := fold(runs[version])
-		if !folded.outstanding() {
+		if !folded.outstanding() || squashed(version, files) {
 			continue
 		}
 

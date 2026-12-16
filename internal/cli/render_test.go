@@ -31,8 +31,16 @@ type writer struct {
 // writers are every language this package renders, which is every one migr create can write but sql.
 func writers() []writer {
 	return []writer{
-		{name: "go", render: golang.Render},
-		{name: "typescript", render: typescript.Render},
+		{name: "go", render: unsquashed(golang.Render)},
+		{name: "typescript", render: unsquashed(typescript.Render)},
+	}
+}
+
+// unsquashed renders a migration that folds nothing in, which is every one these coverage checks write.
+func unsquashed(render func(migration.Migration, ir.Operations, []string) (string, error)) func(
+	migration.Migration, ir.Operations) (string, error) {
+	return func(m migration.Migration, ops ir.Operations) (string, error) {
+		return render(m, ops, nil)
 	}
 }
 

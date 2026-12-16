@@ -100,6 +100,10 @@ func runCutover(cmd *cobra.Command, opts *options, confirm string) (err error) {
 		err = errors.Join(err, s.close(context.WithoutCancel(cmd.Context())))
 	}()
 
+	if files, _, err = s.declaredFiles(cmd.Context(), t, opts, found, files); err != nil {
+		return err
+	}
+
 	report, err := s.cutovers(cmd.Context(), files, opts.clock())
 	if err != nil {
 		return err

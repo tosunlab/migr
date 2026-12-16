@@ -53,10 +53,12 @@ func runStatus(cmd *cobra.Command, opts *options) (err error) {
 		err = errors.Join(err, s.close(context.WithoutCancel(cmd.Context())))
 	}()
 
-	report, err := s.reconcile(cmd.Context(), files)
+	files, log, err := s.declaredFiles(cmd.Context(), t, opts, found, files)
 	if err != nil {
 		return err
 	}
+
+	report := history.Reconcile(files, log)
 
 	cps, err := checkpointsOf(cmd.Context(), s.conn.History())
 	if err != nil {
@@ -125,8 +127,10 @@ type statusRow struct {
 	Version string `json:"version"`
 	// File is the filename it was found in, empty when no file carries the version.
 	File string `json:"file,omitempty"`
-	// State is what reconciliation resolved it to, and it is exactly one of the six.
+	// State is what reconciliation resolved it to, and it is exactly one of the seven.
 	State history.State `json:"state"`
+	// Through are the folded-in versions whose runs account for a squash's state, absent where its own runs do.
+	Through []string `json:"through,omitempty"`
 	// Run is the run that left it in that state, absent for a migration nothing has run.
 	Run *recordedRun `json:"run,omitempty"`
 	// RecordedSource is the source digest that run wrote, present only where the file has since moved.
@@ -228,6 +232,7 @@ func rowOf(status history.Status, cps []history.Checkpoint) statusRow {
 		Version: status.Version,
 		File:    describeFile(status.Migration),
 		State:   status.State,
+		Through: status.Through,
 		Run:     runOf(status.Recorded),
 	}
 
@@ -399,7 +404,14 @@ func describeRun(row statusRow) string {
 func describeState(row statusRow, about subject) string {
 	switch row.State {
 	case history.StateApplied, history.StatePending:
+		if len(row.Through) > 0 {
+			return fmt.Sprintf("a squash: the database ran the %d migrations it folded in", len(row.Through))
+		}
+
 		return describeAsserted(row.Run)
+	case history.StatePartial:
+		return fmt.Sprintf("a squash: the database ran only %s of what it folded in; migr up refuses it",
+			strings.Join(row.Through, ", "))
 	case history.StateMissing:
 		return "no " + about.noun + " file carries this version"
 	case history.StateDrifted:

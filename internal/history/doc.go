@@ -97,6 +97,16 @@
 // operator learns to ignore it. A dirty run with no file reports dirty, since the schema being
 // between states dictates the next action rather than the file being gone.
 //
+// # A squash answers for what it folded in
+//
+// A File carrying replaces is a squash. While it has no runs of its own it is answered by the runs
+// of what it folded in: every member carried and none dirty is applied, with Through naming them;
+// none of them, and no older row no file explains, is pending; anything between is partial, which
+// the engine refuses in both directions. Its own runs, once it has any, answer for it as for any
+// migration. A row older than a squash that no file describes is accounted for by it rather than
+// reported missing, because a squash folds from the beginning -- and the same rows count toward
+// partial, since they are what an earlier squash's release left on a database that skipped it.
+//
 // # A missing history table is a value, not a caller's discipline
 //
 // ErrNoTable is part of this contract rather than a driver's, because a driver-neutral fold

@@ -131,12 +131,49 @@ func (t *target) files(opts *options) ([]migration.Migration, []history.File, er
 		return nil, nil, err
 	}
 
-	hashes, err := hashed(t.fsys, found)
+	hashes, err := hashed(t.fsys, found, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	return found, hashes, nil
+}
+
+// A report reads no migration's contents and starts no runtime, so it cannot see what a squash
+// declares it folded in -- and on a squashed database that is the difference between a squash applied
+// through its members and a pending squash beside migrations a file lost. Only a version the history
+// holds and no file describes can be such a member, so a report starts the runtime only then, to read
+// the declarations and nothing else. One that cannot start is warned about and the report goes on
+// without them: it says what it can rather than nothing.
+
+// declaredFiles gives a report's files what squashes declare, starting a runtime only where the history holds a version no file describes, and returns the history it read.
+func (s *session) declaredFiles(ctx context.Context, t *target, opts *options, found []migration.Migration,
+	files []history.File) ([]history.File, history.Log, error) {
+	log, err := s.log(ctx)
+	if err != nil {
+		return nil, history.Log{}, err
+	}
+
+	statuses, _ := history.Reconcile(files, log).Resolved()
+	if !slices.ContainsFunc(statuses, func(st history.Status) bool { return st.State == history.StateMissing }) {
+		return files, log, nil
+	}
+
+	read, err := t.sources(ctx, opts, s.conn, found)
+	if ExitCode(err) == ExitValidation {
+		return nil, history.Log{}, err
+	}
+
+	if err != nil {
+		opts.log.Warn("this report cannot tell a squash's folded-in migrations from missing ones, since "+
+			"reading what the migrations declare failed", "error", err)
+
+		return files, log, nil
+	}
+
+	declared, err := hashed(t.fsys, found, read.replaces)
+
+	return declared, log, errors.Join(err, closeAll(ctx, []closer{read.stop}))
 }
 
 // checkRoutable reports a migration written in a language nothing here reads.
@@ -183,6 +220,8 @@ type reading struct {
 	phases migration.Phases
 	// online is how each migration says it runs against a live table, which only a runtime reports too.
 	online migration.Online
+	// replaces is what each squash says it folded in, which only a runtime reports as well.
+	replaces migration.Replacements
 }
 
 // sources returns what reads every language this directory holds, what ends them, and what they declared.
@@ -214,15 +253,15 @@ func (t *target) sources(ctx context.Context, opts *options, conn driver.Conn,
 		}
 
 		declared.Merge(migration.Declarations{Dependencies: read.declared, Phases: read.phases,
-			Online: read.online})
+			Online: read.online, Replaces: read.replaces})
 	}
 
-	if err := declared.Online.Check(found); err != nil {
+	if err := errors.Join(declared.Online.Check(found), declared.Replaces.Check(found)); err != nil {
 		return reading{}, errors.Join(NewExitError(ExitValidation, err), closeAll(ctx, stops))
 	}
 
-	return reading{source: built, stop: allEnding(stops), declared: declared.Dependencies,
-		phases: declared.Phases, online: declared.Online}, nil
+	return reading{source: built, stop: allEnding(stops), declared: declared.Replaces.Redirect(declared.Dependencies),
+		phases: declared.Phases, online: declared.Online, replaces: declared.Replaces}, nil
 }
 
 // merge folds one language's declarations into the run's, which the routes keep from colliding.
@@ -260,7 +299,7 @@ func (t *target) sourceFor(ctx context.Context, opts *options, conn driver.Conn,
 	}
 
 	return reading{source: started, stop: stop, declared: declared.Dependencies,
-		phases: declared.Phases, online: declared.Online}, nil
+		phases: declared.Phases, online: declared.Online, replaces: declared.Replaces}, nil
 }
 
 // needsRuntime reports whether a language is read by a process rather than by reading a file here.
@@ -591,7 +630,7 @@ func (s *session) attach(ctx context.Context, t *target, opts *options,
 		return err
 	}
 
-	files, err := hashed(t.fsys, ordered)
+	files, err := hashed(t.fsys, ordered, read.replaces)
 	if err != nil {
 		return err
 	}
@@ -748,7 +787,7 @@ func discover(fsys fs.FS) ([]migration.Migration, error) {
 }
 
 // hashed pairs each discovered migration with the digest of the bytes its file currently holds.
-func hashed(fsys fs.FS, found []migration.Migration) ([]history.File, error) {
+func hashed(fsys fs.FS, found []migration.Migration, replaces migration.Replacements) ([]history.File, error) {
 	files := make([]history.File, 0, len(found))
 
 	for _, m := range found {
@@ -759,7 +798,7 @@ func hashed(fsys fs.FS, found []migration.Migration) ([]history.File, error) {
 					"directory")
 		}
 
-		files = append(files, history.NewFile(m, src))
+		files = append(files, history.NewFile(m, src).Replacing(replaces[m.Version]))
 	}
 
 	return files, nil

@@ -146,6 +146,8 @@ func runnable(left leftover) func(history.Status) (bool, error) {
 			return false, nil
 		case history.StateDrifted:
 			return false, driftedError(st, ir.Up, false)
+		case history.StatePartial:
+			return false, partialError(st)
 		case history.StateDirty:
 			if _, carries := resumableFrom(st, left.cps); carries {
 				return true, nil
@@ -203,6 +205,8 @@ func reversible(cps []history.Checkpoint) func(history.Status) (bool, error) {
 			return false, dirtyError(st, cps)
 		case history.StateWaiting:
 			return false, waitingError(st)
+		case history.StatePartial:
+			return false, partialError(st)
 		}
 
 		return false, unknownStateError(st)

@@ -101,7 +101,7 @@ func runBaseline(cmd *cobra.Command, opts *options, name string) error {
 		return err
 	}
 
-	body, err := renderWith(t.cfg.Migrations.Language, m, ops)
+	body, err := renderWith(t.cfg.Migrations.Language, m, ops, nil)
 	if err != nil {
 		return err
 	}

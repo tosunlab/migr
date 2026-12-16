@@ -169,7 +169,7 @@ func recording(ctx context.Context, opts *options) (*session, error) {
 		return nil, err
 	}
 
-	_, files, err := t.files(opts)
+	found, files, err := t.files(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -177,6 +177,10 @@ func recording(ctx context.Context, opts *options) (*session, error) {
 	s, err := t.connect(ctx, opts)
 	if err != nil {
 		return nil, err
+	}
+
+	if files, _, err = s.declaredFiles(ctx, t, opts, found, files); err != nil {
+		return nil, errors.Join(err, s.close(context.WithoutCancel(ctx)))
 	}
 
 	s.options.Migrations = files

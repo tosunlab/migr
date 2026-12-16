@@ -19,6 +19,7 @@
 //	func (m AddUsers) Irreversible() string                           { ... }  // optional
 //	func (m AddUsers) Validate() error                                { ... }  // optional
 //	func (m AddUsers) Dependencies() []string                         { ... }  // optional
+//	func (m AddUsers) Replaces() []string                             { ... }  // optional
 //
 // # The builder
 //
@@ -109,6 +110,14 @@
 // validation.allow_destructive. A contract after a lossy function -- lower, upper or
 // trim -- is irreversible, since the values it drops cannot be rebuilt from the new
 // column; after a copy its Down copies them back.
+//
+// # Squashing older migrations
+//
+// Replacer is a squash: a migration that folds older migrations into one and declares the
+// versions it folded in, so every database's history reconciles against the same set. Each
+// declared version must be a well-formed timestamp, declared once, and older than the squash
+// itself; anything else is a registration error, ErrInvalidReplaces. A migration declaring
+// none is not a squash and sends nothing.
 //
 // # Running through a shadow table
 //

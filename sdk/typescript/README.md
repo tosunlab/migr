@@ -182,6 +182,25 @@ export default defineMigration({
 });
 ```
 
+### Squashing older migrations
+
+A squash folds several older migrations into one and declares the versions it folded in through
+`replaces`, so every database reconciles its history against the same set rather than replaying the
+originals:
+
+```ts
+export default defineMigration({
+  replaces: ["20260101T090000", "20260102T090000"],
+  async up(s) {
+    await s.createTable("people").column("id", t.uuid()).primaryKey("id").apply();
+  },
+});
+```
+
+Each version must be a well-formed `YYYYMMDDThhmmss` timestamp, declared once, and older than the
+squash itself; anything else is refused when the file is loaded. A migration declaring no `replaces`
+is not a squash and sends nothing. The named-export style spells it `export const replaces = [...]`.
+
 ### Logical types
 
 `t` holds the eighteen types [`docs/ir.md` §5.2](../../docs/ir.md) defines, and a type **is** its

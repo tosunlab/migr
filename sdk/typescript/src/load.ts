@@ -11,7 +11,7 @@
 import { MigrationError } from "./error.ts";
 import { SHADOW_TABLE } from "./migration.ts";
 import type { Migration } from "./migration.ts";
-import { parseName } from "./name.ts";
+import { isVersion, parseName } from "./name.ts";
 
 /** Loaded is one migration this SDK read, and what its filename says about it. */
 export interface Loaded {
@@ -34,6 +34,7 @@ const NAMED = [
   "irreversible",
   "phase",
   "online",
+  "replaces",
 ] as const;
 
 /** fromModule reads one imported module as the migration its filename names. */
@@ -44,7 +45,7 @@ export function fromModule(file: string, namespace: unknown): Loaded {
     version: named.version,
     name: named.name,
     file: named.file,
-    migration: migrationOf(file, namespace),
+    migration: migrationOf(file, named.version, namespace),
   };
 }
 
@@ -100,7 +101,7 @@ export class Registry {
 }
 
 /** migrationOf reads a module's exports as a migration, in whichever of the two styles it uses. */
-function migrationOf(file: string, namespace: unknown): Migration {
+function migrationOf(file: string, version: string, namespace: unknown): Migration {
   const exported = recordOf(file, namespace);
   const named = NAMED.filter((member) => exported[member] !== undefined);
   const fallback = exported["default"];
@@ -115,7 +116,7 @@ function migrationOf(file: string, namespace: unknown): Migration {
       );
     }
 
-    return checked(file, objectOf(file, fallback));
+    return checked(file, version, objectOf(file, fallback));
   }
 
   if (named.length === 0) {
@@ -127,17 +128,18 @@ function migrationOf(file: string, namespace: unknown): Migration {
     );
   }
 
-  return checked(file, exported);
+  return checked(file, version, exported);
 }
 
 /** checked holds a module's exports to every rule the contract states, and is the one cast here. */
-function checked(file: string, source: Record<string, unknown>): Migration {
+function checked(file: string, version: string, source: Record<string, unknown>): Migration {
   checkUp(file, source["up"]);
   checkOptionalFunction(file, source["down"], "down");
   checkOptionalFunction(file, source["validate"], "validate");
   checkDependencies(file, source["dependencies"]);
   checkPhase(file, source["phase"]);
   checkOnline(file, source["online"]);
+  checkReplaces(file, version, source["replaces"]);
   checkIrreversible(file, source["irreversible"]);
   checkDirections(file, source["down"], source["irreversible"]);
 
@@ -240,6 +242,52 @@ function checkOnline(file: string, value: unknown): void {
     `${file} exports online as ${describeType(value)}, and the one strategy migr knows is ` +
       JSON.stringify(SHADOW_TABLE),
   );
+}
+
+/** checkReplaces refuses anything but a list of distinct versions, each older than the squash itself. */
+function checkReplaces(file: string, version: string, value: unknown): void {
+  if (value === undefined) {
+    return;
+  }
+
+  if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
+    throw new MigrationError(
+      "bad_member",
+      file,
+      `${file} exports replaces as ${describeType(value)}, and replaces is the list of ` +
+        "versions this squash folded in",
+    );
+  }
+
+  const seen = new Set<string>();
+
+  for (const folded of value as string[]) {
+    if (!isVersion(folded)) {
+      throw new MigrationError(
+        "bad_member",
+        file,
+        `${file} declares a replacement ${JSON.stringify(folded)} that is not a version`,
+      );
+    }
+
+    if (seen.has(folded)) {
+      throw new MigrationError(
+        "bad_member",
+        file,
+        `${file} declares the replacement ${JSON.stringify(folded)} twice`,
+      );
+    }
+
+    seen.add(folded);
+
+    if (folded >= version) {
+      throw new MigrationError(
+        "bad_member",
+        file,
+        `${file} declares a replacement ${JSON.stringify(folded)} that is not older than it`,
+      );
+    }
+  }
 }
 
 /** checkIrreversible refuses a declaration that is not a reason, a blank one included. */

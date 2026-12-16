@@ -21,13 +21,29 @@ import (
 // migrations default to the same value of. The doc comment says to rename it, as the template's does.
 
 // Render writes one migration's operations as the whole Go file that carries them.
-func Render(m migration.Migration, ops ir.Operations) (string, error) {
+func Render(m migration.Migration, ops ir.Operations, replaces []string) (string, error) {
 	body, err := statements(ops)
 	if err != nil {
 		return "", err
 	}
 
-	return fmt.Sprintf(generated, SDK, identifier(m), body), nil
+	return fmt.Sprintf(generated, SDK, identifier(m), body, replacesMethod(identifier(m), replaces)), nil
+}
+
+// replacesMethod renders the squash declaration as a Replaces method, empty where none is declared.
+func replacesMethod(typeName string, replaces []string) string {
+	if len(replaces) == 0 {
+		return ""
+	}
+
+	versions := make([]string, len(replaces))
+	for i, v := range replaces {
+		versions[i] = strconv.Quote(v)
+	}
+
+	return fmt.Sprintf("\n// Replaces declares the versions this squash folded in, which history "+
+		"reconciles against.\nfunc (m %s) Replaces() []string {\n\treturn []string{%s}\n}\n",
+		typeName, strings.Join(versions, ", "))
 }
 
 // generated is the file a diff writes: the preamble, a named migration, and an Up and nothing else.
@@ -52,7 +68,7 @@ type %[2]s struct{}
 // the inverse from what Up emits. Writing one by hand is still allowed and is always preferred.
 func (m %[2]s) Up(ctx context.Context, s *migr.Schema) error {
 %[3]s}
-`
+%[4]s`
 
 // identifier names the type a generated file declares, from the version discovery proved unique.
 func identifier(m migration.Migration) string {

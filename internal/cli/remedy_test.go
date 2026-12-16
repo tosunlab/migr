@@ -46,7 +46,7 @@ func endings(t *testing.T) []ending {
 
 		dir, _, drivers := c.stage(t)
 		_, _, err := runOptions(t, dir, &options{clock: ticking(noon), drivers: drivers,
-			runtimes: registryFor(t, c.scripted, c.declares)},
+			runtimes: registryFor(t, c.scripted, c.declares, c.act)},
 			append(strings.Fields(c.command), c.args...)...)
 
 		found = append(found, ending{title: fmt.Sprintf("migr %s: %s (exit %d)",

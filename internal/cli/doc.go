@@ -508,6 +508,19 @@
 // database; a migration written but not recorded is removed, because the next migr up would run it
 // against the tables it creates (#42).
 //
+// # Squash
+//
+// migr squash --to VER folds the run order's prefix through VER into one migration a second after
+// it, declaring the versions it replaces (Go Replaces(), TypeScript replaces, the discover result's
+// replaces member). It refuses a prefix a declared dependency interleaves, a phased change it would
+// split, a migration whose effect cannot be folded, and a version the next migration already
+// carries; data operations are left out and counted. The squash is written and the folded files
+// deleted before it is checked -- a runtime over the project as it now stands must report the same
+// declaration and a schema schemaGap finds nothing between -- and a failed check puts every file
+// back. Reports start no runtime, so declaredFiles starts one only where the history holds a version
+// no file describes, the one case a declaration can change their answer, and warns and goes on
+// without one that cannot start (#42).
+//
 // # Retire
 //
 // migr retire lists every original a cutover kept under its retired name, with what it holds where

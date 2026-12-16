@@ -23,28 +23,42 @@ import (
 // showing up one more time.
 
 // Render writes one migration's operations as the whole TypeScript file that carries them.
-func Render(m migration.Migration, ops ir.Operations) (string, error) {
+func Render(m migration.Migration, ops ir.Operations, replaces []string) (string, error) {
 	body, err := statements(ops)
 	if err != nil {
 		return "", err
 	}
 
-	return fmt.Sprintf(generated, SDK, m.Name, body), nil
+	return fmt.Sprintf(generated, SDK, m.Name, replacesMember(replaces), body), nil
+}
+
+// replacesMember renders the squash declaration as a replaces member, empty where none is declared.
+func replacesMember(replaces []string) string {
+	if len(replaces) == 0 {
+		return ""
+	}
+
+	versions := make([]string, len(replaces))
+	for i, v := range replaces {
+		versions[i] = quoted(v)
+	}
+
+	return fmt.Sprintf("  replaces: [%s],\n", strings.Join(versions, ", "))
 }
 
 // generated is the file a diff writes: the import, a default export, and an up and nothing else.
-const generated = `import { defineMigration, t } from "%s";
+const generated = `import { defineMigration, t } from "%[1]s";
 
 /**
- * What migr diff found between the database and the migrations (%s). Read what it does before
+ * What migr diff found between the database and the migrations (%[2]s). Read what it does before
  * running it.
  *
  * There is deliberately no down: every operation here records what it replaced, so migr derives
  * the inverse from what up emits. Writing one by hand is still allowed and is always preferred.
  */
 export default defineMigration({
-  async up(s) {
-%s  },
+%[3]s  async up(s) {
+%[4]s  },
 });
 `
 
