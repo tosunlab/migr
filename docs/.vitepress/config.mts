@@ -74,6 +74,7 @@ export default defineConfig({
       { text: "Drivers", link: "/drivers/postgres" },
       { text: "Zero-downtime", link: "/zero-downtime" },
       { text: "Reference", link: "/ir" },
+      { text: "Design", link: "/design/" },
     ],
     sidebar: [
       {
@@ -100,6 +101,17 @@ export default defineConfig({
         items: [
           { text: "Operation IR", link: "/ir" },
           { text: "Runtime protocol", link: "/protocol" },
+        ],
+      },
+      {
+        text: "Design",
+        items: [
+          { text: "Overview", link: "/design/" },
+          { text: "The Operation IR", link: "/design/ir" },
+          { text: "The driver contract", link: "/design/drivers" },
+          { text: "The lock-impact model", link: "/design/lock-impact" },
+          { text: "The run model", link: "/design/runs" },
+          { text: "Shadow-table internals", link: "/design/shadow-tables" },
         ],
       },
       { text: "Maintainers", items: [{ text: "Releasing", link: "/releasing" }] },

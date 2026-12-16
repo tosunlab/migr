@@ -36,9 +36,11 @@
 // One, and it is not here. history.stateOf compares a file's recomputed source digest against the
 // anchor run's recorded one and reports StateDrifted; internal/engine refuses on that state and
 // renders engine.DriftError; internal/cli maps engine.ErrDrifted to exit code 4. Nothing else in
-// the repository compares two checksums, and nothing should — a second comparison is how two
-// answers about one migration start to disagree, and a comparison written against Checksum rather
-// than against Checksum.Source is the exact mistake this package exists to prevent.
+// the repository decides drift, and nothing should — a second drift check is how two answers about
+// one migration start to disagree, and a comparison written against Checksum rather than against
+// Checksum.Source is the exact mistake this package exists to prevent. The IR halves are compared
+// for one other question, by a resume: whether the migration still emits what the stopped run did,
+// since the recorded statement index names a statement in that run's list (engine.ErrNotResumable).
 //
 // This package therefore exposes no Equal, no Verify, and no drift type. Checksum is comparable,
 // so == exists for a test that wants it, and the halves are separate fields so a caller has to
