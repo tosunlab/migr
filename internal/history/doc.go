@@ -16,7 +16,7 @@
 // written once by the store method that recorded it.
 //
 // A State is what Reconcile resolves a migration to by comparing the records against the files on
-// disk: applied, pending, missing, drifted, or dirty. It is derived, it is not stored, and it can
+// disk: applied, pending, missing, drifted, dirty, or waiting. It is derived, it is not stored, and it can
 // change without anything being written.
 //
 // Both belong here and both would naturally be called State, so the run axis is Outcome and the

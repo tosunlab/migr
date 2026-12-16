@@ -2,7 +2,8 @@
 
 Guidance for agents and humans working in this repository. Rationale and history live in `docs/`
 and in git log; this file holds only what you need before changing code. Section numbers are cited
-from code comments (`CLAUDE.md §9`), so keep them stable.
+from code comments (`CLAUDE.md §9`), so keep them stable. The long-form reasoning behind §4 is the
+design section of the docs site, starting at [docs/design/index.md](docs/design/index.md).
 
 ## 1. What migr is
 
@@ -68,22 +69,25 @@ npm/cli/  docker/    distribution packaging
 
 ### 4.1 Operation IR
 
-`internal/ir`, spec `docs/ir.md`. 23 kinds: table, column, index, foreign key,
-unique, check, primary key and view add/drop/rename/alter, `raw` (driver-scoped SQL escape hatch),
-and the data ops `data_copy`, `data_backfill`, `data_transform`. Logical types only (`string(n)`,
-`text`, `bool`, `int16/32/64`, `float32/64`, `decimal(p,s)`, `uuid`, `json`, `timestamp`,
-`timestamptz`, `date`, `time`, `binary`, `enum(...)`, `array(of)`); a migration never names a native
-type. Destructive ops carry an optional `from` so they invert exactly. The IR is versioned; a version
-is read per operation (`ir.Since(op)`), and a document states the oldest version that carries it.
+`internal/ir`, spec `docs/ir.md`, rationale [docs/design/ir.md](docs/design/ir.md). 23 kinds:
+table, column, index, foreign key, unique, check, primary key and view add/drop/rename/alter, `raw`
+(driver-scoped SQL escape hatch), and the data ops `data_copy`, `data_backfill`, `data_transform`.
+Logical types only (`string(n)`, `text`, `bool`, `int16/32/64`, `float32/64`, `decimal(p,s)`,
+`uuid`, `json`, `timestamp`, `timestamptz`, `date`, `time`, `binary`, `enum(...)`, `array(of)`); a
+migration never names a native type. Destructive ops carry an optional `from` so they invert
+exactly. The IR is versioned; a version is read per operation (`ir.Since(op)`), and a document
+states the oldest version that carries it.
 
 ### 4.2 Driver contract
 
-`internal/driver`. `Driver` is pure (`Name`, `Compile`, `Open`, `Capture`);
-everything needing a session is on `Conn` (`Exec`, `Query` read-only, `Perform`, `Introspect`, `Lock`,
-`Transact(closure)`, `Capabilities`, `History`, `Seeds`, `ServerVersion`). Optional interfaces:
-`Expander` (emulation compiled against the DB), `Rewriter` (safer sequences), `Assessor` (table-aware
-lock cost), `Chunker`/`ChunkCompiler`, `Shadower`, `CaptureKeeper`, `Repairer`, `LagReader`.
-`driver.ErrNeedsSession` means "I do this, but not without the database".
+`internal/driver`, rationale [docs/design/drivers.md](docs/design/drivers.md) and
+[docs/design/lock-impact.md](docs/design/lock-impact.md). `Driver` is pure (`Name`, `Compile`,
+`Open`, `Capture`); everything needing a session is on `Conn` (`Exec`, `Query` read-only,
+`Perform`, `Introspect`, `Lock`, `Transact(closure)`, `Capabilities`, `History`, `Seeds`,
+`ServerVersion`). Optional interfaces: `Expander` (emulation compiled against the DB), `Rewriter`
+(safer sequences), `Assessor` (table-aware lock cost), `Chunker`/`ChunkCompiler`, `Shadower`,
+`CaptureKeeper`, `Repairer`, `LagReader`. `driver.ErrNeedsSession` means "I do this, but not
+without the database".
 
 - A `Conn` is one pinned session, never a pool (advisory locks belong to a backend).
 - Transactions are closures; the driver commits only on nil and refuses nesting.
@@ -105,6 +109,9 @@ Runtime -> engine: `host.schema.apply`, `host.db.query`, `host.db.exec`, `host.c
 migrations run through a generated runner in `.migr/go/<dir>`; there is no in-process path.
 
 ### 4.4 Engine behaviour you must preserve
+
+Rationale: [docs/design/runs.md](docs/design/runs.md) and
+[docs/design/shadow-tables.md](docs/design/shadow-tables.md).
 
 - A migration runs as **parts**: consecutive transactional statements share one transaction; a
   `NoTransaction` statement runs bare. Every part but the last records a dirty row; the last records
