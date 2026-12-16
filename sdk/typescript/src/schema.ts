@@ -24,7 +24,7 @@ import { checkAll } from "./check.ts";
 import { OperationError } from "./error.ts";
 import { since } from "./kind.ts";
 import type { CreateTable, Operation } from "./operation.ts";
-import { documentOf } from "./operation.ts";
+import { carriesComment, documentOf } from "./operation.ts";
 import {
   HOST_CAPABILITY_GET,
   HOST_DB_EXEC,
@@ -140,10 +140,17 @@ function carried(ops: readonly Operation[], stated: number): void {
 /** NO_TRANSACTION_SINCE is the irVersion that first carries raw's no_transaction. */
 const NO_TRANSACTION_SINCE = 3;
 
+/** COMMENT_SINCE is the irVersion that first carries a comment, inline or through set_comment. */
+const COMMENT_SINCE = 4;
+
 /** operationSince returns the oldest irVersion carrying one operation, which a field can raise. */
 export function operationSince(op: Operation): number {
   if (op.op === "raw" && op.no_transaction === true) {
     return NO_TRANSACTION_SINCE;
+  }
+
+  if (carriesComment(op)) {
+    return COMMENT_SINCE;
   }
 
   return since(op.op);
@@ -151,7 +158,11 @@ export function operationSince(op: Operation): number {
 
 /** describeSince names what needs the newer version: the kind, or the kind and the field raising it. */
 function describeSince(op: Operation): string {
-  return operationSince(op) > since(op.op) ? `${op.op} carrying no_transaction` : op.op;
+  if (operationSince(op) <= since(op.op)) {
+    return op.op;
+  }
+
+  return carriesComment(op) ? `${op.op} carrying a comment` : `${op.op} carrying no_transaction`;
 }
 
 /** newSchema opens the window one migration.execute acts through. */

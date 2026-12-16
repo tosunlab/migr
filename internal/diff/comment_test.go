@@ -24,19 +24,24 @@ func TestAChangedCommentIsSetLastRecordingWhatItReplaces(t *testing.T) {
 	}
 }
 
-func TestACommentedTableIsCreatedAndThenCommented(t *testing.T) {
+func TestACommentedTableArrivesAsOneCreateCarryingItsCommentsAndLeavesRecordingThem(t *testing.T) {
 	ops, _ := Diff(empty(), commentedUsers(t, "people", "free text"), Renames{})
-	if len(ops) < 3 || ops[0].Kind() != ir.KindCreateTable {
-		t.Fatalf("Diff returned %v, want the table created first", ops)
+
+	created, ok := ops[0].(ir.CreateTable)
+	if len(ops) != 1 || !ok || created.Comment == nil || *created.Comment != "people" {
+		t.Fatalf("Diff returned %v, want one create_table carrying the table's comment", ops)
 	}
 
-	last := ops[len(ops)-2:]
-	for _, op := range last {
-		comment, ok := op.(ir.SetComment)
-		if !ok || comment.From == nil || comment.From.Comment != nil {
-			t.Errorf("the last operations are %v, want the two comments, each recording there was none", last)
-			t.Log("Recorded as none, a rollback removes them; unrecorded, it could not be derived at all.")
-		}
+	if note := created.Columns[2]; note.Name != "note" || note.Comment == nil || *note.Comment != "free text" {
+		t.Errorf("the created note column is %+v, want its comment inline", note)
+	}
+
+	gone, _ := Diff(commentedUsers(t, "people", "free text"), empty(), Renames{})
+
+	dropped, ok := gone[len(gone)-1].(ir.DropTable)
+	if !ok || dropped.From == nil || dropped.From.Comment == nil || *dropped.From.Comment != "people" {
+		t.Log("A drop that does not record a comment rebuilds the table without it on the way back.")
+		t.Fatalf("Diff returned %v, want a drop_table recording the table's comment", gone)
 	}
 }
 

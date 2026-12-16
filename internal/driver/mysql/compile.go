@@ -101,7 +101,16 @@ func compileCreateTable(op ir.CreateTable) ([]driver.Statement, error) {
 	}
 
 	return one("CREATE TABLE " + quote(op.Table) + " (\n" + strings.Join(lines, ",\n") + "\n)" +
-		tableOptions()), nil
+		tableOptions() + tableComment(op.Comment)), nil
+}
+
+// tableComment renders a table's comment option, and nothing where the table carries none.
+func tableComment(comment *string) string {
+	if comment == nil {
+		return ""
+	}
+
+	return " COMMENT = " + quoteLiteral(*comment)
 }
 
 // compileDropTable renders a table drop, which fails rather than cascading to what depends on it.

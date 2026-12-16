@@ -49,13 +49,49 @@ func (o SetComment) Validate() error {
 		return err
 	}
 
-	if o.Comment != nil && *o.Comment == "" {
-		return errEmptyComment
+	if err := checkComment(o.Comment); err != nil {
+		return err
 	}
 
-	if o.From != nil && o.From.Comment != nil && *o.From.Comment == "" {
+	if o.From != nil {
+		return checkComment(o.From.Comment)
+	}
+
+	return nil
+}
+
+// checkComment refuses an empty comment, wherever one is carried.
+func checkComment(comment *string) error {
+	if comment != nil && *comment == "" {
 		return errEmptyComment
 	}
 
 	return nil
+}
+
+// carriesComment reports whether an operation other than set_comment carries a comment, which irVersion 4 added.
+func carriesComment(op Operation) bool {
+	switch o := op.(type) {
+	case CreateTable:
+		return o.Comment != nil || commentedColumns(o.Columns)
+	case AddColumn:
+		return o.Column.Comment != nil
+	case DropTable:
+		return o.From != nil && (o.From.Comment != nil || commentedColumns(o.From.Columns))
+	case DropColumn:
+		return o.From != nil && o.From.Comment != nil
+	default:
+		return false
+	}
+}
+
+// commentedColumns reports whether any of the columns carries a comment.
+func commentedColumns(columns []Column) bool {
+	for _, column := range columns {
+		if column.Comment != nil {
+			return true
+		}
+	}
+
+	return false
 }

@@ -4,29 +4,26 @@ import (
 	"github.com/tosunlab/migr/internal/ir"
 )
 
-// A comment is compared on every table and column the target schema holds, the new ones included:
-// create_table and add_column carry no comment, so a commented object is created and then commented.
-// Every set_comment records the comment it replaces -- none, for something new -- so a generated
-// migration's derived down puts each one back exactly. A table or column whose creation was refused
-// gets no comment either, since the operation would name something that is never going to be there.
+// A new table or column carries its comment inline, in create_table and add_column, and a dropped
+// one records its comment in the from its drop carries -- so a comment is part of what a definition
+// is, and a reversed drop puts it back with everything else. What is left for set_comment is a
+// comment that changes on a table or column both schemas hold, and each one records the comment it
+// replaces, so a generated migration's derived down puts it back exactly.
 
-// planComments emits what the two schemas' table and column comments differ by.
+// planComments emits what the comments differ by on every table and column both schemas hold.
 func (d *differ) planComments() {
 	for _, table := range d.to.Tables {
-		if d.absent[table.Name] {
+		before, existed := d.from.Table(table.Name)
+		if !existed {
 			continue
 		}
 
-		before, _ := d.from.Table(table.Name)
 		d.comment(table.Name, "", before.Comment, table.Comment)
 
 		for _, column := range table.Columns {
-			if d.missing[table.Name][column.Name] {
-				continue
+			if was, held := before.Column(column.Name); held {
+				d.comment(table.Name, column.Name, was.Comment, column.Comment)
 			}
-
-			was, _ := before.Column(column.Name)
-			d.comment(table.Name, column.Name, was.Comment, column.Comment)
 		}
 	}
 }

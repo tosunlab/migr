@@ -28,6 +28,7 @@ func projected(column ir.Column) (schema.Column, string) {
 		Type:     typ,
 		Nullable: column.Nullable,
 		Default:  projectedDefault(column.Default),
+		Comment:  textOf(column.Comment),
 	}, ""
 }
 

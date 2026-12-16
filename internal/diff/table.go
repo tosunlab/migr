@@ -45,6 +45,7 @@ func (d *differ) createTable(table schema.Table) {
 		Table:      table.Name,
 		Columns:    irColumns(table.Columns),
 		PrimaryKey: keyColumns(table.PrimaryKey),
+		Comment:    textOf(table.Comment),
 	})
 }
 

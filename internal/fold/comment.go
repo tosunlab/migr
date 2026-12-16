@@ -8,12 +8,18 @@ import (
 	"github.com/tosunlab/migr/internal/schema"
 )
 
+// textOf renders an optional comment as a snapshot holds it, empty where there is none.
+func textOf(comment *string) string {
+	if comment == nil {
+		return ""
+	}
+
+	return *comment
+}
+
 // setComment sets or removes the comment on a table, or on one of its columns.
 func (f *folder) setComment(at int32, op ir.SetComment) {
-	text := ""
-	if op.Comment != nil {
-		text = *op.Comment
-	}
+	text := textOf(op.Comment)
 
 	f.rewrite(at, op.Kind(), op.Table, func(table schema.Table) (schema.Table, string) {
 		if op.Column == "" {

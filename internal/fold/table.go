@@ -22,6 +22,7 @@ func (f *folder) createTable(at int32, op ir.CreateTable) {
 		return
 	}
 
+	built.Comment = textOf(op.Comment)
 	f.held.Tables = append(f.held.Tables, built)
 }
 

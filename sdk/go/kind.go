@@ -69,6 +69,9 @@ func (k Kind) Since() int {
 // noTransactionSince is the irVersion that first carries raw's no_transaction.
 const noTransactionSince = 3
 
+// commentSince is the irVersion that first carries a comment, inline or through set_comment.
+const commentSince = 4
+
 // since returns the oldest irVersion that carries one operation, which a field can raise above its kind's.
 func since(op Operation) int {
 	switch raw := op.(type) {
@@ -80,6 +83,10 @@ func since(op Operation) int {
 		if raw != nil && raw.NoTransaction {
 			return noTransactionSince
 		}
+	}
+
+	if carriesComment(op) {
+		return commentSince
 	}
 
 	return op.Kind().Since()

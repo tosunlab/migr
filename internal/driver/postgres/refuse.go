@@ -65,7 +65,15 @@ func checkColumn(c ir.Column) string {
 		return problem
 	}
 
-	return checkDefault(field, c.Default)
+	if problem := checkDefault(field, c.Default); problem != "" {
+		return problem
+	}
+
+	if c.Comment != nil {
+		return checkVerbatim(field+" comment", *c.Comment)
+	}
+
+	return ""
 }
 
 // checkType reports why PostgreSQL cannot carry a logical type, and nothing when it can.

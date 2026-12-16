@@ -150,7 +150,7 @@ func everyOperation(t *testing.T) ir.Operations {
 	return ir.Operations{
 		ir.CreateTable{Table: "users", Columns: []ir.Column{
 			{Name: "id", Type: typ(t, "uuid")},
-			{Name: "email", Type: typ(t, "string(255)")},
+			{Name: "email", Type: typ(t, "string(255)"), Comment: pointerTo("where receipts go")},
 			{Name: "note", Type: typ(t, "text"), Nullable: true, Default: ir.Literal("")},
 			{Name: "seen", Type: typ(t, "timestamptz"), Nullable: true,
 				Default: ir.Call(ir.FuncCurrentTimestamp)},
@@ -168,10 +168,11 @@ func everyOperation(t *testing.T) ir.Operations {
 			{Name: "day", Type: typ(t, "date"), Nullable: true},
 			{Name: "clock", Type: typ(t, "time"), Nullable: true},
 			{Name: "blob", Type: typ(t, "binary"), Nullable: true},
-		}, PrimaryKey: []string{"id"}},
+		}, PrimaryKey: []string{"id"}, Comment: pointerTo("everyone who can sign in")},
 		ir.RenameTable{From: "users", To: "accounts"},
 		ir.AddColumn{Table: "accounts", Column: ir.Column{Name: "plan",
-			Type: typ(t, "string(32)"), Nullable: true, Default: ir.Literal("free")}},
+			Type: typ(t, "string(32)"), Nullable: true, Default: ir.Literal("free"),
+			Comment: pointerTo("the tier")}},
 		ir.RenameColumn{Table: "accounts", From: "note", To: "memo"},
 		ir.AlterColumn{Table: "accounts", Column: "memo",
 			Type: typePointer(t, "string(512)"), Nullable: pointerTo(false),
@@ -208,7 +209,8 @@ func everyOperation(t *testing.T) ir.Operations {
 				ReferencesColumns: []string{"id"}, OnDelete: ir.ActionCascade,
 				OnUpdate: ir.ActionSetNull}},
 		ir.DropColumn{Table: "accounts", Column: "rate",
-			From: &ir.Column{Name: "rate", Type: typ(t, "decimal(10,2)"), Nullable: true}},
+			From: &ir.Column{Name: "rate", Type: typ(t, "decimal(10,2)"), Nullable: true,
+				Comment: pointerTo("what it costs")}},
 		ir.CreateView{View: "live_accounts", Query: "SELECT id FROM accounts"},
 		ir.CreateView{View: "live_accounts", Query: "SELECT id, email FROM accounts",
 			OrReplace: true, From: &ir.ViewDef{Query: "SELECT id FROM accounts"}},
@@ -218,9 +220,10 @@ func everyOperation(t *testing.T) ir.Operations {
 			Columns: []ir.Column{
 				{Name: "id", Type: typ(t, "uuid")},
 				{Name: "email", Type: typ(t, "string(255)"), Nullable: true,
-					Default: ir.Call(ir.FuncUUID)},
+					Default: ir.Call(ir.FuncUUID), Comment: pointerTo("where receipts go")},
 			},
 			PrimaryKey: []string{"id"},
+			Comment:    pointerTo("everyone who can sign in"),
 		}},
 	}
 }

@@ -358,6 +358,53 @@ func TestEachOperationIsSpelledTheWayBothServersAccept(t *testing.T) {
 	t.Log("MariaDB 11.4.13 -- measured, and the reverse of the case above.")
 }
 
+func TestInlineCommentsAreRenderedWhereAFullColumnOrTableIs(t *testing.T) {
+	for name, c := range map[string]struct {
+		op   ir.Operation
+		want string
+	}{
+		"add_column carrying a comment": {
+			op: ir.AddColumn{Table: "users", Column: ir.Column{Name: "n",
+				Type: mustType(t, "int32"), Nullable: true, Comment: literal("the note")}},
+			want: "ALTER TABLE `users` ADD COLUMN `n` int COMMENT 'the note';",
+		},
+		"add_column carrying a default and a comment": {
+			op: ir.AddColumn{Table: "users", Column: ir.Column{Name: "n",
+				Type: mustType(t, "string(64)"), Nullable: true, Default: ir.Literal("anon"),
+				Comment: literal("o'clock")}},
+			want: "ALTER TABLE `users` ADD COLUMN `n` varchar(64) CHARACTER SET utf8mb4 " +
+				"COLLATE utf8mb4_bin DEFAULT 'anon' COMMENT 'o''clock';",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := compileOne(t, c.op); got != c.want {
+				t.Errorf("compiled\n%s\nwant\n%s", got, c.want)
+			}
+		})
+	}
+
+	t.Log("A comment on a new column with a default is one statement, no restatement, so the column")
+	t.Log("the parent's differ emits inline reaches the server intact -- the case set_comment cannot")
+	t.Log("reach, since changing a defaulted column's comment alone would need a MODIFY.")
+}
+
+func TestACreateTableCarriesItsOwnAndItsColumnsComments(t *testing.T) {
+	got := compileOne(t, ir.CreateTable{Table: "users", Comment: literal("everyone who signs in"),
+		Columns: []ir.Column{
+			{Name: "id", Type: mustType(t, "uuid")},
+			{Name: "email", Type: mustType(t, "string(255)"), Comment: literal("o'clock")},
+		}, PrimaryKey: []string{"id"}})
+
+	if !strings.Contains(got, "`email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin "+
+		"NOT NULL COMMENT 'o''clock'") {
+		t.Errorf("the column comment is not rendered inline:\n%s", got)
+	}
+
+	if !strings.HasSuffix(got, "COMMENT = 'everyone who signs in';") {
+		t.Errorf("the table comment is not rendered as a table option:\n%s", got)
+	}
+}
+
 func TestAnIdentifierMySQLWouldRefuseIsRefusedHereWithAReason(t *testing.T) {
 	for name, c := range map[string]struct {
 		op   ir.Operation

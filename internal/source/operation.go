@@ -58,7 +58,11 @@ func chainOf(op ir.Operation) (Chain, error) {
 
 // createTable writes a new table, whose key is stated inline rather than as an operation.
 func createTable(op ir.CreateTable) Chain {
-	links := make([]Call, 0, len(op.Columns)+2)
+	links := make([]Call, 0, len(op.Columns)+3)
+
+	if op.Comment != nil {
+		links = append(links, call("Commented", Literal(*op.Comment)))
+	}
 
 	for _, column := range op.Columns {
 		links = append(links, columnLinks(column)...)
@@ -88,6 +92,10 @@ func columnLinks(column ir.Column) []Call {
 		links = append(links, call("Default", defaultArg(column.Default)))
 	}
 
+	if column.Comment != nil {
+		links = append(links, call("Commented", Literal(*column.Comment)))
+	}
+
 	return links
 }
 
@@ -107,6 +115,10 @@ func addColumn(op ir.AddColumn) Chain {
 
 	if op.Column.Default != nil {
 		links = append(links, call("Default", defaultArg(op.Column.Default)))
+	}
+
+	if op.Column.Comment != nil {
+		links = append(links, call("Commented", Literal(*op.Column.Comment)))
 	}
 
 	return table(op.Table, links...)
@@ -308,6 +320,10 @@ func columnFields(column ir.Column) []Field {
 		fields = append(fields, Field{Member: "Default", Value: defaultArg(column.Default)})
 	}
 
+	if column.Comment != nil {
+		fields = append(fields, Field{Member: "Comment", Value: Comment(*column.Comment)})
+	}
+
 	return fields
 }
 
@@ -326,6 +342,10 @@ func tableDefFields(held *ir.TableDef) []Field {
 
 	if len(held.PrimaryKey) > 0 {
 		fields = append(fields, Field{Member: "PrimaryKey", Value: Names(held.PrimaryKey)})
+	}
+
+	if held.Comment != nil {
+		fields = append(fields, Field{Member: "Comment", Value: Comment(*held.Comment)})
 	}
 
 	return fields

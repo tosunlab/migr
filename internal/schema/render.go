@@ -50,7 +50,7 @@ func Render(s Snapshot) string {
 
 // renderedTable renders one table, its own line first and then one for everything it holds.
 func renderedTable(table Table) []string {
-	lines := []string{line("table", table.Name, "", table.Beyond)}
+	lines := []string{line("table", table.Name, commented("", table.Comment), table.Beyond)}
 
 	for _, column := range table.Columns {
 		lines = append(lines, line("column", table.Name+"."+column.Name,
@@ -103,7 +103,16 @@ func renderedColumn(column Column) string {
 		rendered += " default " + column.Default.String()
 	}
 
-	return rendered
+	return commented(rendered, column.Comment)
+}
+
+// commented appends a comment to what an element's line already says, and leaves an uncommented one as it was.
+func commented(rendered, comment string) string {
+	if comment == "" {
+		return rendered
+	}
+
+	return strings.TrimSpace(rendered + " comment " + quoted(comment))
 }
 
 // line renders one element as its kind, what it is called, what it holds, and what it exceeds.

@@ -120,7 +120,7 @@ func statedDropTable(op ir.DropTable, live *schema.Snapshot) []string {
 
 // describeTableDef reports every way a recorded table definition and the live table disagree.
 func describeTableDef(table schema.Table, def *ir.TableDef) []string {
-	var found []string
+	found := describeComment("table "+table.Name, def.Comment, table.Comment)
 
 	for _, recorded := range def.Columns {
 		live, held := table.Column(recorded.Name)
@@ -257,7 +257,24 @@ func describeColumn(recorded ir.Column, live schema.Column) []string {
 			nullability(live.Nullable)))
 	}
 
+	found = append(found, describeComment("column "+recorded.Name, recorded.Comment, live.Comment)...)
+
 	return append(found, describeDefault(recorded.Default, live.Default)...)
+}
+
+// describeComment reports a recorded comment the live one contradicts, since a rebuild from that record would lose or invent it.
+func describeComment(subject string, recorded *string, live string) []string {
+	text := ""
+	if recorded != nil {
+		text = *recorded
+	}
+
+	if text == live {
+		return nil
+	}
+
+	return []string{fmt.Sprintf("its recorded definition gives %s the comment %q and this schema holds %q, "+
+		"so rebuilding it from that record would not put back what was there", subject, text, live)}
 }
 
 // describeType reports a recorded type the live column contradicts, saying nothing about a guess.

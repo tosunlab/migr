@@ -39,6 +39,8 @@ export interface CreateTable {
   columns: Column[];
   /** The key columns, stated inline, which is how a new table states its key (§7.2). */
   primary_key?: string[];
+  /** The table's comment, omitted when it has none and never empty. */
+  comment?: string;
 }
 
 /** DropTable removes a table and everything in it. */
@@ -399,12 +401,14 @@ const COLUMN: Shape = [
   req("type"),
   req("nullable", undefined, { whenAbsent: false }),
   opt("default", DEFAULT),
+  opt("comment"),
 ];
 
 /** TABLE_DEF is what a dropped table held, enough to recreate it. */
 const TABLE_DEF: Shape = [
   req("columns", COLUMN, { list: true }),
   opt("primary_key", undefined, EMPTY),
+  opt("comment"),
 ];
 
 /** COLUMNS_DEF is the bare column list an index, unique, or primary key is. */
@@ -445,6 +449,7 @@ export const SHAPES: Readonly<Record<Kind, Shape>> = {
     req("table"),
     req("columns", COLUMN, { list: true }),
     opt("primary_key", undefined, EMPTY),
+    opt("comment"),
   ],
   drop_table: [req("table"), opt("from", TABLE_DEF)],
   rename_table: [req("from"), req("to")],
@@ -508,6 +513,25 @@ export function documentOf(op: Operation): Record<string, unknown> {
 /** encode renders one operation as the exact bytes the engine hashes. */
 export function encode(op: Operation): string {
   return JSON.stringify(documentOf(op));
+}
+
+/** carriesComment reports whether an operation other than set_comment carries a comment, which irVersion 4 added. */
+export function carriesComment(op: Operation): boolean {
+  switch (op.op) {
+    case "create_table":
+      return op.comment !== undefined || op.columns.some((c) => c.comment !== undefined);
+    case "add_column":
+      return op.column.comment !== undefined;
+    case "drop_table":
+      return (
+        op.from !== undefined &&
+        (op.from.comment !== undefined || op.from.columns.some((c) => c.comment !== undefined))
+      );
+    case "drop_column":
+      return op.from?.comment !== undefined;
+    default:
+      return false;
+  }
 }
 
 /** ordered rebuilds one object in the order the document lists its members. */

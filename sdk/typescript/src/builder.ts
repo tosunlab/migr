@@ -165,6 +165,8 @@ export interface ColumnChange extends TableChain {
   notNull(): ColumnChange;
   /** Gives the column a default, built with literal or call. */
   default(value: Default): ColumnChange;
+  /** Gives the added column its own comment, carried inline rather than as a later set_comment. */
+  commented(text: string): ColumnChange;
 }
 
 /** AlterChange is a change to an existing column, and what it may record about the prior state. */
@@ -205,6 +207,8 @@ export interface NewTable {
   column(name: string, type: Type): NewColumn;
   /** States the new table's key inline, which is how a new table states one. */
   primaryKey(...columns: string[]): NewTable;
+  /** Gives the new table its own comment, carried inline rather than as a later set_comment. */
+  commented(text: string): NewTable;
 }
 
 /** NewColumn is a column of a table being created, and the modifiers it accepts. */
@@ -215,6 +219,8 @@ export interface NewColumn extends NewTable {
   notNull(): NewColumn;
   /** Gives the column a default, built with literal or call. */
   default(value: Default): NewColumn;
+  /** Gives the column its own comment, which a created table carries inline. */
+  commented(text: string): NewColumn;
 }
 
 /** ViewChain is a change to a view, built up and then applied in one call. */
@@ -460,6 +466,11 @@ function columnChange(chain: TableChain, column: Column): ColumnChange {
 
       return change;
     },
+    commented: (text: string): ColumnChange => {
+      column.comment = text;
+
+      return change;
+    },
   });
 
   return change;
@@ -553,6 +564,11 @@ export function newTableChain(build: Builder, op: CreateTable): NewTable {
 
       return chain;
     },
+    commented: (text: string) => {
+      op.comment = text;
+
+      return chain;
+    },
   };
 
   return chain;
@@ -573,6 +589,11 @@ function newColumn(chain: NewTable, column: Column): NewColumn {
     },
     default: (value: Default): NewColumn => {
       column.default = value;
+
+      return change;
+    },
+    commented: (text: string): NewColumn => {
+      column.comment = text;
 
       return change;
     },

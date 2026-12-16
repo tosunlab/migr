@@ -292,6 +292,7 @@ produces an error instead of a stack overflow.
 | `type` | logical type | yes | |
 | `nullable` | boolean | yes | **Always emitted**, including when false. |
 | `default` | [Default](#62-default) | no | Omitted when there is none. |
+| `comment` | string | no | The column's comment. Omitted when there is none; never empty. `irVersion` 4. |
 
 ```jsonc
 { "name": "email", "type": "string(255)", "nullable": false }
@@ -348,7 +349,7 @@ reason. See [§8](#8-reversal).
 
 | Payload | Members | Used by |
 |---|---|---|
-| **TableDef** | `columns` (array of Column, at least one), `primary_key` (array of string, omitted when empty) | `drop_table` |
+| **TableDef** | `columns` (array of Column, at least one), `primary_key` (array of string, omitted when empty), `comment` (string, omitted when none) | `drop_table` |
 | **Column** | as [§6.1](#61-column) | `drop_column` |
 | **ColumnsDef** | `columns` (array of string, at least one, distinct) | `drop_index`, `drop_unique`, `drop_primary_key` |
 | **ForeignKeyDef** | `columns`, `references_table`, `references_columns`, `on_delete`, `on_update` | `drop_foreign_key` |
@@ -469,6 +470,7 @@ Creates a table with its columns and, optionally, its primary key.
 | `table` | string | yes | |
 | `columns` | array of [Column](#61-column) | yes | At least one. Names must be distinct. |
 | `primary_key` | array of string | no | Omitted when empty. Every entry must name a column in `columns`. |
+| `comment` | string | no | The table's comment. Omitted when there is none; never empty. `irVersion` 4. |
 
 ```json
 {
@@ -1043,9 +1045,13 @@ An empty `comment` is refused, in the operation and in `from`. Every engine that
 reads an empty one as no comment at all, so allowing it would give one state two spellings, and a
 schema would diff against itself.
 
-A commented table or column is created first and commented after: `create_table` and `add_column`
-carry no comment of their own, so the differ emits `set_comment` after them. Where an engine
-stores no comments, the operation is `Unsupported` there with a reason, never ignored.
+A comment is also part of what a table or column *is*: [Column](#61-column), `create_table` and
+[TableDef](#65-recorded-prior-state--the-from-payloads) carry an optional `comment` of their own.
+So a new commented object is created with its comment in one operation, and a dropped one records
+its comment in the `from` its drop carries, which puts it back when the drop is reversed. What is
+left for `set_comment` is a comment that changes on a table or column that already exists. Any
+operation carrying a comment, inline or through `set_comment`, needs `irVersion` 4. Where an engine
+stores no comments, every such operation is `Unsupported` there with a reason, never ignored.
 
 ```json
 {

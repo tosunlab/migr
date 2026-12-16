@@ -131,6 +131,7 @@ func irColumn(column schema.Column) ir.Column {
 		Type:     logical,
 		Nullable: column.Nullable,
 		Default:  irDefault(column.Default),
+		Comment:  textOf(column.Comment),
 	}
 }
 
@@ -160,7 +161,8 @@ func irDefault(value *schema.ColumnDefault) *ir.Default {
 
 // irTableDef renders what a dropped table has to record for its own inverse to rebuild it.
 func irTableDef(table schema.Table) *ir.TableDef {
-	return &ir.TableDef{Columns: irColumns(table.Columns), PrimaryKey: keyColumns(table.PrimaryKey)}
+	return &ir.TableDef{Columns: irColumns(table.Columns), PrimaryKey: keyColumns(table.PrimaryKey),
+		Comment: textOf(table.Comment)}
 }
 
 // keyColumns names a primary key's columns, a table without one having none.

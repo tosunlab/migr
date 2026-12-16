@@ -216,6 +216,13 @@ func (c *ColumnChange) Default(d *Default) *ColumnChange {
 	return c
 }
 
+// Commented gives the added column its own comment, carried inline rather than as a later set_comment.
+func (c *ColumnChange) Commented(text string) *ColumnChange {
+	c.column.Comment = &text
+
+	return c
+}
+
 // AlterChange is a change to an existing column, and what it may record about the prior state.
 type AlterChange struct {
 	*Table
@@ -342,6 +349,13 @@ func (n *NewTable) PrimaryKey(columns ...string) *NewTable {
 	return n
 }
 
+// Commented gives the new table its own comment, carried inline rather than as a later set_comment.
+func (n *NewTable) Commented(text string) *NewTable {
+	n.op.Comment = &text
+
+	return n
+}
+
 // NewColumn is a column of a table being created, and the modifiers it accepts.
 type NewColumn struct {
 	*NewTable
@@ -365,6 +379,13 @@ func (c *NewColumn) NotNull() *NewColumn {
 // Default gives the column a default, built with Literal or Call.
 func (c *NewColumn) Default(d *Default) *NewColumn {
 	c.declared().Default = d
+
+	return c
+}
+
+// Commented gives the column its own comment, which a created table carries inline.
+func (c *NewColumn) Commented(text string) *NewColumn {
+	c.declared().Comment = &text
 
 	return c
 }

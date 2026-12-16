@@ -95,6 +95,10 @@ func buildScript(t *testing.T) ir.Operations {
 			OrReplace: true,
 			From:      &ir.ViewDef{Query: firstViewQuery},
 		},
+		ir.SetComment{Table: ordersTable, Comment: new("probe orders"), From: &ir.CommentDef{}},
+		ir.SetComment{Table: ordersTable, Comment: new("probe orders, o'clock"),
+			From: &ir.CommentDef{Comment: new("probe orders")}},
+		ir.SetComment{Table: ordersTable, Column: renamedColumn, Comment: new("renamed"), From: &ir.CommentDef{}},
 	}
 }
 
@@ -143,7 +147,8 @@ func teardownScript(t *testing.T) ir.Operations {
 		ir.RenameTable{From: ordersTable, To: archiveTable},
 		ir.DropTable{
 			Table: archiveTable,
-			From:  &ir.TableDef{Columns: archiveColumns(t)},
+			From: &ir.TableDef{Columns: archiveColumns(t),
+				Comment: new("probe orders, o'clock")},
 		},
 		ir.DropTable{
 			Table: usersTable,
@@ -182,7 +187,8 @@ func addedNote(t *testing.T) ir.Column {
 func widenedNote(t *testing.T) ir.Column {
 	t.Helper()
 
-	return ir.Column{Name: renamedColumn, Type: probeType(t, "string(128)")}
+	return ir.Column{Name: renamedColumn, Type: probeType(t, "string(128)"),
+		Comment: new("renamed")}
 }
 
 // droppedColumnName is the column drop_column removes, and all three of its properties matter.

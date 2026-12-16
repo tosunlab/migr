@@ -272,3 +272,24 @@ func compilable(t *testing.T) []ir.Operation {
 
 	return ops
 }
+
+func TestAnOperationCarryingACommentIsRefusedRatherThanCompiledWithoutIt(t *testing.T) {
+	column := ir.Column{Name: "id", Type: mustType(t, "int64")}
+	noted := column
+	noted.Comment = new("the key")
+
+	for name, op := range map[string]ir.Operation{
+		"a commented table":      ir.CreateTable{Table: "users", Columns: []ir.Column{column}, Comment: new("people")},
+		"a commented column":     ir.CreateTable{Table: "users", Columns: []ir.Column{noted}},
+		"an added commented one": ir.AddColumn{Table: "users", Column: noted},
+	} {
+		if _, err := compile(op); !errors.Is(err, driver.ErrUnsupported) || !strings.Contains(err.Error(), "no comment") {
+			t.Errorf("compiling %s returned %v, want the refusal naming why", name, err)
+			t.Log("Compiled without it, the comment would be gone and the next diff would propose it again.")
+		}
+	}
+
+	if _, err := compile(ir.CreateTable{Table: "users", Columns: []ir.Column{column}}); err != nil {
+		t.Errorf("an uncommented table was refused: %v", err)
+	}
+}

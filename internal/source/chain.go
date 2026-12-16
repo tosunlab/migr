@@ -49,6 +49,11 @@ type Literal string
 
 func (Literal) isArg() {}
 
+// Comment is a recorded comment, which a from-definition carries as a pointer each language spells its way.
+type Comment string
+
+func (Comment) isArg() {}
+
 // Function is one of the neutral default functions, which each language names its own way.
 type Function schema.Function
 
