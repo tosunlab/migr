@@ -604,7 +604,7 @@ first queued migration's table-dependent costs are read from the table, so this 
 | 1 | The world is not ready: unreachable database, dirty run, missing migration | Fail; read the message. |
 | 2 | The argument is wrong: validation problems, a refused destructive operation, a step queued with no `--release` | Fail; fix the migration or the config. Wins over 5. |
 | 3 | Lock contention, every retry spent | Retry the job later, or lower the contention. |
-| 4 | An applied migration's file changed | Fail. Never auto-repair. |
+| 4 | An applied migration's file changed, or `migr diff --check` found the live schema differs from what the migrations describe | Fail. Never auto-repair: find what changed, and close the gap with a migration if it is to stay. |
 | 5 | `--require-safe` found an operation above the ceiling | Fail the gate, or raise `max_lock_impact` deliberately. |
 | 6 | A shadow-table migration is held, waiting for its cutover | Not a failure: page whoever confirms, or rerun with `--unattended`. |
 

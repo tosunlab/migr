@@ -35,6 +35,11 @@ import (
 // rather than added here, for the same reason: a sentinel resolved in this function is one every
 // command inherits, and engine.ErrNoSteps belongs to the two that register --step.
 //
+// ExitDrift is also migr diff --check finding a gap between the live schema and the schema the
+// migrations describe. It is the same event seen from the other side -- the database and its
+// migrations disagree -- and that command cannot reach checksum drift, which it refuses as an
+// unsettled database (exit 1) before it reads a schema, so within it 4 means only the gap.
+//
 // ExitLockImpact is produced by --require-safe on migr plan and migr validate and by nothing else:
 // migr up is not gated, so the code means "a preview found this too costly" and never "a run stopped".
 //

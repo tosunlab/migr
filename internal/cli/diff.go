@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,9 +28,17 @@ import (
 // defaultDiffName is what a generated migration is called when the invocation names nothing.
 const defaultDiffName = "diff"
 
+// errCheckNamed marks a name given to a check, which writes no migration to give it to.
+var errCheckNamed = errors.New("--check writes no migration, so it takes no name")
+
+// errSchemaDrifted marks a database whose schema is not the one its migrations describe.
+var errSchemaDrifted = errors.New("this database's schema is not the one its migrations describe")
+
 // newDiffCmd builds the `migr diff` subcommand.
 func newDiffCmd(opts *options) *cobra.Command {
-	return &cobra.Command{
+	var check bool
+
+	cmd := &cobra.Command{
 		Use:   "diff [name]",
 		Short: "Write the migration that closes the gap between this database and the migrations",
 		Long: "Reads the live schema, folds every migration forward into the schema they describe,\n" +
@@ -37,12 +46,166 @@ func newDiffCmd(opts *options) *cobra.Command {
 			"language, through the same writer `migr create` uses.\n\n" +
 			"It takes the migration lock to read, releases it before asking anything, and changes\n" +
 			"no database. It requires a settled, fully-migrated database: a diff against a project\n" +
-			"half of whose migrations have not run would propose everything they do.",
+			"half of whose migrations have not run would propose everything they do.\n\n" +
+			"--check writes nothing and asks nothing: it prints the gap and exits 4 where there is\n" +
+			"one, 0 where the database holds exactly what the migrations describe -- a drift check\n" +
+			"for CI or cron.",
 		Args: argsOf(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDiff(cmd, opts, nameOf(args))
+			if !check {
+				return runDiff(cmd, opts, nameOf(args))
+			}
+
+			if len(args) > 0 {
+				return NewExitError(ExitValidation, remedy.With(errCheckNamed, "run migr diff --check alone"))
+			}
+
+			return runDiffCheck(cmd, opts)
 		},
 	}
+
+	cmd.Flags().BoolVar(&check, "check", false,
+		"write nothing: print the gap, and exit 4 where the database has drifted from the migrations")
+
+	return cmd
+}
+
+// runDiffCheck reads both schemas as a diff does and reports the gap between them, writing nothing.
+func runDiffCheck(cmd *cobra.Command, opts *options) (err error) {
+	t, err := resolve(opts)
+	if err != nil {
+		return err
+	}
+
+	found, err := t.discovered(opts)
+	if err != nil {
+		return err
+	}
+
+	s, err := t.connect(cmd.Context(), opts)
+	if err != nil {
+		return err
+	}
+
+	defer func() {
+		err = errors.Join(err, s.close(context.WithoutCancel(cmd.Context())))
+	}()
+
+	read, err := s.readable(cmd.Context(), t, opts, found)
+	if err != nil {
+		return err
+	}
+
+	live, desired, err := s.schemas(cmd.Context(), opts, read)
+	if err != nil {
+		return err
+	}
+
+	report, err := checkGap(t.name, written{live: live, desired: desired})
+	if err != nil {
+		return err
+	}
+
+	if err := writeResult(cmd.OutOrStdout(), opts, report); err != nil {
+		return err
+	}
+
+	if !report.Drifted {
+		return nil
+	}
+
+	return NewExitError(ExitDrift, remedy.With(errSchemaDrifted, "find what changed the database outside "+
+		"the migrations; migr diff writes the migration that closes the gap, if the change is to stay"))
+}
+
+// A check confirms no rename, since nothing is there to ask: a renamed object is the drop and the
+// create the differ proposes for it, which is still a gap, and the likely renames are named beside
+// it so the person reading the report can tell the two apart.
+
+// checkGap closes the gap on paper, confirming no rename, and reports it.
+func checkGap(database string, w written) (driftCheck, error) {
+	ops, refused := diff.Diff(w.live, fold.Comparable(w.live, w.desired), diff.Renames{})
+
+	encoded, err := ir.Marshal(ops)
+	if err != nil {
+		return driftCheck{}, fmt.Errorf("encoding the operations that would close the gap: %w", err)
+	}
+
+	report := driftCheck{Database: database, Drifted: len(ops)+len(refused) > 0, IR: encoded,
+		Operations: []gapOperation{}, Unmatched: unmatchedOf(w, diff.Renames{}),
+		Refusals: describedRefusals(refused)}
+
+	for _, op := range ops {
+		report.Operations = append(report.Operations, gapOperation{Kind: op.Kind(), Subject: engine.Subject(op)})
+	}
+
+	return report, nil
+}
+
+// gapOperation is one operation the gap would take to close, named the way a person reads it.
+type gapOperation struct {
+	// Kind is what the operation does.
+	Kind ir.Kind `json:"kind"`
+	// Subject is what it does it to: a table, a column as table.column, or a constraint's name.
+	Subject string `json:"subject"`
+}
+
+// driftCheck is what migr diff --check found between the database and its migrations, in the form --json reports it.
+type driftCheck struct {
+	// Database is the name migr.yaml holds the target under.
+	Database string `json:"database"`
+	// Drifted reports a gap: operations that would close it, or differences no operation expresses.
+	Drifted bool `json:"drifted"`
+	// Operations are what closing the gap takes, in the order a generated migration would carry them.
+	Operations []gapOperation `json:"operations"`
+	// IR is those operations as the IR a generated migration would emit.
+	IR json.RawMessage `json:"ir"`
+	// Unmatched names every likely rename, each of which the operations carry as a drop and a create.
+	Unmatched []string `json:"unmatched,omitempty"`
+	// Refusals are the differences no operation expresses, which are drift no migration can close.
+	Refusals []string `json:"refusals,omitempty"`
+}
+
+// String renders the gap, or says there is none.
+func (c driftCheck) String() string {
+	var out strings.Builder
+
+	if !c.Drifted {
+		fmt.Fprintf(&out, "%s holds exactly the schema the migrations describe\n", c.Database)
+
+		return out.String()
+	}
+
+	fmt.Fprintf(&out, "%s has drifted from the schema the migrations describe\n", c.Database)
+
+	if len(c.Operations) > 0 {
+		fmt.Fprintf(&out, "\nclosing the gap takes %d %s:\n", len(c.Operations),
+			plural(len(c.Operations), "operation", "operations"))
+
+		for _, op := range c.Operations {
+			fmt.Fprintf(&out, "  %s  %s\n", op.Kind, op.Subject)
+		}
+	}
+
+	if len(c.Unmatched) > 0 {
+		fmt.Fprintf(&out, "\n%d likely %s, each above as a drop and a create:\n", len(c.Unmatched),
+			plural(len(c.Unmatched), "rename", "renames"))
+
+		for _, one := range c.Unmatched {
+			fmt.Fprintf(&out, "  ~ %s\n", one)
+		}
+	}
+
+	if len(c.Refusals) > 0 {
+		fmt.Fprintf(&out, "\n%d %s no operation expresses:\n", len(c.Refusals),
+			plural(len(c.Refusals), "difference", "differences"))
+
+		for _, one := range c.Refusals {
+			fmt.Fprintf(&out, "  × %s\n", one)
+		}
+	}
+
+	return out.String()
 }
 
 // nameOf reads the name a generated migration is given, which the invocation may leave to default.
@@ -330,11 +493,12 @@ func unfoldableError(m migration.Migration, refused []fold.Refusal) error {
 		lines = append(lines, "  "+one.Describe())
 	}
 
-	return NewExitError(ExitValidation, fmt.Errorf("%s: what the migrations describe cannot be "+
+	return NewExitError(ExitValidation, remedy.With(fmt.Errorf("%s: what the migrations describe cannot be "+
 		"read off them, so there is nothing to compare this database against:\n%s\n\nA migration "+
 		"whose effect migr cannot read leaves every schema after it unknowable, and diffing "+
 		"against a partial reading would propose dropping whatever it built. Every .sql "+
-		"migration is one of these", m.Filename(), strings.Join(lines, "\n")))
+		"migration is one of these", m.Filename(), strings.Join(lines, "\n")),
+		"write the change in Go or TypeScript, whose operations migr can read, if this project is to be diffed"))
 }
 
 // writeDiff asks about the renames, closes the gap, and writes the migration that does it.

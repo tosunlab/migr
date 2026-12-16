@@ -155,10 +155,11 @@ CLI: `init`, `create`, `up`, `down`, `status`, `plan`, `validate`, `diff`, `hist
 `--config`, `--database`, `--json`, `-v/-vv`, `--lock-timeout`. `--json` switches both streams to JSON.
 
 **Exit codes:** `0` success · `1` runtime (the world is not ready) · `2` validation (the argument is
-wrong) · `3` lock contention · `4` checksum drift · `5` lock impact over `safety.max_lock_impact`
-(`plan`/`validate --require-safe` only) · `6` waiting for a cutover confirmation. Reports such as
-`status` exit 0 even when they find problems. Every command's reachable codes are listed in
-`internal/cli/failure_test.go`; a new command or failure needs a row there and a remedy.
+wrong) · `3` lock contention · `4` drift (checksum, or schema under `diff --check`) · `5` lock
+impact over `safety.max_lock_impact` (`plan`/`validate --require-safe` only) · `6` waiting for a
+cutover confirmation. Reports such as `status` exit 0 even when they find problems. Every command's
+reachable codes are listed in `internal/cli/failure_test.go`; a new command or failure needs a row
+there and a remedy.
 
 ## 6. Invariants (non-negotiable)
 

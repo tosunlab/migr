@@ -394,3 +394,38 @@ func read(t *testing.T, path string) string {
 
 	return string(body)
 }
+
+func TestADriftCheckPassesAMigratedDatabaseAndFailsOneChangedBehindMigrsBack(t *testing.T) {
+	config, database := diffProject(t)
+
+	if err := migr(t, config, "up"); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+
+	if out, err := migrReport(t, config, "diff", "--check"); err != nil ||
+		!strings.Contains(out, "holds exactly the schema the migrations describe") {
+		t.Fatalf("a check over a database the migrations describe ended %v:\n%s", err, out)
+	}
+
+	driftAway(t, database)
+
+	out, err := migrReport(t, config, "diff", "--check")
+	if code := cli.ExitCode(err); code != cli.ExitDrift {
+		t.Fatalf("a check over a database changed behind migr's back exited %d, want %d: %v\n%s",
+			code, cli.ExitDrift, err, out)
+	}
+
+	for _, want := range []string{"has drifted", "add_index  idx_people_email", "drop_column  people.stray",
+		"add_column  people.note"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the check does not name %q:\n%s", want, out)
+		}
+	}
+
+	if generated := diffGenerated(t, config); len(generated) != 0 {
+		t.Errorf("a check wrote %v", generated)
+	}
+
+	t.Log("Exit 4 is what a cron or CI job branches on: the database no longer holds what its")
+	t.Log("migrations describe, and each operation named is one a person has to account for.")
+}
