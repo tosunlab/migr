@@ -124,7 +124,7 @@ func runDiffCheck(cmd *cobra.Command, opts *options) (err error) {
 
 // checkGap closes the gap on paper, confirming no rename, and reports it.
 func checkGap(database string, w written) (driftCheck, error) {
-	ops, refused := diff.Diff(w.live, fold.Comparable(w.live, w.desired), diff.Renames{})
+	ops, refused := schemaGap(w.live, w.desired)
 
 	encoded, err := ir.Marshal(ops)
 	if err != nil {
@@ -140,6 +140,23 @@ func checkGap(database string, w written) (driftCheck, error) {
 	}
 
 	return report, nil
+}
+
+// schemaGap is every operation and refusal between a live schema and the one migrations describe, confirming no rename.
+func schemaGap(live, desired schema.Snapshot) (ir.Operations, []diff.Refusal) {
+	return diff.Diff(live, fold.Comparable(live, desired), diff.Renames{})
+}
+
+// gapNames names each difference schemaGap finds, the way a drift check lists them.
+func gapNames(live, desired schema.Snapshot) []string {
+	ops, refused := schemaGap(live, desired)
+
+	names := describedRefusals(refused)
+	for _, op := range ops {
+		names = append(names, string(op.Kind())+" "+engine.Subject(op))
+	}
+
+	return names
 }
 
 // gapOperation is one operation the gap would take to close, named the way a person reads it.
@@ -630,7 +647,7 @@ func unwritableLanguage(lang config.Language) error {
 	return remedy.With(errors.New(reason+". Nor would there be anything to write about: every "+
 		"statement in a .sql migration reaches the database as a raw operation, whose effect on the "+
 		"schema migr cannot read, so the schema those migrations describe cannot be read off them at "+
-		"all"), "write the migration by hand: migr diff reads Go and TypeScript projects only")
+		"all"), "write the migration by hand: migr generates migrations in Go and TypeScript projects only")
 }
 
 // renderWith writes the operations as the source of one language, refusing one that writes none.

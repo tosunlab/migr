@@ -496,6 +496,18 @@
 // operations, or differences no operation expresses -- exits 4, and --json carries the operations
 // as IR (M14 follow-up, #41).
 //
+// # Baseline
+//
+// migr baseline adopts a database migr never ran against, in a project with no migrations yet: it
+// introspects the live schema, writes the one migration diff.Diff proposes from nothing to it, then
+// opens the project as it now stands and records that migration through engine.Adopt, which asks
+// it what it does, folds that onto an empty schema, and refuses unless schemaGap -- diff --check's
+// own comparison -- finds nothing between the two, all under the migration lock. The row is
+// resolved, not applied: nothing ran. A database holding what no operation expresses is refused,
+// naming each object, because the baseline would then build something else on every fresh
+// database; a migration written but not recorded is removed, because the next migr up would run it
+// against the tables it creates (#42).
+//
 // # Retire
 //
 // migr retire lists every original a cutover kept under its retired name, with what it holds where

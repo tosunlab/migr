@@ -150,9 +150,10 @@ make tools fmt vet tidy clean release-check release-snapshot
 SDK checks: `cd sdk/go && go test ./...`, `cd sdk/typescript && npm test`.
 Fixtures: `docker compose -f test/docker-compose.yml up -d` / `down -v`.
 
-CLI: `init`, `create`, `up`, `down`, `status`, `plan`, `validate`, `diff`, `history`, `resolve`,
-`cutover`, `retire`, `seed {status,history,down,resolve}`, `graph`, `config`, `version`. Global flags:
-`--config`, `--database`, `--json`, `-v/-vv`, `--lock-timeout`. `--json` switches both streams to JSON.
+CLI: `init`, `create`, `up`, `down`, `status`, `plan`, `validate`, `diff`, `baseline`, `history`,
+`resolve`, `cutover`, `retire`, `seed {status,history,down,resolve}`, `graph`, `config`, `version`.
+Global flags: `--config`, `--database`, `--json`, `-v/-vv`, `--lock-timeout`. `--json` switches both
+streams to JSON.
 
 **Exit codes:** `0` success · `1` runtime (the world is not ready) · `2` validation (the argument is
 wrong) · `3` lock contention · `4` drift (checksum, or schema under `diff --check`) · `5` lock
