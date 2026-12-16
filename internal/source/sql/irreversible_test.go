@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/engine"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // declaredReason is the reason every fixture here gives for its migration having no undo.

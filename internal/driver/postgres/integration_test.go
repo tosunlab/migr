@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
-	conformance "github.com/emrebdr/migr/test/conformance/driver"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
+	conformance "github.com/tosunlab/migr/test/conformance/driver"
 )
 
 // servers are the PostgreSQL majors this driver is held to, and the environment variables

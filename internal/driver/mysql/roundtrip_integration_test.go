@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/driver/drivertest"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver/drivertest"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // fixture is the objects one round trip owns, named from the running test so no two cases collide.

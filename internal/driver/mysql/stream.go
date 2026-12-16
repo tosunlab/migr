@@ -15,7 +15,7 @@ import (
 	gomysql "github.com/go-mysql-org/go-mysql/mysql"
 	"github.com/go-mysql-org/go-mysql/replication"
 
-	"github.com/emrebdr/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/capture"
 )
 
 // batchCap is how many changes one read returns before it stops at the next transaction boundary.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/config"
+	"github.com/tosunlab/migr/internal/config"
 )
 
 // tsStepsHistoryTable keeps this case's runs apart from every other suite's.

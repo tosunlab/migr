@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // loadSeeding parses a minimal valid document with whatever seeds and databases blocks a test gives.

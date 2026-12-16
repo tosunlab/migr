@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/capture"
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // described renders a change as its kind and every column it carries, NULL spelled out.

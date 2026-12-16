@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // checkedTable is the statement the fake session rewrites, standing in for an add_check.

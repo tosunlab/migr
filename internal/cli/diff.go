@@ -10,18 +10,18 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/diff"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/engine"
-	"github.com/emrebdr/migr/internal/fold"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/remedy"
-	"github.com/emrebdr/migr/internal/schema"
-	"github.com/emrebdr/migr/internal/source/golang"
-	"github.com/emrebdr/migr/internal/source/typescript"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/diff"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/fold"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/source/golang"
+	"github.com/tosunlab/migr/internal/source/typescript"
 )
 
 // defaultDiffName is what a generated migration is called when the invocation names nothing.

@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
-	"github.com/emrebdr/migr/internal/source"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/source"
 )
 
 func TestEveryOperationIsAChainOrSaysNoSourceExpressesIt(t *testing.T) {

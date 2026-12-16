@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/driver/postgres"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver/postgres"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // dsnEnv overrides the connection string below, as it does for the driver's own suite.

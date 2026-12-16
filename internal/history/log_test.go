@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 func TestTheZeroLogIsADatabaseWithNoHistoryTable(t *testing.T) {

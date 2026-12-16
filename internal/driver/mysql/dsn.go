@@ -7,7 +7,7 @@ import (
 
 	lib "github.com/go-sql-driver/mysql"
 
-	"github.com/emrebdr/migr/internal/version"
+	"github.com/tosunlab/migr/internal/version"
 )
 
 // The connection-string flags this driver owns, because each changes what a statement or a value means.

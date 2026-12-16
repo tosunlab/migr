@@ -44,7 +44,7 @@ const fillMigration = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(FillPeople{}) }
@@ -86,7 +86,7 @@ const seedMigration = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(SeedPeople{}) }
@@ -114,7 +114,7 @@ const archiveMigration = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(ArchivePeople{}) }
@@ -142,7 +142,7 @@ import (
 	"context"
 	"fmt"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(CheckPeople{}) }

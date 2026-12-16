@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // Seeds against a real catalog, untagged for the reason the rest of this engine's suite is.
@@ -130,7 +130,7 @@ const goSeed = `package seeds
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(RootAccount{}) }

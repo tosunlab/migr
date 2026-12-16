@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // TableDef is the definition a dropped table had, enough to recreate it.

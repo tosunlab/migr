@@ -11,7 +11,7 @@ import (
 
 	lib "github.com/go-sql-driver/mysql"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // hexPrefix opens the rendering of a bytes value, which is the one PostgreSQL gives a bytea.

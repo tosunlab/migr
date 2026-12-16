@@ -8,11 +8,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/capability"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/rule"
+	"github.com/tosunlab/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/rule"
 )
 
 // FieldError is one problem, located by its path within the YAML document.

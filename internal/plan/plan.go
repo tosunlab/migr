@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/capability"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
 )
 
 // Planner compiles a migration's operations to statements for one driver.

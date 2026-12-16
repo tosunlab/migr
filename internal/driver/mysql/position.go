@@ -8,7 +8,7 @@ import (
 
 	gomysql "github.com/go-mysql-org/go-mysql/mysql"
 
-	"github.com/emrebdr/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/capture"
 )
 
 // A recorded position is spelled by which kind of log the server keeps, and is always a transaction boundary.

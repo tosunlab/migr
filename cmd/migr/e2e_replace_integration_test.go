@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver/postgres/pgtest"
+	"github.com/tosunlab/migr/internal/driver/postgres/pgtest"
 )
 
 // The expand/contract walk e2e_sqlite_replace_test.go runs, against PostgreSQL 17 through the whole

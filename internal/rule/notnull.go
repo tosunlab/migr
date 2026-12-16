@@ -3,7 +3,7 @@ package rule
 import (
 	"fmt"
 
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // NotNullWithoutDefault is the id of the rule that reports a NOT NULL column added with no default.

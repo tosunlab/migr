@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // progressSuffix is what a history table's name gains to name the table its checkpoints live in.

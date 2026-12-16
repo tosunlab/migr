@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // Bound names which limit a run ran past, by the migr.yaml key an operator raises.

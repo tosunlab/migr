@@ -8,8 +8,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/runtime/protocol"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/runtime/protocol"
 )
 
 // Options are what a server needs to answer the callbacks a migration makes.

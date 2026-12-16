@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/emrebdr/migr/internal/version"
+	"github.com/tosunlab/migr/internal/version"
 )
 
 // newVersionCmd builds the `migr version` subcommand.

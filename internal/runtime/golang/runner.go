@@ -3,7 +3,7 @@ package golang
 import "fmt"
 
 // SDKPath is the package the generated runner calls, and the one thing this adapter asks of sdk/go.
-const SDKPath = "github.com/emrebdr/migr/sdk/go/runner"
+const SDKPath = "github.com/tosunlab/migr/sdk/go/runner"
 
 // entrypoint is the function that package must export, which speaks the protocol on stdin and stdout.
 const entrypoint = "Main"

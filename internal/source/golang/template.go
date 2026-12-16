@@ -7,7 +7,7 @@ const Ext = ".go"
 var Exts = []string{Ext}
 
 // SDK is the module a Go migration imports, which a new project adds with go get.
-const SDK = "github.com/emrebdr/migr/sdk/go"
+const SDK = "github.com/tosunlab/migr/sdk/go"
 
 // Template is the file migr create writes, which compiles once the SDK is in go.mod.
 const Template = `package migrations

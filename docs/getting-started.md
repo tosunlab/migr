@@ -12,13 +12,13 @@ need no database server. Then it shows what changes for PostgreSQL or MySQL, and
 Pick one. Each installs the same binary.
 
 ```console
-$ brew install emrebdr/tap/migr          # macOS or Linux, with shell completions
+$ brew install tosunlab/tap/migr          # macOS or Linux, with shell completions
 $ npm install --save-dev @migr/cli       # in a JavaScript project, then `npx migr`
-$ docker pull ghcr.io/emrebdr/migr       # for pipelines; see the zero-downtime guide's CI job
+$ docker pull ghcr.io/tosunlab/migr       # for pipelines; see the zero-downtime guide's CI job
 ```
 
 Or download an archive for your platform from
-[GitHub Releases](https://github.com/emrebdr/migr/releases). The
+[GitHub Releases](https://github.com/tosunlab/migr/releases). The
 [README](../README.md#installing) shows how to verify its signature.
 
 ```console

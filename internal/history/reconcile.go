@@ -3,9 +3,9 @@ package history
 import (
 	"slices"
 
-	"github.com/emrebdr/migr/internal/checksum"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/checksum"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
 )
 
 // File is one discovered migration together with what its source hashes to now.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/remedy"
-	"github.com/emrebdr/migr/internal/runtime"
+	"github.com/tosunlab/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/runtime"
 )
 
 // The three methods this adapter owes, and the two facts a Command is built out of.

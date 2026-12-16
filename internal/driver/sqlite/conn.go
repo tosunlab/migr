@@ -10,9 +10,9 @@ import (
 
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"github.com/emrebdr/migr/internal/capability"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/history"
+	"github.com/tosunlab/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/history"
 )
 
 // sqliteConn is one pinned SQLite connection, never a pool: an in-memory database is per connection.

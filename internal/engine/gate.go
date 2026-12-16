@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // ErrNoRelease refuses a run reaching a step of a change across deploys without naming the deploy it is.
@@ -118,7 +118,7 @@ func (e *executor) releases(ctx context.Context, queue []queued) ([]history.Rele
 	releaser, records := e.store.(history.Releaser)
 	if !records {
 		return nil, remedy.With(ErrNoReleases, "this driver's history store records no releases, which "+
-			"is a bug in the driver: report it at https://github.com/emrebdr/migr/issues")
+			"is a bug in the driver: report it at https://github.com/tosunlab/migr/issues")
 	}
 
 	return releaser.Releases(ctx)

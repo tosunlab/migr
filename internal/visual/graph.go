@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/migration"
 )
 
 // EdgeKind is why one migration must come after another.

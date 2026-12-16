@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver/sqlite"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/driver/sqlite"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // A table rebuild, end to end, which only a real operation can reach.
@@ -37,9 +37,9 @@ const sqliteGoModule = `module example.com/e2esqlite
 
 go 1.26
 
-require github.com/emrebdr/migr/sdk/go v0.0.0
+require github.com/tosunlab/migr/sdk/go v0.0.0
 
-replace github.com/emrebdr/migr/sdk/go => `
+replace github.com/tosunlab/migr/sdk/go => `
 
 // sqliteGoMigrations create a table with an index and then constrain it, which is the rebuild.
 var sqliteGoMigrations = []struct{ name, body string }{
@@ -50,7 +50,7 @@ var sqliteGoMigrations = []struct{ name, body string }{
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddAccounts{}) }
@@ -94,7 +94,7 @@ func (m AddAccounts) Down(ctx context.Context, s *migr.Schema) error {
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(CheckEmail{}) }
@@ -297,7 +297,7 @@ const notesMigration = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddNotes{}) }
@@ -332,7 +332,7 @@ const droppingMigration = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(DropBody{}) }

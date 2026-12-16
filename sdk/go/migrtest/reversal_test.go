@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 // reported stands in for a test, so a case can assert what a helper reports rather than be failed by it.

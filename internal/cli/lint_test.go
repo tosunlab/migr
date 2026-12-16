@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/rule"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/rule"
 )
 
 // linting stages a Go project whose one migration creates a keyless table with a text column.

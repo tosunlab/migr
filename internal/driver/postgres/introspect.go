@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // The four probes one snapshot is built from, each over the namespace the session is pointed at.

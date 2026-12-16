@@ -9,12 +9,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/engine"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/runtime"
-	"github.com/emrebdr/migr/internal/runtime/protocol"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/runtime"
+	"github.com/tosunlab/migr/internal/runtime/protocol"
 )
 
 // Suite is one language's runtime and one prepared project, held to what every SDK must emit.

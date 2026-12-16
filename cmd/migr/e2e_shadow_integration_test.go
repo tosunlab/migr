@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/driver/mysql"
-	"github.com/emrebdr/migr/internal/history"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver/mysql"
+	"github.com/tosunlab/migr/internal/history"
 )
 
 // shadowHistoryTable keeps this case's runs apart from every other suite's.
@@ -30,7 +30,7 @@ var shadowMigrations = []struct{ name, body string }{
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddPeople{}) }
@@ -52,7 +52,7 @@ func (AddPeople) Up(ctx context.Context, s *migr.Schema) error {
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(IndexPeople{}) }

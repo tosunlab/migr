@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/cli"
+	"github.com/tosunlab/migr/internal/cli"
 )
 
 // The half of the end-to-end harness that names no engine, so both suites here can drive the CLI.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/sdk/go/internal/wire"
+	"github.com/tosunlab/migr/sdk/go/internal/wire"
 )
 
 // built is one operation expressed twice: as a builder chain, and constructed by hand.

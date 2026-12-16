@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	conformance "github.com/emrebdr/migr/test/conformance/runtime"
+	conformance "github.com/tosunlab/migr/test/conformance/runtime"
 )
 
 // The TypeScript SDK held to the fixtures no language owns.

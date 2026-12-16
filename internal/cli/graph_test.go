@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/visual"
+	"github.com/tosunlab/migr/internal/visual"
 )
 
 func TestGraphDrawsEachStepOfAChangeADeployAfterTheOneBefore(t *testing.T) {

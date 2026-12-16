@@ -7,8 +7,8 @@ import (
 	gomysql "github.com/go-mysql-org/go-mysql/mysql"
 	"github.com/go-mysql-org/go-mysql/replication"
 
-	"github.com/emrebdr/migr/internal/capture"
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // The events here are what MariaDB 11.4.13 was measured writing: a GTID event opening every group with no

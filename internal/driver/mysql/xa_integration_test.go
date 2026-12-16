@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/capture"
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // xaServers are the binary-log servers no replica follows: mysql80's replica filters by database and stops for good at any XA transaction it reads (error 3898).

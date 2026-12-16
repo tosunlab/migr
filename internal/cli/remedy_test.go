@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // update rewrites testdata/failures.txt from what every failure now renders, for make golden-update.

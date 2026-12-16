@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/capability"
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/engine"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/plan"
-	"github.com/emrebdr/migr/internal/validate"
+	"github.com/tosunlab/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/plan"
+	"github.com/tosunlab/migr/internal/validate"
 )
 
 // indexedUsers is the second operation of the first staged migration, which the costly cases declare a rewrite.

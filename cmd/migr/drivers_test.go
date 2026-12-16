@@ -4,10 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/driver/mysql"
-	"github.com/emrebdr/migr/internal/driver/postgres"
-	"github.com/emrebdr/migr/internal/driver/sqlite"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver/mysql"
+	"github.com/tosunlab/migr/internal/driver/postgres"
+	"github.com/tosunlab/migr/internal/driver/sqlite"
 )
 
 func TestEveryDriverThisBinaryRegistersCanBeBuilt(t *testing.T) {

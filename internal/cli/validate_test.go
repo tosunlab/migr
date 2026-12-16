@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/source/sql"
-	"github.com/emrebdr/migr/internal/validate"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/source/sql"
+	"github.com/tosunlab/migr/internal/validate"
 )
 
 // decodeValidation reads the document --json promised, failing the test rather than the command.

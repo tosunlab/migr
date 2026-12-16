@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/sdk/go/internal/wire"
+	"github.com/tosunlab/migr/sdk/go/internal/wire"
 )
 
 // warned is a host that keeps every operation document and every warning a phase sends.

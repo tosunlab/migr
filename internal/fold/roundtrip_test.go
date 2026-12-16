@@ -3,10 +3,10 @@ package fold_test
 import (
 	"testing"
 
-	"github.com/emrebdr/migr/internal/diff"
-	"github.com/emrebdr/migr/internal/fold"
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/diff"
+	"github.com/tosunlab/migr/internal/fold"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // Nothing can judge a projection correct on its own, so the thing that judges it is the differ: the

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // The dialects the drivers declare, spelled out here because a core package may not import a driver.

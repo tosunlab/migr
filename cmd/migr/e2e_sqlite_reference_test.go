@@ -23,7 +23,7 @@ const strayingMigration = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 type Migration20260929T150000 struct{}
@@ -41,7 +41,7 @@ const ghostKeyMigration = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 type Migration20260929T150100 struct{}

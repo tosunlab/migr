@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/diff"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/diff"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // Column names the only-column leg replaces one with the other, under no rename.

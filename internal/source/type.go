@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // Spelling is how one language writes the parts of a logical type that are not the shape of it.

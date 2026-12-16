@@ -1,7 +1,7 @@
 # migr images
 
 Every release publishes two multi-platform images (`linux/amd64`, `linux/arm64`) to
-`ghcr.io/emrebdr/migr`, each signed keyless with cosign.
+`ghcr.io/tosunlab/migr`, each signed keyless with cosign.
 
 | Tag | Base | For | Size |
 |---|---|---|---|
@@ -11,7 +11,7 @@ Every release publishes two multi-platform images (`linux/amd64`, `linux/arm64`)
 `latest` and `latest-node` move only on a final release; a pre-release gets its version tag alone.
 
 Both images:
-- run `/usr/local/bin/migr` as the entrypoint, so arguments are migr's: `docker run … ghcr.io/emrebdr/migr:0.1.0 up`;
+- run `/usr/local/bin/migr` as the entrypoint, so arguments are migr's: `docker run … ghcr.io/tosunlab/migr:0.1.0 up`;
 - work in `/work`, where the project is mounted: `-v "$PWD:/work"`;
 - run as a non-root user (`nonroot` and `node`). Where migr writes into the mount (SQLite's database
   file, a Go project's `.migr/`), pass `--user "$(id -u):$(id -g)"`.
@@ -21,7 +21,7 @@ nothing else: no shell. The node image brings Node only. The project's own `node
 `@migr/sdk` in it, comes from the mount. A Go project copies the binary into its own toolchain image:
 
 ```dockerfile
-COPY --from=ghcr.io/emrebdr/migr:0.1.0 /usr/local/bin/migr /usr/local/bin/migr
+COPY --from=ghcr.io/tosunlab/migr:0.1.0 /usr/local/bin/migr /usr/local/bin/migr
 ```
 
 `make docker-image` builds both from these Dockerfiles for this machine as `migr:test` and

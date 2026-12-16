@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/capture"
 )
 
 func TestLogicalDecodingIsPermittedOnlyWithEverySettingAndPrivilegeInPlace(t *testing.T) {

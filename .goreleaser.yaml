@@ -29,7 +29,7 @@ builds:
     # The v keeps the form `make build` stamps from git describe; the commit still comes from the
     # go tool's VCS stamping.
     ldflags:
-      - -s -w -X github.com/emrebdr/migr/internal/version.Version=v{{ .Version }}
+      - -s -w -X github.com/tosunlab/migr/internal/version.Version=v{{ .Version }}
     mod_timestamp: "{{ .CommitTimestamp }}"
 
 archives:
@@ -77,13 +77,13 @@ dockers_v2:
   - id: minimal
     ids: [migr]
     dockerfile: docker/Dockerfile
-    images: [ghcr.io/emrebdr/migr]
+    images: [ghcr.io/tosunlab/migr]
     tags:
       - "{{ .Version }}"
       - "{{ if not .Prerelease }}latest{{ end }}"
     platforms: [linux/amd64, linux/arm64]
     labels: &labels
-      org.opencontainers.image.source: https://github.com/emrebdr/migr
+      org.opencontainers.image.source: https://github.com/tosunlab/migr
       org.opencontainers.image.version: "{{ .Version }}"
       org.opencontainers.image.revision: "{{ .FullCommit }}"
       org.opencontainers.image.created: "{{ .CommitDate }}"
@@ -92,7 +92,7 @@ dockers_v2:
   - id: node
     ids: [migr]
     dockerfile: docker/node.Dockerfile
-    images: [ghcr.io/emrebdr/migr]
+    images: [ghcr.io/tosunlab/migr]
     tags:
       - "{{ .Version }}-node"
       - "{{ if not .Prerelease }}latest-node{{ end }}"
@@ -108,14 +108,14 @@ docker_signs:
       - --yes
       - ${artifact}@${digest}
 
-# The tap behind `brew install emrebdr/tap/migr` (M14-T2): a cask, since goreleaser deprecated
-# the formula generator, committed to emrebdr/homebrew-tap with a token scoped to that repository alone.
+# The tap behind `brew install tosunlab/tap/migr` (M14-T2): a cask, since goreleaser deprecated
+# the formula generator, committed to tosunlab/homebrew-tap with a token scoped to that repository alone.
 # A pre-release never reaches it, and a snapshot only writes it under dist/homebrew.
 homebrew_casks:
   - name: migr
     ids: [migr]
     binaries: [migr]
-    homepage: https://github.com/emrebdr/migr
+    homepage: https://github.com/tosunlab/migr
     description: Polyglot, database-agnostic schema migrations, safe on a live database
     license: MIT
     completions:
@@ -123,7 +123,7 @@ homebrew_casks:
       zsh: completions/_migr
       fish: completions/migr.fish
     repository:
-      owner: emrebdr
+      owner: tosunlab
       name: homebrew-tap
       branch: main
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
@@ -170,7 +170,7 @@ changelog:
 
 release:
   github:
-    owner: emrebdr
+    owner: tosunlab
     name: migr
   prerelease: auto
   draft: false

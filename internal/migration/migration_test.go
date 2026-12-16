@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // valid is every filename this package accepts, with what each one parses to.

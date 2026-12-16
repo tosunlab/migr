@@ -31,7 +31,7 @@ var lagMigrations = []struct{ name, body string }{
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(AddPeople{}) }
@@ -62,7 +62,7 @@ func (AddPeople) Down(ctx context.Context, s *migr.Schema) error {
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 func init() { migr.Register(LabelPeople{}) }

@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/runtime"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/runtime"
 )
 
 // options holds the values bound to the root command's persistent flags.

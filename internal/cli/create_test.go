@@ -12,11 +12,11 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/source/golang"
-	"github.com/emrebdr/migr/internal/source/sql"
-	"github.com/emrebdr/migr/internal/source/typescript"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/source/golang"
+	"github.com/tosunlab/migr/internal/source/sql"
+	"github.com/tosunlab/migr/internal/source/typescript"
 )
 
 // migrations opens the migrations directory of an initialized project, as discovery is handed it.

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // dir builds a migrations directory holding one empty file per name.

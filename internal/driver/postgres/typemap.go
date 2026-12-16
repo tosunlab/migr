@@ -3,8 +3,8 @@ package postgres
 import (
 	"fmt"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // nativeType returns PostgreSQL's spelling of a logical type, and nothing when it has none.

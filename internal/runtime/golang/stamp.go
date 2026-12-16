@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/emrebdr/migr/internal/version"
+	"github.com/tosunlab/migr/internal/version"
 )
 
 // scheme versions the stamp itself, so widening what it covers invalidates every cached binary.

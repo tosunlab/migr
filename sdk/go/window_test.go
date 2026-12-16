@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/emrebdr/migr/sdk/go/internal/wire"
+	"github.com/tosunlab/migr/sdk/go/internal/wire"
 )
 
 // collecting is a host that keeps every operation document it was sent, the way a capture does.

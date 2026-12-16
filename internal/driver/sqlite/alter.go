@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // columnParts is one column definition taken apart far enough to change what alter_column changes.

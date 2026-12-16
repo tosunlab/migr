@@ -4,7 +4,7 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/emrebdr/migr/internal/version"
+	"github.com/tosunlab/migr/internal/version"
 )
 
 // newLogger builds the logger for a run from the global flags.

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/remedy"
-	"github.com/emrebdr/migr/internal/runtime"
+	"github.com/tosunlab/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/runtime"
 )
 
 func TestTheGeneratedRunnerLoadsTheProjectsMigrationsAndRuns(t *testing.T) {

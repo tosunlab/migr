@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 func TestAReadThatWritesIsRefusedByTheServerAndChangesNothing(t *testing.T) {

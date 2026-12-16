@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/driver"
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // offlineFor builds an offline session for a test, failing the test rather than the code under it.

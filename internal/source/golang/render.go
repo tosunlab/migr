@@ -5,10 +5,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/schema"
-	"github.com/emrebdr/migr/internal/source"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/source"
 )
 
 // The Go and TypeScript writers differ only in how something is written down -- the method names

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // A renderer whose output does not typecheck is not a renderer, so this runs tsc over what it

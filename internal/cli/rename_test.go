@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/diff"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/diff"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // These schemas are what the prompt is driven from rather than hand-made candidates, because the

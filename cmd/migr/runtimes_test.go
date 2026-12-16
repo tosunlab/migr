@@ -4,9 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/config"
-	"github.com/emrebdr/migr/internal/runtime/golang"
-	"github.com/emrebdr/migr/internal/runtime/node"
+	"github.com/tosunlab/migr/internal/config"
+	"github.com/tosunlab/migr/internal/runtime/golang"
+	"github.com/tosunlab/migr/internal/runtime/node"
 )
 
 func TestEveryRegisteredRuntimeIsALanguageMigrYamlAccepts(t *testing.T) {

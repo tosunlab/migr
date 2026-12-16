@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 // optionsFrom loads a fixture and resolves its default database into what a driver is built from.

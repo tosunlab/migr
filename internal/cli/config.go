@@ -7,7 +7,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/cobra"
 
-	"github.com/emrebdr/migr/internal/config"
+	"github.com/tosunlab/migr/internal/config"
 )
 
 // newConfigCmd builds the `migr config` subcommand.

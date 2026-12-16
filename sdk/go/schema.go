@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/emrebdr/migr/sdk/go/internal/wire"
+	"github.com/tosunlab/migr/sdk/go/internal/wire"
 )
 
 // Mode is whether this call runs the migration or asks it what it would do.

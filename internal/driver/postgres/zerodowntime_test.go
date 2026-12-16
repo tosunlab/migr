@@ -11,9 +11,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/emrebdr/migr/internal/capture"
-	"github.com/emrebdr/migr/internal/driver"
-	zerodowntime "github.com/emrebdr/migr/test/conformance/zerodowntime"
+	"github.com/tosunlab/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/driver"
+	zerodowntime "github.com/tosunlab/migr/test/conformance/zerodowntime"
 )
 
 // zdServers are the servers the zero-downtime suite holds this driver to; 17 alone permits capture.

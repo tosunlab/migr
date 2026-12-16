@@ -14,7 +14,7 @@ const accountsMigration = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 type Migration20261001T090000 struct{}
@@ -32,7 +32,7 @@ const ticketsMigration = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 type Migration20261001T090100 struct{}

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/diff"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/diff"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // M11-T4's done-when is that a likely rename is confirmed interactively rather than guessed, and

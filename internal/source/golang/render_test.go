@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/ir"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 func typ(t *testing.T, spelling string) schema.Type {
@@ -46,9 +46,9 @@ func TestWhatItRendersCompilesAgainstTheRealSDK(t *testing.T) {
 
 go 1.26
 
-require github.com/emrebdr/migr/sdk/go v0.0.0
+require github.com/tosunlab/migr/sdk/go v0.0.0
 
-replace github.com/emrebdr/migr/sdk/go => %s
+replace github.com/tosunlab/migr/sdk/go => %s
 `, filepath.Join(root, "sdk", "go")))
 
 	migrations := filepath.Join(dir, "migrations")
@@ -111,9 +111,9 @@ func TestTwoGeneratedMigrationsInOnePackageCompileTogether(t *testing.T) {
 
 go 1.26
 
-require github.com/emrebdr/migr/sdk/go v0.0.0
+require github.com/tosunlab/migr/sdk/go v0.0.0
 
-replace github.com/emrebdr/migr/sdk/go => %s
+replace github.com/tosunlab/migr/sdk/go => %s
 `, filepath.Join(root, "sdk", "go")))
 
 	migrations := filepath.Join(dir, "migrations")

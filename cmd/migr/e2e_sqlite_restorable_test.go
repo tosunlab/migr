@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emrebdr/migr/internal/cli"
-	"github.com/emrebdr/migr/internal/schema"
+	"github.com/tosunlab/migr/internal/cli"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // The two gaps M3-T7 and M9-T7 pinned, closed end to end against a real database.
@@ -38,7 +38,7 @@ const derivedPreamble = `package migrations
 import (
 	"context"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 `
 

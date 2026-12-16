@@ -1,6 +1,6 @@
 package migrations
 
-import migr "github.com/emrebdr/migr/sdk/go"
+import migr "github.com/tosunlab/migr/sdk/go"
 
 // init registers the expand of renaming accounts.handle to login, which carries a default from the start.
 func init() {

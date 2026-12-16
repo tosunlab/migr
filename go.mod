@@ -1,4 +1,4 @@
-module github.com/emrebdr/migr
+module github.com/tosunlab/migr
 
 go 1.26
 

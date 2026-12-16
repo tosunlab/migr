@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/emrebdr/migr/internal/engine"
-	"github.com/emrebdr/migr/internal/history"
-	"github.com/emrebdr/migr/internal/migration"
-	"github.com/emrebdr/migr/internal/remedy"
+	"github.com/tosunlab/migr/internal/engine"
+	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/migration"
+	"github.com/tosunlab/migr/internal/remedy"
 )
 
 // errNotWaiting marks a confirmation asked of a migration that is not held in sync waiting for one.
@@ -198,7 +198,7 @@ func (s *session) confirmCutover(ctx context.Context, found []migration.Migratio
 	if !remembers {
 		return nil, remedy.With(fmt.Errorf("this session's history cannot record a cutover "+
 			"confirmation for %s", describeCutover(row)), "this is a bug in the driver, whose history "+
-			"store records no confirmations: report it at https://github.com/emrebdr/migr/issues")
+			"store records no confirmations: report it at https://github.com/tosunlab/migr/issues")
 	}
 
 	if err := store.ConfirmShadow(ctx, version); err != nil {

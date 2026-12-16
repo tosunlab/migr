@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/driver"
+	"github.com/tosunlab/migr/internal/driver"
 )
 
 func TestEveryDurationMigrCanSpellIsOneSettingPostgreSQLAccepts(t *testing.T) {

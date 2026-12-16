@@ -1,7 +1,7 @@
 # `@migr/sdk`
 
 Write database migrations in TypeScript and run them against any engine
-[migr](https://github.com/emrebdr/migr) supports.
+[migr](https://github.com/tosunlab/migr) supports.
 
 > **Pre-alpha.** A migration can be written and run by `migr-runtime-node`, and `migr` cannot yet
 > start one: the adapter that spawns this runtime lands in M7-T6. Do not depend on it.

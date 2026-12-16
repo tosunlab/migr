@@ -18,7 +18,7 @@ COMPOSE          := test/docker-compose.yml
 # The fallback is load-bearing: git can fail inside a container whose ownership
 # does not match the build user, and a build should not die over a version string.
 VERSION          ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS          := -X github.com/emrebdr/migr/internal/version.Version=$(VERSION)
+LDFLAGS          := -X github.com/tosunlab/migr/internal/version.Version=$(VERSION)
 GOLANGCI_VERSION := v2.11.4
 # Only a maintainer and the release job run goreleaser, so `make tools` leaves it out; the release
 # workflow pins the same version.

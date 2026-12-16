@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/emrebdr/migr/internal/history"
+	"github.com/tosunlab/migr/internal/history"
 )
 
 // shadowColumns is the order the shadow store binds and scans, held to history.ShadowSchema.

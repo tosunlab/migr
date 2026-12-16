@@ -3,7 +3,7 @@ package node
 import (
 	"context"
 
-	"github.com/emrebdr/migr/internal/runtime"
+	"github.com/tosunlab/migr/internal/runtime"
 )
 
 // Name is the language this adapter runs, spelled as migr.yaml spells migrations.language.

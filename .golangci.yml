@@ -125,16 +125,16 @@ linters:
             - "!**/cmd/migr/**"
             - "!**/internal/driver/postgres/**"
           allow:
-            - github.com/emrebdr/migr/internal/runtime/protocol
-            - github.com/emrebdr/migr/internal/runtime/host
-            - github.com/emrebdr/migr/internal/driver/drivertest
+            - github.com/tosunlab/migr/internal/runtime/protocol
+            - github.com/tosunlab/migr/internal/runtime/host
+            - github.com/tosunlab/migr/internal/driver/drivertest
           deny:
-            - pkg: github.com/emrebdr/migr/internal/driver/
+            - pkg: github.com/tosunlab/migr/internal/driver/
               desc: >-
                 only cmd/migr may import a concrete driver; core reaches drivers
                 through the registry (CLAUDE.md invariant #1). Drivers must not
                 import one another (invariant #2)
-            - pkg: github.com/emrebdr/migr/internal/runtime/
+            - pkg: github.com/tosunlab/migr/internal/runtime/
               desc: >-
                 only cmd/migr may import a concrete language runtime; core reaches
                 runtimes through the registry (CLAUDE.md invariant #1)
@@ -149,11 +149,11 @@ linters:
           files:
             - "**/internal/driver/postgres/**"
           deny:
-            - pkg: github.com/emrebdr/migr/internal/driver/mysql
+            - pkg: github.com/tosunlab/migr/internal/driver/mysql
               desc: drivers must not import one another (CLAUDE.md invariant #2)
-            - pkg: github.com/emrebdr/migr/internal/driver/sqlite
+            - pkg: github.com/tosunlab/migr/internal/driver/sqlite
               desc: drivers must not import one another (CLAUDE.md invariant #2)
-            - pkg: github.com/emrebdr/migr/internal/runtime/
+            - pkg: github.com/tosunlab/migr/internal/runtime/
               desc: >-
                 only cmd/migr may import a concrete language runtime; a driver reaches
                 none at all (CLAUDE.md invariant #1)
@@ -173,7 +173,7 @@ linters:
             - "!**/cmd/migr/**"
             - "!**/internal/cli/**"
           deny:
-            - pkg: github.com/emrebdr/migr/internal/source/
+            - pkg: github.com/tosunlab/migr/internal/source/
               desc: >-
                 only cmd/migr and internal/cli may name a concrete migration source;
                 the engine reaches one through engine.Source (CLAUDE.md invariant #1)
@@ -312,7 +312,7 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/emrebdr/migr
+        - github.com/tosunlab/migr
 
 issues:
   max-issues-per-linter: 0

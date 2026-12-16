@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	migr "github.com/emrebdr/migr/sdk/go"
+	migr "github.com/tosunlab/migr/sdk/go"
 )
 
 // What an SDK is the authority on about a rollback, and what it is not.

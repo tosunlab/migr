@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/emrebdr/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 // DefaultChunkRows is how many rows one chunk of a data operation covers when migr.yaml names none.

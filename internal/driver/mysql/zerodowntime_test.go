@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emrebdr/migr/internal/capture"
-	"github.com/emrebdr/migr/internal/driver"
-	zerodowntime "github.com/emrebdr/migr/test/conformance/zerodowntime"
+	"github.com/tosunlab/migr/internal/capture"
+	"github.com/tosunlab/migr/internal/driver"
+	zerodowntime "github.com/tosunlab/migr/test/conformance/zerodowntime"
 )
 
 // zdServers are the servers the zero-downtime suite holds this driver to; three of them permit capture.

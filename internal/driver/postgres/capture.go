@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/emrebdr/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/capability"
 )
 
 // captureQuery reads the three things logical decoding needs: the WAL level, a role allowed to

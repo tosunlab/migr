@@ -10,7 +10,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/emrebdr/migr/sdk/go/internal/wire"
+	"github.com/tosunlab/migr/sdk/go/internal/wire"
 )
 
 // The exit statuses this runtime chooses, of which only the first is not a failure (§9).

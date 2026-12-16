@@ -14,7 +14,7 @@
 //	import (
 //		stdruntime "runtime"
 //
-//		"github.com/emrebdr/migr/internal/runtime"
+//		"github.com/tosunlab/migr/internal/runtime"
 //	)
 //
 // M0-T3 enforces this with the importas linter rather than leaving it to habit.
