@@ -65,6 +65,8 @@ type world struct {
 	cause error
 	// cutoverFails is how many cutovers give up on their lock after catching up, before one swaps.
 	cutoverFails int
+	// commitFails decides which commits fail after their work succeeded, nil for none.
+	commitFails commitFault
 	// acks are the positions the stream was told the store recorded, in order.
 	acks []string
 	// acksInTx counts acknowledgements made while a transaction was still open.
@@ -276,7 +278,7 @@ func (c *worldConn) Transact(ctx context.Context, work driver.Work) error {
 		return errKilled
 	}
 
-	before := c.w.save()
+	before, began := c.w.save(), len(c.w.calls)
 	c.w.inTx = true
 
 	err := work(ctx)
@@ -285,6 +287,10 @@ func (c *worldConn) Transact(ctx context.Context, work driver.Work) error {
 
 	if err == nil && c.w.killed {
 		err = errKilled
+	}
+
+	if err == nil && c.w.commitFails != nil {
+		err = c.w.commitFails(c.w.calls[began:])
 	}
 
 	if err != nil {
