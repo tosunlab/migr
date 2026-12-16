@@ -287,6 +287,30 @@ migr: 20260727T153000_Not-A-Name.go is not a migration: its name "Not-A-Name" is
 migr: gave up waiting for the migration lock
   next: another migr run holds the migration lock: let it finish and run the command again, or wait longer with lock.timeout in migr.yaml or --lock-timeout
 
+== migr diff --check: a drift check over a database that drifted (exit 4)
+migr: this database's schema is not the one its migrations describe
+  next: find what changed the database outside the migrations; migr diff writes the migration that closes the gap, if the change is to stay
+
+== migr diff --check add_users: a drift check given a name to write (exit 2)
+migr: --check writes no migration, so it takes no name
+  next: run migr diff --check alone
+
+== migr diff --check: a drift check over a database with migrations still to run (exit 1)
+migr: this database is not the one the migrations describe -- nothing says which of them it already holds, and a diff folds every migration forward: this database has no migration history table
+  next: run migr up first, which creates the history table and applies every migration
+
+== migr diff --check: the migration lock a drift check takes to read (exit 3)
+migr: gave up waiting for the migration lock
+  next: another migr run holds the migration lock: let it finish and run the command again, or wait longer with lock.timeout in migr.yaml or --lock-timeout
+
+== migr diff --check: a drift check over migrations whose schema cannot be read off them (exit 2)
+migr: 20260727T153000_add_users.sql: what the migrations describe cannot be read off them, so there is nothing to compare this database against:
+  operation 1 (raw on "fake"): it is engine SQL, whose effect on the schema nothing here can read -- so the schema from this point on is not knowable by folding the operations at all
+  operation 2 (raw on "fake"): it is engine SQL, whose effect on the schema nothing here can read -- so the schema from this point on is not knowable by folding the operations at all
+
+A migration whose effect migr cannot read leaves every schema after it unknowable, and diffing against a partial reading would propose dropping whatever it built. Every .sql migration is one of these
+  next: write the change in Go or TypeScript, whose operations migr can read, if this project is to be diffed
+
 == migr seed: a seed run over migrations still to run (exit 1)
 migr: this database is not ready to seed -- none of the 2 migrations has run, and a seed runs against the schema every migration leaves, never between two of them: this database has no migration history table
   next: run migr up first

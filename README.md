@@ -183,7 +183,7 @@ and [SQL](docs/guides/sql.md) guides.
 | `migr status` | Each migration's state: applied, pending, missing, drifted, dirty or waiting |
 | `migr history` | The execution log, rollbacks and failures included |
 | `migr validate` | Read, compile and reverse every migration; `--connect` also asks the target server |
-| `migr diff [name]` | Compare the live schema with the migrations and write the migration that closes the gap |
+| `migr diff [name]` | Compare the live schema with the migrations and write the migration that closes the gap; `--check` writes nothing and exits 4 on drift |
 | `migr graph` | Draw the dependency DAG, or with `--schema` the schema each migration builds, as text, Mermaid or Graphviz |
 | `migr resolve` | Settle a migration a stopped run left between states: `--resume`, `--applied` or `--rolled-back` |
 | `migr cutover` | List shadow-table migrations waiting to swap; `--confirm VER` lets one proceed |
@@ -213,7 +213,7 @@ Stable, and meant for scripts and CI:
 | `1` | Runtime error: the database, the files or the environment isn't ready |
 | `2` | Validation failure: the command line, config or a migration is wrong |
 | `3` | Lock contention: the migration lock, or a table lock after every retry |
-| `4` | Checksum drift: an applied migration was edited |
+| `4` | Drift: an applied migration was edited, or `migr diff --check` found the live schema differs from the migrations |
 | `5` | Lock cost over `safety.max_lock_impact` (`plan` / `validate --require-safe`) |
 | `6` | A shadow-table migration is waiting for `migr cutover --confirm` |
 

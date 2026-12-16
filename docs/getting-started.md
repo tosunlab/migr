@@ -159,7 +159,7 @@ Every command exits with a code a script can branch on:
 | 1 | the world isn't ready: an unreachable database, a dirty run, a missing migration |
 | 2 | the argument is wrong: a bad flag, a refused migration, a validation problem |
 | 3 | still waiting for a lock after every retry |
-| 4 | an applied migration's file changed |
+| 4 | an applied migration's file changed, or `migr diff --check` found the database's schema drifted from the migrations |
 | 5 | `--require-safe` found an operation above `safety.max_lock_impact` |
 | 6 | a shadow-table migration is waiting for its cutover to be confirmed |
 

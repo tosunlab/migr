@@ -488,6 +488,14 @@
 // holding one exits 6, and --unattended or MIGR_UNATTENDED cuts over at the first caught-up read
 // with no confirmation (M13-T14).
 //
+// # Diff --check
+//
+// migr diff --check reads both schemas as migr diff does, under the lock and only over a settled
+// database, and writes nothing and asks nothing: no rename is confirmed, so a renamed object is the
+// drop and the create the differ proposes, with the likely rename named beside them. A gap --
+// operations, or differences no operation expresses -- exits 4, and --json carries the operations
+// as IR (M14 follow-up, #41).
+//
 // # Retire
 //
 // migr retire lists every original a cutover kept under its retired name, with what it holds where

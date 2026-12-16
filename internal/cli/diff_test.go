@@ -590,3 +590,115 @@ func runScriptedTyped(t *testing.T, dir, act string, drivers *driver.Registry, a
 
 	return out.String(), errOut.String(), err
 }
+
+// driftedGoProjectAfterNoon stages an applied Go project whose live table lost a column the migrations describe.
+func driftedGoProjectAfterNoon(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	dir, f, drivers := appliedGoProjectAfterNoon(t)
+	f.live = driftedSchema(t)
+
+	return dir, f, drivers
+}
+
+func TestADriftCheckOverADatabaseThatDriftedListsTheGapWritesNothingAndExitsFour(t *testing.T) {
+	dir, f, drivers := appliedGoProject(t)
+	f.live = driftedSchema(t)
+
+	stdout, _, err := runDiffing(t, dir, actTypes, drivers, "diff", "--check")
+	if code := ExitCode(err); code != ExitDrift {
+		t.Fatalf("diff --check over a drifted database exited %d, want %d: %v", code, ExitDrift, err)
+	}
+
+	for _, want := range []string{"has drifted from the schema the migrations describe",
+		"closing the gap takes 1 operation:", "add_column  " + scriptedTable + ".note"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("the check does not say %q:\n%s", want, stdout)
+		}
+	}
+
+	if written := generatedFiles(t, dir); len(written) != 0 {
+		t.Errorf("a check wrote %v", written)
+	}
+
+	if !f.asked("lock") || !f.asked("unlock") {
+		t.Errorf("the check read without the migration lock a diff reads under: %v", f.calls)
+	}
+}
+
+func TestADriftCheckOverADatabaseTheMigrationsDescribeExitsZero(t *testing.T) {
+	dir, f, drivers := appliedGoProject(t)
+	f.live = projectedSchema(t)
+
+	stdout, _, err := runDiffing(t, dir, actTypes, drivers, "diff", "--check")
+	if err != nil {
+		t.Fatalf("diff --check over a database that matches: %v", err)
+	}
+
+	if !strings.Contains(stdout, "holds exactly the schema the migrations describe") {
+		t.Errorf("the check does not say there is no gap:\n%s", stdout)
+	}
+}
+
+func TestADriftCheckReportsTheGapAsIRUnderJSON(t *testing.T) {
+	dir, f, drivers := appliedGoProject(t)
+	f.live = driftedSchema(t)
+
+	stdout, _, err := runDiffing(t, dir, actTypes, drivers, "--json", "diff", "--check")
+	if code := ExitCode(err); code != ExitDrift {
+		t.Fatalf("diff --check --json exited %d: %v", code, err)
+	}
+
+	var report struct {
+		Drifted    bool `json:"drifted"`
+		Operations []struct {
+			Kind    string `json:"kind"`
+			Subject string `json:"subject"`
+		} `json:"operations"`
+		IR []map[string]any `json:"ir"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+		t.Fatalf("decoding %s: %v", stdout, err)
+	}
+
+	if !report.Drifted || len(report.Operations) != 1 || report.Operations[0].Subject != scriptedTable+".note" ||
+		len(report.IR) != 1 || report.IR[0]["op"] != "add_column" {
+		t.Errorf("--json reports %s", stdout)
+	}
+}
+
+func TestADriftCheckAsksAboutNoRenameAndNamesItBesideTheDropAndTheCreate(t *testing.T) {
+	dir, f, drivers := appliedGoProject(t)
+	f.live = renamedSchema(t)
+
+	stdout, _, err := runDiffing(t, dir, actTypes, drivers, "diff", "--check")
+	if code := ExitCode(err); code != ExitDrift {
+		t.Fatalf("diff --check over a renamed column exited %d: %v", code, err)
+	}
+
+	for _, want := range []string{"drop_column  " + scriptedTable + ".memo", "add_column  " + scriptedTable + ".note",
+		"1 likely rename, each above as a drop and a create:"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("the check does not say %q:\n%s", want, stdout)
+		}
+	}
+
+	if strings.Contains(stdout, "?") {
+		t.Errorf("a check asked something, which a cron job has nobody to answer:\n%s", stdout)
+	}
+}
+
+func TestADriftCheckCountsADifferenceNoOperationExpressesAsDrift(t *testing.T) {
+	dir, f, drivers := appliedGoProject(t)
+	f.live = unexpressableSchema(t)
+
+	stdout, _, err := runDiffing(t, dir, actTypes, drivers, "diff", "--check")
+	if code := ExitCode(err); code != ExitDrift {
+		t.Fatalf("diff --check over a table nothing expresses exited %d: %v\n%s", code, err, stdout)
+	}
+
+	if !strings.Contains(stdout, "no operation expresses:") || !strings.Contains(stdout, "legacy") {
+		t.Errorf("the check does not name the difference no migration could close:\n%s", stdout)
+		t.Log("No migration diff writes would close it, so it is the drift a check exists to catch.")
+	}
+}
