@@ -2,7 +2,7 @@
 "use strict";
 
 // The migr binary, found in the one @migr/cli-<os>-<arch> package npm installed for this machine and
-// run with this process's arguments, its exit status and its ending signal passed back (ADR 0100).
+// run with this process's arguments, its exit status and its ending signal passed back.
 
 const { spawn } = require("node:child_process");
 const path = require("node:path");

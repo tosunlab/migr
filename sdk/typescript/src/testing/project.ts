@@ -285,14 +285,12 @@ function validated(binary: string, config: string, args: string[]): Report {
   return JSON.parse(document(args, out, stderr, code, EXIT_VALIDATION)) as Report;
 }
 
-/**
- * document reports the one document a command printed, throwing where migr printed none.
- *
- * A blank answer is never a report, and `migr validate` is why this is a check rather than an
- * assumption: exit 2 is both "the checks found problems", whose report is on stdout, and "this
- * command was given something it refuses" -- a filename the grammar will not take, say -- whose
- * message is on stderr. Which of the two happened is decided by whether a document was printed.
- */
+// A blank answer is never a report, and `migr validate` is why document checks rather than assumes:
+// exit 2 is both "the checks found problems", whose report is on stdout, and "this command was given
+// something it refuses" -- a filename the grammar will not take, say -- whose message is on stderr.
+// Which of the two happened is decided by whether a document was printed.
+
+/** document reports the one document a command printed, throwing where migr printed none. */
 function document(
   args: string[],
   out: string,

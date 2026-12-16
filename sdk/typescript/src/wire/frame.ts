@@ -181,12 +181,11 @@ export interface Writer {
   write(m: Message): Promise<void>;
 }
 
-/** newWriter writes protocol messages through one sink, one per line and one at a time.
- *
- * The sink is handed the whole line, terminator included: §2.2 makes each message one JSON object
- * followed by one \n, and a writer that left the newline to its caller would put two messages on
- * one line the first time somebody forgot.
- */
+// A writer's sink is handed the whole line, terminator included: §2.2 makes each message one JSON
+// object followed by one \n, and a writer that left the newline to its caller would put two messages
+// on one line the first time somebody forgot.
+
+/** newWriter writes protocol messages through one sink, one per line and one at a time. */
 export function newWriter(send: (line: string) => Promise<void>): Writer {
   let queued: Promise<void> = Promise.resolve();
 
