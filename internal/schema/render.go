@@ -103,7 +103,20 @@ func renderedColumn(column Column) string {
 		rendered += " default " + column.Default.String()
 	}
 
+	if column.Generated != nil {
+		rendered += " generated " + storageOf(column.Generated) + " " + quoted(column.Generated.Expression)
+	}
+
 	return commented(rendered, column.Comment)
+}
+
+// storageOf names where a generated column keeps its value.
+func storageOf(generated *Generated) string {
+	if generated.Stored {
+		return "stored"
+	}
+
+	return "virtual"
 }
 
 // commented appends a comment to what an element's line already says, and leaves an uncommented one as it was.

@@ -3,6 +3,7 @@
 package mysql
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -218,4 +219,65 @@ func openUnprivileged(t *testing.T, s server) driver.Conn {
 	})
 
 	return conn
+}
+
+func TestAVirtualGeneratedAddToAPartitionedTableRebuildsOnMariaDBOnly(t *testing.T) {
+	eachServer(t, func(t *testing.T, s server, c *mysqlConn) {
+		table := uniqueName(t)
+		dropLater(t, c, table)
+		drop(t.Context(), c, table)
+
+		exec(t, c, "CREATE TABLE "+quote(table)+" (id bigint NOT NULL, a varchar(64) "+
+			collateClause()+", PRIMARY KEY(id))"+tableOptions()+" PARTITION BY HASH(id) PARTITIONS 4")
+
+		op := ir.AddColumn{Table: table, Column: ir.Column{Name: "v", Type: liveType(t, "string(64)"),
+			Nullable: true, Generated: &ir.Generated{Expression: "lower(`a`)", Storage: ir.StorageVirtual}}}
+
+		resolved := assess(t, c, op).Lock()
+		instant := instantGeneratedAddAccepted(t, c, table)
+
+		if s.variant == MariaDB {
+			if instant {
+				t.Error("MariaDB accepted INSTANT for a virtual generated add to a partitioned table")
+			}
+
+			if resolved != capability.TableRewrite {
+				t.Errorf("Assess lowered a partitioned MariaDB generated add to %s, want table_rewrite",
+					resolved)
+			}
+
+			return
+		}
+
+		if !instant {
+			t.Error("MySQL refused INSTANT for a virtual generated add to a partitioned table")
+		}
+
+		if !resolved.Valid() {
+			t.Errorf("the MySQL verdict is %s, which no ceiling recognizes", resolved)
+		}
+	})
+
+	t.Log("MariaDB rebuilds every partition for a generated column -- INSTANT and INPLACE are error")
+	t.Log("1846 -- which Assess reads from information_schema.PARTITIONS so the verdict is not an")
+	t.Log("under-report. MySQL keeps the virtual add instant, so its verdict is at worst an over-")
+	t.Log("report: the row-version ceiling is a per-partition name Assess cannot read as db/table.")
+}
+
+// instantGeneratedAddAccepted reports whether this server adds a virtual generated column with ALGORITHM=INSTANT.
+func instantGeneratedAddAccepted(t *testing.T, c *mysqlConn, table string) bool {
+	t.Helper()
+
+	err := c.Exec(t.Context(), driver.Statement{SQL: alterTable(table) + "ADD COLUMN `probe` varchar(64) " +
+		collateClause() + " GENERATED ALWAYS AS (lower(`a`)) VIRTUAL, ALGORITHM=INSTANT"})
+	if err == nil {
+		return true
+	}
+
+	var mysqlErr *lib.MySQLError
+	if !errors.As(err, &mysqlErr) || mysqlErr.Number != 1846 {
+		t.Fatalf("the INSTANT probe failed for a reason other than error 1846: %v", err)
+	}
+
+	return false
 }

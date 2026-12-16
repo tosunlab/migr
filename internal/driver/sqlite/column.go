@@ -14,6 +14,10 @@ func columnDefinition(c ir.Column) string {
 		definition += " NOT NULL"
 	}
 
+	if clause := generatedClause(c.Generated); clause != "" {
+		definition += " " + clause
+	}
+
 	if clause := defaultClause(c.Default); clause != "" {
 		definition += " " + clause
 	}
@@ -23,6 +27,24 @@ func columnDefinition(c ir.Column) string {
 	}
 
 	return definition
+}
+
+// generatedClause renders what computes a generated column's value, and nothing when the column is written.
+func generatedClause(g *ir.Generated) string {
+	if g == nil {
+		return ""
+	}
+
+	return "GENERATED ALWAYS AS (" + embed(g.Expression) + ") " + storageKeyword(g.Storage)
+}
+
+// storageKeyword renders where a generated column keeps its value, as SQLite spells each storage.
+func storageKeyword(storage ir.Storage) string {
+	if storage == ir.StorageStored {
+		return "STORED"
+	}
+
+	return "VIRTUAL"
 }
 
 // labelCheck renders what holds an enum column to its labels, since SQLite has no enum type.

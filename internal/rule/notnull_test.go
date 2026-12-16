@@ -130,3 +130,13 @@ func TestEveryUnfillableColumnInOneMigrationIsReported(t *testing.T) {
 			found[1].Operation)
 	}
 }
+
+func TestANotNullGeneratedColumnIsNotTold(t *testing.T) {
+	computed := column(t, "email_lower", "string(255)")
+	computed.Generated = &ir.Generated{Expression: "lower(email)", Storage: ir.StorageStored}
+
+	if found := judging(t, NotNullWithoutDefault, upOf(ir.AddColumn{Table: "users", Column: computed})); len(found) != 0 {
+		t.Errorf("a NOT NULL generated column was reported: %v", found)
+		t.Log("The engine fills every row from the expression, and the advice to add a default is one validation refuses.")
+	}
+}

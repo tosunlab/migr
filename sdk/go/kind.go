@@ -99,6 +99,8 @@ func raisedTo4(op Operation) string {
 		return "a comment"
 	case extendedIndex(op):
 		return "keys, where or unique"
+	case carriesGenerated(op):
+		return "a generated column"
 	}
 
 	return ""

@@ -159,7 +159,18 @@ func compileAddColumn(op ir.AddColumn) ([]driver.Statement, error) {
 		return nil, refuse(op, problem)
 	}
 
+	if storedGenerated(op) {
+		return nil, rebuildNeeded(op, "add a stored generated column")
+	}
+
 	return one("ALTER TABLE " + quote(op.Table) + " ADD COLUMN " + columnDefinition(op.Column)), nil
+}
+
+// storedGenerated reports whether an operation adds a stored generated column, which SQLite's ALTER TABLE cannot.
+func storedGenerated(op ir.Operation) bool {
+	add, adds := op.(ir.AddColumn)
+
+	return adds && add.Column.Generated != nil && add.Column.Generated.Storage == ir.StorageStored
 }
 
 // compileDropColumn renders a column drop, which takes the data in it.

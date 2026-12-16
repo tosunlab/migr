@@ -107,6 +107,8 @@ As compose runs it, with the binary log on.
 | add_column, nullable, no default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
 | add_column, constant default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
+| add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite, and the column is in no index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
@@ -157,6 +159,8 @@ As compose runs it, with the binary log off.
 | add_column, nullable, no default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | add_column, constant default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and is not partitioned -- MariaDB rebuilds every partition for a generated column | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |

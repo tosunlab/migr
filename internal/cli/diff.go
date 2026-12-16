@@ -561,7 +561,7 @@ func writeDiff(cmd *cobra.Command, opts *options, t *target, w written, against 
 		return err
 	}
 
-	desired := fold.Comparable(w.live, w.desired)
+	desired := fold.Comparable(diff.Renamed(w.live, w.desired, confirmed), w.desired)
 	ops, refused := diff.Diff(w.live, desired, confirmed)
 
 	result, err := generate(opts, t, w, ops, refused, confirmed)

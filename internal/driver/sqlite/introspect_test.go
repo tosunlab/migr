@@ -499,8 +499,6 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 		says string
 	}{
 		{"column:untyped", "no type at all"},
-		{"column:virt", "virtual generated"},
-		{"column:stored", "stored generated"},
 		{"column:shouty", "COLLATE"},
 		{"column:id", "AUTOINCREMENT"},
 		{"index:idx_desc", "descending order"},
@@ -536,6 +534,19 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 		if shape := shapes[name]; len(shape.Keys) == 0 || shape.Beyond != nil {
 			t.Errorf("expression index %q reads back as %+v, want its key in Keys and nothing beyond",
 				name, shape)
+		}
+	}
+
+	for _, want := range []struct {
+		column string
+		stored bool
+	}{{"virt", false}, {"stored", true}} {
+		column := columnIn(t, beyond, want.column)
+		if column.Generated == nil || column.Generated.Stored != want.stored || column.Beyond != nil {
+			t.Errorf("generated column %q reads back as %+v (generated %+v), want it generated "+
+				"(stored %v) and nothing beyond", want.column, column, column.Generated, want.stored)
+			t.Log("a generated column is a shape the operation set now expresses, so it is reported")
+			t.Log("rather than named on its own marker as something no operation can create.")
 		}
 	}
 }

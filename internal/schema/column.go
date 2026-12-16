@@ -282,8 +282,47 @@ type Column struct {
 	Default *ColumnDefault `json:"default,omitempty"`
 	// Comment is the column's comment, empty where it has none or the engine stores none.
 	Comment string `json:"comment,omitempty"`
-	// Beyond marks a column the v1 operation set cannot express, generated and identity ones alike.
+	// Generated is how the engine computes the column, absent for one that is written.
+	Generated *Generated `json:"generated,omitempty"`
+	// Beyond marks a column no operation can express -- an identity, a collation, an engine's own kind.
 	Beyond *Unrepresented `json:"beyond,omitempty"`
+}
+
+// Generated is how an engine computes a column: the engine's own text for the expression, and whether it keeps the value.
+type Generated struct {
+	// Expression is the engine's own text for what the column computes, which does not port between engines.
+	Expression string `json:"expression"`
+	// Stored reports a value computed on write and kept with the row, rather than on every read.
+	Stored bool `json:"stored,omitempty"`
+}
+
+// Equal reports whether two generated columns compute the same text and keep it the same way.
+func (g *Generated) Equal(other *Generated) bool {
+	if g == nil || other == nil {
+		return g == nil && other == nil
+	}
+
+	return *g == *other
+}
+
+// SameShape reports two columns alike in whether and where they are generated, whatever text computes them.
+func (g *Generated) SameShape(other *Generated) bool {
+	if g == nil || other == nil {
+		return g == nil && other == nil
+	}
+
+	return g.Stored == other.Stored
+}
+
+// Spells reports whether a piece of engine SQL names a column as a whole identifier outside its literals.
+func Spells(text, column string) bool {
+	for _, name := range identifiers(text) {
+		if strings.EqualFold(name, column) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Validate reports whether the column names itself and carries a usable type.
@@ -304,6 +343,10 @@ func (c Column) Validate() error {
 		return fmt.Errorf("column %q: %w", c.Name, err)
 	}
 
+	if c.Generated != nil && strings.TrimSpace(c.Generated.Expression) == "" {
+		return fmt.Errorf("column %q is generated from no expression", c.Name)
+	}
+
 	return nil
 }
 
@@ -314,6 +357,7 @@ func (c Column) Equal(other Column) bool {
 		c.Nullable == other.Nullable &&
 		c.Default.Equal(other.Default) &&
 		c.Comment == other.Comment &&
+		c.Generated.Equal(other.Generated) &&
 		c.Beyond.Equal(other.Beyond)
 }
 

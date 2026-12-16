@@ -1,0 +1,10 @@
+{
+  "up": [
+    {"op":"create_table","table":"ledgers","columns":[{"name":"id","type":"uuid","nullable":false},{"name":"price","type":"int64","nullable":false},{"name":"tax","type":"int64","nullable":false,"generated":{"expression":"price / 5","storage":"stored"}}],"primary_key":["id"]},
+    {"op":"add_column","table":"ledgers","column":{"name":"double_price","type":"int64","nullable":true,"generated":{"expression":"price * 2","storage":"virtual"}}}
+  ],
+  "down": [
+    {"op":"drop_column","table":"ledgers","column":"double_price","from":{"name":"double_price","type":"int64","nullable":true,"generated":{"expression":"price * 2","storage":"virtual"}}},
+    {"op":"drop_table","table":"ledgers","from":{"columns":[{"name":"id","type":"uuid","nullable":false},{"name":"price","type":"int64","nullable":false},{"name":"tax","type":"int64","nullable":false,"generated":{"expression":"price / 5","storage":"stored"}}],"primary_key":["id"]}}
+  ]
+}

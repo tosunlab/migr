@@ -59,6 +59,44 @@ func TestAShadowStateIsRecordedBesideTheHistoryAndASaveKeepsItsConfirmation(t *t
 	})
 }
 
+func TestAShadowOfATableWithAStoredGeneratedColumnCarriesItAndSkipsWritingIt(t *testing.T) {
+	eachMajor(t, func(t *testing.T, session *pgConn) {
+		exec(t, session, `CREATE TABLE "g" ("a" int PRIMARY KEY, `+
+			`"doubled" int GENERATED ALWAYS AS (a * 2) STORED)`)
+
+		shadow := driver.Shadow{Table: "g", Shadow: "_g_new", Key: []string{"a"}}
+
+		stmts, err := session.CreateShadow(t.Context(), shadow)
+		if err != nil {
+			t.Fatalf("CreateShadow: %v", err)
+		}
+
+		for _, stmt := range stmts {
+			if err := session.Exec(t.Context(), stmt); err != nil {
+				t.Fatalf("%s: %v", stmt.SQL, err)
+			}
+		}
+
+		column := columnIn(t, tableIn(t, introspect(t, session), "_g_new"), "doubled")
+		if column.Generated == nil || !column.Generated.Stored {
+			t.Errorf("the shadow's generated column reads back as %+v", column)
+		}
+
+		written, err := session.writtenColumnsOf(t.Context(), "_g_new")
+		if err != nil {
+			t.Fatalf("writtenColumnsOf: %v", err)
+		}
+
+		if len(written) != 1 || written[0].name != "a" {
+			t.Errorf("the shadow writes %+v, want only the base column a, the generated one skipped",
+				written)
+		}
+	})
+
+	t.Log("CREATE TABLE ... LIKE INCLUDING ALL carries the generated column onto the shadow, which")
+	t.Log("the copy and the replay never write -- PostgreSQL computes it, as it does on the original.")
+}
+
 func TestEachServerDeclaresLogicalDecodingAsItIsConfigured(t *testing.T) {
 	want := map[string]string{"postgres16": "wal_level = logical (it is replica", "postgres17": ""}
 

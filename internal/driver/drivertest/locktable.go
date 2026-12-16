@@ -38,6 +38,22 @@ func LockCases(driverName string) []LockCase {
 
 	for _, op := range ops {
 		cases = append(cases, variantsOf(op)...)
+		cases = append(cases, variantRows(op.Kind())...)
+	}
+
+	return cases
+}
+
+// variantRows are the golden variants of one kind, each a row of its own since the payload may decide the verdict.
+func variantRows(kind ir.Kind) []LockCase {
+	var cases []LockCase
+
+	for _, variant := range Variants() {
+		if variant.Op.Kind() == kind {
+			cases = append(cases, LockCase{
+				Label: kind.String() + ", " + strings.ReplaceAll(variant.Label, "_", " "), Op: variant.Op,
+			})
+		}
 	}
 
 	return cases
@@ -55,26 +71,9 @@ func variantsOf(op ir.Operation) []LockCase {
 		replacing.OrReplace = true
 
 		return []LockCase{{Label: "create_view", Op: o}, {Label: "create_view, or replace", Op: replacing}}
-	case ir.AddIndex:
-		return addIndexVariants(o)
 	default:
 		return []LockCase{{Label: op.Kind().String(), Op: op}}
 	}
-}
-
-// addIndexVariants are the plain index and every shape an engine may build, cost or refuse on its own.
-func addIndexVariants(o ir.AddIndex) []LockCase {
-	cases := []LockCase{{Label: "add_index", Op: o}}
-
-	for _, variant := range Variants() {
-		if variant.Op.Kind() == ir.KindAddIndex {
-			cases = append(cases, LockCase{
-				Label: "add_index, " + strings.ReplaceAll(variant.Label, "_", " "), Op: variant.Op,
-			})
-		}
-	}
-
-	return cases
 }
 
 // addColumnVariants are the three defaults whose cost differs: none, a constant, and one evaluated per row.

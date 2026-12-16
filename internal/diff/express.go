@@ -141,12 +141,27 @@ func irColumn(column schema.Column) ir.Column {
 	logical, _ := column.Type.Logical()
 
 	return ir.Column{
-		Name:     column.Name,
-		Type:     logical,
-		Nullable: column.Nullable,
-		Default:  irDefault(column.Default),
-		Comment:  textOf(column.Comment),
+		Name:      column.Name,
+		Type:      logical,
+		Nullable:  column.Nullable,
+		Default:   irDefault(column.Default),
+		Comment:   textOf(column.Comment),
+		Generated: irGenerated(column.Generated),
 	}
+}
+
+// irGenerated renders a generated column as an operation carries one.
+func irGenerated(generated *schema.Generated) *ir.Generated {
+	if generated == nil {
+		return nil
+	}
+
+	storage := ir.StorageVirtual
+	if generated.Stored {
+		storage = ir.StorageStored
+	}
+
+	return &ir.Generated{Expression: generated.Expression, Storage: storage}
 }
 
 // irColumns renders a whole column list the same way, in the order the table holds them.

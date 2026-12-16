@@ -215,6 +215,11 @@ func statedAlterColumn(op ir.AlterColumn, live *schema.Snapshot) []string {
 		return found
 	}
 
+	if column.Generated != nil {
+		return []string{fmt.Sprintf("column %q is generated, which no engine alters in place: drop "+
+			"it and add it back as it should be", op.Column)}
+	}
+
 	if op.From == nil {
 		return nil
 	}
@@ -258,8 +263,42 @@ func describeColumn(recorded ir.Column, live schema.Column) []string {
 	}
 
 	found = append(found, describeComment("column "+recorded.Name, recorded.Comment, live.Comment)...)
+	found = append(found, describeGenerated(recorded, live)...)
 
 	return append(found, describeDefault(recorded.Default, live.Default)...)
+}
+
+// describeGenerated reports a recorded column whose generation the live one contradicts in kind, its text being the engine's own.
+func describeGenerated(recorded ir.Column, live schema.Column) []string {
+	held := recorded.Generated != nil
+	if held == (live.Generated != nil) && (!held || (recorded.Generated.Storage == ir.StorageStored) == live.Generated.Stored) {
+		return nil
+	}
+
+	return []string{fmt.Sprintf("its recorded definition says column %q is %s and this schema holds "+
+		"it %s, so rebuilding it from that record would not put back what was there", recorded.Name,
+		recordedGeneration(recorded.Generated), liveGeneration(live.Generated))}
+}
+
+// recordedGeneration names how a recorded column is computed, or that it is written.
+func recordedGeneration(generated *ir.Generated) string {
+	if generated == nil {
+		return "written"
+	}
+
+	return string(generated.Storage) + " generated"
+}
+
+// liveGeneration names how a live column is computed, or that it is written.
+func liveGeneration(generated *schema.Generated) string {
+	switch {
+	case generated == nil:
+		return "written"
+	case generated.Stored:
+		return "stored generated"
+	default:
+		return "virtual generated"
+	}
 }
 
 // describeComment reports a recorded comment the live one contradicts, since a rebuild from that record would lose or invent it.
@@ -424,11 +463,25 @@ func statedDataCopy(op ir.DataCopy, live *schema.Snapshot) []string {
 
 	for _, pair := range op.Columns {
 		_, read := liveColumn(live, op.From, pair.From)
-		_, written := liveColumn(live, op.To, pair.To)
+		target, written := liveColumn(live, op.To, pair.To)
 		found = append(append(found, read...), written...)
+
+		if written == nil {
+			found = append(found, computed(target)...)
+		}
 	}
 
 	return found
+}
+
+// computed reports a write into a generated column, which every engine refuses.
+func computed(column schema.Column) []string {
+	if column.Generated == nil {
+		return nil
+	}
+
+	return []string{fmt.Sprintf("column %q is generated, so the engine computes it and refuses "+
+		"any write into it", column.Name)}
 }
 
 // statedWrite reports a column a data write names that is not there, or is not the type it says.
@@ -438,7 +491,7 @@ func statedWrite(live *schema.Snapshot, table, column string, stated schema.Type
 		return missing
 	}
 
-	return describeType(stated, held)
+	return append(computed(held), describeType(stated, held)...)
 }
 
 // statedDataTransform reports a transform's target as statedWrite does, and a source that is not there.

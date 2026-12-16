@@ -78,11 +78,12 @@ func (d *Default) Validate() error {
 
 // Column is one column of a table, named with a logical type rather than a native one.
 type Column struct {
-	Name     string      `json:"name"`
-	Type     schema.Type `json:"type"`
-	Nullable bool        `json:"nullable"`
-	Default  *Default    `json:"default,omitempty"`
-	Comment  *string     `json:"comment,omitempty"`
+	Name      string      `json:"name"`
+	Type      schema.Type `json:"type"`
+	Nullable  bool        `json:"nullable"`
+	Default   *Default    `json:"default,omitempty"`
+	Comment   *string     `json:"comment,omitempty"`
+	Generated *Generated  `json:"generated,omitempty"`
 }
 
 // Validate reports whether the column names itself and carries a usable type.
@@ -101,6 +102,14 @@ func (c Column) Validate() error {
 
 	if err := checkComment(c.Comment); err != nil {
 		return fmt.Errorf("column %q: %w", c.Name, err)
+	}
+
+	if err := c.Generated.Validate(); err != nil {
+		return fmt.Errorf("column %q: %w", c.Name, err)
+	}
+
+	if c.Generated != nil && c.Default != nil {
+		return fmt.Errorf("column %q: %w", c.Name, errGeneratedDefault)
 	}
 
 	return nil

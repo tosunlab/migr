@@ -403,6 +403,9 @@ const EMPTY: Partial<Member> = { omitEmpty: true };
 /** DEFAULT is the shape of docs/ir.md §6.2, of which exactly one member is present. */
 const DEFAULT: Shape = [opt("literal"), opt("function")];
 
+/** GENERATED is the shape of a generated column's value: its expression and its storage. */
+const GENERATED: Shape = [req("expression"), req("storage")];
+
 /** COLUMN is the shape of docs/ir.md §6.1, whose nullable is emitted even when false. */
 const COLUMN: Shape = [
   req("name"),
@@ -410,6 +413,7 @@ const COLUMN: Shape = [
   req("nullable", undefined, { whenAbsent: false }),
   opt("default", DEFAULT),
   opt("comment"),
+  opt("generated", GENERATED),
 ];
 
 /** TABLE_DEF is what a dropped table held, enough to recreate it. */
@@ -555,6 +559,24 @@ export function carriesComment(op: Operation): boolean {
       );
     case "drop_column":
       return op.from?.comment !== undefined;
+    default:
+      return false;
+  }
+}
+
+/** carriesGenerated reports whether an operation carries a generated column, which irVersion 4 added. */
+export function carriesGenerated(op: Operation): boolean {
+  switch (op.op) {
+    case "create_table":
+      return op.columns.some((column) => column.generated !== undefined);
+    case "add_column":
+      return op.column.generated !== undefined;
+    case "drop_table":
+      return (
+        op.from !== undefined && op.from.columns.some((column) => column.generated !== undefined)
+      );
+    case "drop_column":
+      return op.from?.generated !== undefined;
     default:
       return false;
   }

@@ -126,6 +126,14 @@ func schemaScenarios() []scenario {
 		{name: "add_column", change: func(n names, ty types, _ Load, _ string) ir.Operations {
 			return one(ir.AddColumn{Table: n.main, Column: ir.Column{Name: "zd_added", Type: ty.int32, Nullable: true}})
 		}},
+		{name: "add_column_generated_stored", change: func(n names, ty types, _ Load, _ string) ir.Operations {
+			return one(ir.AddColumn{Table: n.main, Column: ir.Column{Name: "zd_doubled", Type: ty.int64,
+				Nullable: true, Generated: &ir.Generated{Expression: "id * 2", Storage: ir.StorageStored}}})
+		}},
+		{name: "add_column_generated_virtual", change: func(n names, ty types, _ Load, _ string) ir.Operations {
+			return one(ir.AddColumn{Table: n.main, Column: ir.Column{Name: "zd_tripled", Type: ty.int64,
+				Nullable: true, Generated: &ir.Generated{Expression: "id * 3", Storage: ir.StorageVirtual}}})
+		}},
 		{name: "rename_column", change: func(n names, _ types, _ Load, _ string) ir.Operations {
 			return one(ir.RenameColumn{Table: n.main, From: "extra", To: "zd_moved"})
 		}},

@@ -375,6 +375,49 @@ func indexDefOf(index schema.Index) *ir.IndexDef {
 	return def
 }
 
+func TestAStoredGeneratedColumnReadsBackAndRoundTrips(t *testing.T) {
+	eachMajor(t, func(t *testing.T, session *pgConn) {
+		gen := ir.Column{Name: "tax", Type: probeType(t, "int32"), Nullable: true,
+			Generated: &ir.Generated{Expression: "price / 10", Storage: ir.StorageStored}}
+
+		apply(t, session, ir.Operations{
+			ir.CreateTable{Table: "goods", Columns: []ir.Column{
+				{Name: "price", Type: probeType(t, "int32")},
+			}},
+			ir.AddColumn{Table: "goods", Column: gen},
+		})
+
+		built := describeSchema(t, session)
+		column := columnIn(t, tableIn(t, introspect(t, session), "goods"), "tax")
+
+		if column.Generated == nil || !column.Generated.Stored || column.Generated.Expression == "" {
+			t.Fatalf("the generated column reads back as %+v", column)
+		}
+
+		if column.Default != nil {
+			t.Errorf("a generated column reads back with the default %+v", column.Default)
+		}
+
+		if column.Beyond != nil {
+			t.Errorf("a stored generated column is marked beyond: %s", column.Beyond.Detail)
+		}
+
+		drop := ir.DropColumn{Table: "goods", Column: "tax", From: &gen}
+		apply(t, session, ir.Operations{drop})
+
+		if _, held := tableIn(t, introspect(t, session), "goods").Column("tax"); held {
+			t.Fatal("dropping the generated column left it behind")
+		}
+
+		apply(t, session, ir.Operations{reverse(t, drop)})
+
+		if rebuilt := describeSchema(t, session); rebuilt != built {
+			t.Errorf("re-adding the generated column from its recorded from did not reach the same "+
+				"schema:\n--- built\n%s--- rebuilt\n%s", built, rebuilt)
+		}
+	})
+}
+
 func TestIndexAttributesNoOperationCarriesAreMarkedBeyond(t *testing.T) {
 	eachMajor(t, func(t *testing.T, session *pgConn) {
 		exec(t, session, `CREATE TABLE "t" ("a" text, "b" text)`)
@@ -592,7 +635,6 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 			says string
 		}{
 			{"column:id", "identity"},
-			{"column:gen", "generated"},
 			{"column:shouty", "collation"},
 			{"index:idx_desc", "descending order"},
 			{"view:counted", "materialized"},
@@ -613,6 +655,11 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 			if index := indexNamed(t, snapshot, "beyond", name); index.Beyond != nil {
 				t.Errorf("%s is representable now, yet marked %q", name, index.Beyond.Detail)
 			}
+		}
+
+		if gen := columnIn(t, tableIn(t, snapshot, "beyond"), "gen"); gen.Generated == nil ||
+			!gen.Generated.Stored || gen.Beyond != nil {
+			t.Errorf("a stored generated column is representable now, yet reads back as %+v", gen)
 		}
 
 		for _, key := range tableIn(t, snapshot, "deferred").ForeignKeys {

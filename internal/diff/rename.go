@@ -96,7 +96,7 @@ func (c Candidate) Rename() Renames {
 
 // Candidates returns the renames one comparison makes likely, given what is already confirmed.
 func Candidates(from, to schema.Snapshot, confirmed Renames) []Candidate {
-	before, after := renamedBy(from.Canonical(), to.Canonical(), confirmed), to.Canonical()
+	before, after := Renamed(from.Canonical(), to.Canonical(), confirmed), to.Canonical()
 
 	found := tableCandidates(before, after)
 

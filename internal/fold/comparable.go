@@ -49,6 +49,7 @@ func Comparable(live, desired schema.Snapshot) schema.Snapshot {
 
 		table.Checks = sharedChecks(table.Checks, from.Checks)
 		table.Indexes = sharedIndexes(table.Indexes, from.Indexes)
+		table.Columns = sharedGenerated(table.Columns, from)
 
 		return table
 	})
@@ -69,6 +70,18 @@ func sharedIndexes(held, reference []schema.Index) []schema.Index {
 		}
 
 		return index
+	})
+}
+
+// sharedGenerated returns one table's columns with the expression of every generated one the live table keeps the same way taken from it.
+func sharedGenerated(held []schema.Column, reference schema.Table) []schema.Column {
+	return mapped(held, func(column schema.Column) schema.Column {
+		from, shared := reference.Column(column.Name)
+		if shared && column.Generated != nil && column.Generated.SameShape(from.Generated) {
+			column.Generated = &schema.Generated{Expression: from.Generated.Expression, Stored: from.Generated.Stored}
+		}
+
+		return column
 	})
 }
 

@@ -293,6 +293,50 @@ func TestAnEnumColumnIsRefusedWhereverItAppears(t *testing.T) {
 	t.Log("this reason, so the declaration can say the same thing.")
 }
 
+func TestAStoredGeneratedColumnRendersItsExpression(t *testing.T) {
+	generated := func(expr string) *ir.Generated {
+		return &ir.Generated{Expression: expr, Storage: ir.StorageStored}
+	}
+
+	created := sql(t, ir.CreateTable{Table: "users", Columns: []ir.Column{
+		{Name: "price", Type: mustType(t, "int32")},
+		{Name: "tax", Type: mustType(t, "int32"), Nullable: true, Generated: generated("price / 10")},
+	}})
+
+	if len(created) != 1 ||
+		created[0] != "CREATE TABLE \"users\" (\n    \"price\" integer NOT NULL,\n    \"tax\" integer GENERATED ALWAYS AS (price / 10) STORED\n);" {
+		t.Errorf("create_table compiled to %v", created)
+	}
+
+	added := sql(t, ir.AddColumn{Table: "users", Column: ir.Column{
+		Name: "tax", Type: mustType(t, "int32"), Nullable: true, Generated: generated("price / 10")}})
+
+	if len(added) != 1 ||
+		added[0] != `ALTER TABLE "users" ADD COLUMN "tax" integer GENERATED ALWAYS AS (price / 10) STORED;` {
+		t.Errorf("add_column compiled to %v", added)
+	}
+}
+
+func TestAVirtualGeneratedColumnIsRefusedWhereverItAppears(t *testing.T) {
+	virtual := &ir.Generated{Expression: "price / 10", Storage: ir.StorageVirtual}
+
+	refusalFor(t, ir.AddColumn{Table: "users", Column: ir.Column{
+		Name: "tax", Type: mustType(t, "int32"), Nullable: true, Generated: virtual}})
+	refusalFor(t, ir.CreateTable{Table: "users", Columns: []ir.Column{
+		{Name: "price", Type: mustType(t, "int32")},
+		{Name: "tax", Type: mustType(t, "int32"), Nullable: true, Generated: virtual}}})
+
+	t.Log("PostgreSQL 16 and 17 compute a generated column on write only; VIRTUAL arrives in 18.")
+}
+
+func TestAGenerationExpressionHoldingANulByteIsRefused(t *testing.T) {
+	refusalFor(t, ir.AddColumn{Table: "users", Column: ir.Column{
+		Name: "tax", Type: mustType(t, "int32"), Nullable: true,
+		Generated: &ir.Generated{Expression: "price / 10\x00 anything after", Storage: ir.StorageStored}}})
+
+	t.Log("A generation expression is engine SQL this driver embeds, so a NUL gets add_check's refusal.")
+}
+
 func TestAPartialIndexCarriesItsPredicateVerbatim(t *testing.T) {
 	statements := sql(t, ir.AddIndex{Table: "users", Name: "idx_live", Columns: []string{"email"},
 		Where: "created_at IS NOT NULL"})

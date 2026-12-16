@@ -20,6 +20,8 @@ var columnConstraintKeywords = []string{
 // modify applies one operation to a table's definition, or refuses with what it could not find.
 func modify(table string, d tableDefinition, op ir.Operation) (tableDefinition, error) {
 	switch o := op.(type) {
+	case ir.AddColumn:
+		return insertColumn(d, columnDefinition(o.Column)), nil
 	case ir.AlterColumn:
 		return alterColumn(table, d, o)
 	case ir.AddCheck:
@@ -139,6 +141,24 @@ func appendItem(d tableDefinition, item string) tableDefinition {
 	d.items = append(slices.Clone(d.items), item)
 
 	return d
+}
+
+// insertColumn places a column definition after the table's columns, before any table constraint, where column defs end.
+func insertColumn(d tableDefinition, definition string) tableDefinition {
+	d.items = slices.Insert(slices.Clone(d.items), firstConstraint(d.items), definition)
+
+	return d
+}
+
+// firstConstraint returns the index of the first table-constraint item, or the item count where none follows.
+func firstConstraint(items []string) int {
+	for i, item := range items {
+		if _, isConstraint := classify(item); isConstraint {
+			return i
+		}
+	}
+
+	return len(items)
 }
 
 // dropItem removes the one item an operation names, refusing when the definition carries no such one.

@@ -188,9 +188,9 @@ func (f serverFacts) checkReplicationSafety(op ir.Operation) string {
 func (v serverVersion) checkVersion(op ir.Operation) string {
 	switch o := op.(type) {
 	case ir.CreateTable:
-		return v.checkColumnDefaults(o)
+		return v.checkCreateTableColumns(o)
 	case ir.AddColumn:
-		return v.checkAddedDefault(o)
+		return v.checkAddedColumn(o)
 	case ir.AddCheck:
 		return v.checkEnforcedCheck()
 	case ir.DropCheck:
@@ -220,6 +220,41 @@ func (v serverVersion) checkFunctionalIndex(op ir.AddIndex) string {
 	return fmt.Sprintf("index %q keys on an expression, a functional key part MySQL gained in "+
 		"%d.%d.%d and this server is %s", op.Name, functionalIndexMajor, functionalIndexMinor,
 		functionalIndexPatch, v)
+}
+
+// checkCreateTableColumns reports a column this server cannot build, by its default syntax or its generation.
+func (v serverVersion) checkCreateTableColumns(op ir.CreateTable) string {
+	if problem := v.checkColumnDefaults(op); problem != "" {
+		return problem
+	}
+
+	for _, column := range op.Columns {
+		if problem := v.checkGeneratedNotNull(column); problem != "" {
+			return problem
+		}
+	}
+
+	return ""
+}
+
+// checkAddedColumn reports an added column this server cannot build, by its default syntax or its generation.
+func (v serverVersion) checkAddedColumn(op ir.AddColumn) string {
+	if problem := v.checkAddedDefault(op); problem != "" {
+		return problem
+	}
+
+	return v.checkGeneratedNotNull(op.Column)
+}
+
+// checkGeneratedNotNull reports a generated column declared NOT NULL, which MariaDB refuses outright.
+func (v serverVersion) checkGeneratedNotNull(column ir.Column) string {
+	if column.Generated == nil || column.Nullable || v.variant != MariaDB {
+		return ""
+	}
+
+	return fmt.Sprintf("column %q is a generated column declared NOT NULL, which MariaDB refuses as "+
+		"a syntax error (1064): a generated column there is nullable in its definition. Declare it "+
+		"nullable, or compute the value in a plain column the application writes", column.Name)
 }
 
 // checkColumnDefaults reports a table whose columns need a default syntax this server does not have.

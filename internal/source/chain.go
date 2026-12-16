@@ -113,6 +113,8 @@ const (
 	ShapeIndexKey Shape = "index_key"
 	// ShapeIndexDef is a dropped index's recorded key, predicate and uniqueness.
 	ShapeIndexDef Shape = "index_def"
+	// ShapeGenerated is a column's recorded generation: its expression and its storage.
+	ShapeGenerated Shape = "generated"
 )
 
 // ErrNotRenderable marks an operation no language writes, which is the one the IR has no builder for.

@@ -49,8 +49,8 @@ export type {
 export { t, TYPE_KINDS } from "./type.ts";
 export type { Type } from "./type.ts";
 
-export { ACTIONS, call, FUNCTIONS, literal } from "./column.ts";
-export type { Action, Column, Default, Fn } from "./column.ts";
+export { ACTIONS, call, FUNCTIONS, literal, STORAGES } from "./column.ts";
+export type { Action, Column, Default, Fn, Generated, Storage } from "./column.ts";
 
 export type {
   CheckDef,

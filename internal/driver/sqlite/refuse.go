@@ -98,7 +98,20 @@ func checkColumn(c ir.Column) string {
 		return problem
 	}
 
+	if problem := checkGenerated(field, c.Generated); problem != "" {
+		return problem
+	}
+
 	return checkLabelDefault(field, c.Type, c.Default)
+}
+
+// checkGenerated reports engine SQL in a generated column's expression that would not survive being sent.
+func checkGenerated(field string, g *ir.Generated) string {
+	if g == nil {
+		return ""
+	}
+
+	return checkVerbatim(field+" generated expression", g.Expression)
 }
 
 // checkType reports why SQLite cannot carry a logical type, and nothing when it can.
