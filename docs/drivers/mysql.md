@@ -109,6 +109,7 @@ As compose runs it, with the binary log on.
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
+| add_column, enum | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite, and the column is in no index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
@@ -116,6 +117,8 @@ As compose runs it, with the binary log on.
 | alter_column, drop NOT NULL | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
 | alter_column, set default | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
+| alter_column, enum append | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
+| alter_column, enum remove | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | add_index, partial | unsupported | — | — | — |
 | add_index, expression | emulated (functional index) | `long_exclusive` | `long_exclusive` | **no** |
@@ -161,6 +164,7 @@ As compose runs it, with the binary log off.
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and is not partitioned -- MariaDB rebuilds every partition for a generated column | `table_rewrite` | where the table allows |
+| add_column, enum | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
@@ -168,6 +172,8 @@ As compose runs it, with the binary log off.
 | alter_column, drop NOT NULL | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
 | alter_column, set default | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
+| alter_column, enum append | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
+| alter_column, enum remove | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | add_index, partial | unsupported | — | — | — |
 | add_index, expression | unsupported | — | — | — |

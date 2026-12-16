@@ -86,6 +86,10 @@ func compileCreateTable(op ir.CreateTable) ([]driver.Statement, error) {
 		return nil, refuse(op, problem)
 	}
 
+	if enumAmong(op.Columns) {
+		return nil, needsEnumSession(op)
+	}
+
 	lines := make([]string, 0, len(op.Columns)+1)
 	for _, column := range op.Columns {
 		lines = append(lines, indent+columnDefinition(column))
@@ -145,6 +149,10 @@ func compileDropTable(op ir.DropTable) ([]driver.Statement, error) {
 		return nil, refuse(op, problem)
 	}
 
+	if op.From != nil && enumAmong(op.From.Columns) {
+		return nil, needsEnumSession(op)
+	}
+
 	return one("DROP TABLE " + quote(op.Table)), nil
 }
 
@@ -176,6 +184,10 @@ func compileAddColumn(op ir.AddColumn) ([]driver.Statement, error) {
 		return nil, refuse(op, problem)
 	}
 
+	if enumColumn(op.Column) {
+		return nil, needsEnumSession(op)
+	}
+
 	statements := one("ALTER TABLE " + quote(op.Table) + " ADD COLUMN " +
 		columnDefinition(op.Column))
 
@@ -191,6 +203,10 @@ func compileAddColumn(op ir.AddColumn) ([]driver.Statement, error) {
 func compileDropColumn(op ir.DropColumn) ([]driver.Statement, error) {
 	if problem := checkTableColumn(op.Table, op.Column); problem != "" {
 		return nil, refuse(op, problem)
+	}
+
+	if op.From != nil && isEnumType(&op.From.Type) {
+		return nil, needsEnumSession(op)
 	}
 
 	return one("ALTER TABLE " + quote(op.Table) + " DROP COLUMN " + quote(op.Column)), nil
@@ -280,6 +296,14 @@ func compileRenameColumn(op ir.RenameColumn) ([]driver.Statement, error) {
 
 // compileAlterColumn renders each requested change as its own statement, in a fixed order.
 func compileAlterColumn(op ir.AlterColumn) ([]driver.Statement, error) {
+	if problem := checkTableColumn(op.Table, op.Column); problem != "" {
+		return nil, refuse(op, problem)
+	}
+
+	if alterTouchesEnum(op) {
+		return nil, needsEnumSession(op)
+	}
+
 	if problem := checkAlterColumn(op); problem != "" {
 		return nil, refuse(op, problem)
 	}

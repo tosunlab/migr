@@ -106,6 +106,7 @@ row describes, and is judged at that row.
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | unsupported | — | — | — |
+| add_column, enum | emulated (owned enum type) | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -113,6 +114,8 @@ row describes, and is judged at that row.
 | alter_column, drop NOT NULL | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, set default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
+| alter_column, enum append | emulated (owned enum type) | `table_rewrite`, or `brief_exclusive` where the enum type is migr's own and no column but this one uses it | `table_rewrite` | where the table allows |
+| alter_column, enum remove | emulated (owned enum type) | `table_rewrite` | `table_rewrite` | **no** |
 | add_index | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
 | add_index, partial | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
 | add_index, expression | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
@@ -170,6 +173,7 @@ Refused on this server:
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
+| add_column, enum | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite, and the column is in no index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
@@ -177,6 +181,8 @@ Refused on this server:
 | alter_column, drop NOT NULL | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
 | alter_column, set default | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
+| alter_column, enum append | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
+| alter_column, enum remove | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | add_index, partial | unsupported | — | — | — |
 | add_index, expression | emulated (functional index) | `long_exclusive` | `long_exclusive` | **no** |
@@ -233,6 +239,7 @@ Refused on this server:
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and is not partitioned -- MariaDB rebuilds every partition for a generated column | `table_rewrite` | where the table allows |
+| add_column, enum | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
@@ -240,6 +247,8 @@ Refused on this server:
 | alter_column, drop NOT NULL | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
 | alter_column, set default | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
+| alter_column, enum append | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
+| alter_column, enum remove | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | add_index, partial | unsupported | — | — | — |
 | add_index, expression | unsupported | — | — | — |
@@ -289,6 +298,7 @@ Refused on this server:
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
 | add_column, generated stored | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `brief_exclusive` | `brief_exclusive` | yes |
+| add_column, enum | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_column | native | `table_rewrite` | `table_rewrite` | **no** |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
@@ -296,6 +306,8 @@ Refused on this server:
 | alter_column, drop NOT NULL | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | alter_column, set default | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | alter_column, drop default | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
+| alter_column, enum append | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
+| alter_column, enum remove | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | add_index | native | `long_exclusive` | `long_exclusive` | **no** |
 | add_index, partial | native | `long_exclusive` | `long_exclusive` | **no** |
 | add_index, expression | native | `long_exclusive` | `long_exclusive` | **no** |

@@ -30,10 +30,13 @@ SELECT c.relkind::text, c.relname, coalesce(pg_get_viewdef(c.oid), ''), c.relisp
 	columnQuery = `
 SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
        coalesce(pg_get_expr(d.adbin, d.adrelid), ''), a.attgenerated::text, a.attidentity::text,
-       coalesce(co.collname, ''), coalesce(col_description(a.attrelid, a.attnum), '')
+       coalesce(co.collname, ''), coalesce(col_description(a.attrelid, a.attnum), ''),
+       CASE WHEN tp.typtype = 'e' THEN (SELECT array_agg(e.enumlabel ORDER BY e.enumsortorder)
+            FROM pg_enum e WHERE e.enumtypid = a.atttypid) END
   FROM pg_attribute a
   JOIN pg_class c ON c.oid = a.attrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_type tp ON tp.oid = a.atttypid
   LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
   LEFT JOIN pg_collation co ON co.oid = a.attcollation AND co.collname <> 'default'
  WHERE n.nspname = current_schema() AND a.attnum > 0 AND NOT a.attisdropped
@@ -262,14 +265,16 @@ func (c *pgConn) readColumns(ctx context.Context) (map[string][]schema.Column, e
 		var (
 			table, name, native, recorded, generated, identity, collation, comment string
 			notNull                                                                bool
+			enumLabels                                                             []string
 		)
 
 		if err := rows.Scan(&table, &name, &native, &notNull, &recorded, &generated, &identity,
-			&collation, &comment); err != nil {
+			&collation, &comment, &enumLabels); err != nil {
 			return nil, c.failedProbe("the columns", err)
 		}
 
-		column, err := columnOf(name, native, recorded, generated, identity, collation, !notNull)
+		column, err := columnOf(name, native, recorded, generated, identity, collation, !notNull,
+			enumLabels)
 		if err != nil {
 			return nil, err
 		}
@@ -283,9 +288,9 @@ func (c *pgConn) readColumns(ctx context.Context) (map[string][]schema.Column, e
 
 // columnOf reads one catalog row back as a column, marking what no operation can express.
 func columnOf(name, native, recorded, generated, identity, collation string,
-	nullable bool,
+	nullable bool, enumLabels []string,
 ) (schema.Column, error) {
-	typed, err := columnType(native)
+	typed, enumFinding, err := columnTypeOf(native, enumLabels)
 	if err != nil {
 		return schema.Column{}, fmt.Errorf("%w: column %q: %w", ErrIntrospect, name, err)
 	}
@@ -294,15 +299,45 @@ func columnOf(name, native, recorded, generated, identity, collation string,
 
 	if generated == generatedStored {
 		column.Generated = &schema.Generated{Expression: recorded, Stored: true}
-		column.Beyond = marked(columnFindings("", generated, identity, collation))
+		column.Beyond = marked(appendFinding(columnFindings("", generated, identity, collation), enumFinding))
 
 		return column, nil
 	}
 
 	column.Default = columnDefault(recorded)
-	column.Beyond = marked(columnFindings(recorded, generated, identity, collation))
+	column.Beyond = marked(appendFinding(columnFindings(recorded, generated, identity, collation), enumFinding))
 
 	return column, nil
+}
+
+// columnTypeOf reads a column's type back, an enum from its labels and everything else from its spelling.
+func columnTypeOf(native string, enumLabels []string) (schema.ColumnType, string, error) {
+	if enumLabels == nil {
+		typed, err := columnType(native)
+
+		return typed, "", err
+	}
+
+	enum, err := schema.Enum(enumLabels...)
+	if err != nil {
+		typed, uErr := schema.UnknownType(native)
+
+		return typed, "its type is an enum whose labels fall outside the operation grammar (" +
+			err.Error() + "), which no operation can carry", uErr
+	}
+
+	typed, err := schema.ExactType(enum, native)
+
+	return typed, "", err
+}
+
+// appendFinding adds one finding to a list when it says something, and returns the list unchanged otherwise.
+func appendFinding(findings []string, finding string) []string {
+	if finding == "" {
+		return findings
+	}
+
+	return append(findings, finding)
 }
 
 // generatedStored is the attgenerated PostgreSQL records for a column kept with the row, which is the one it has.

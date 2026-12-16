@@ -26,6 +26,8 @@ type names struct {
 // types are the logical types the cases' columns are declared as.
 type types struct {
 	int32, int64, label, pad schema.Type
+	// stateAB, stateABC and stateA are the label lists the enum cases add, append to and remove from.
+	stateAB, stateABC, stateA schema.Type
 }
 
 // readTypes parses the logical types every case needs.
@@ -34,7 +36,8 @@ func readTypes() (types, error) {
 		ty    types
 		err   error
 		spell = map[*schema.Type]string{&ty.int32: "int32", &ty.int64: "int64", &ty.label: "string(40)",
-			&ty.pad: "string(255)"}
+			&ty.pad: "string(255)", &ty.stateAB: "enum(open,closed)", &ty.stateABC: "enum(open,closed,held)",
+			&ty.stateA: "enum(open)"}
 	)
 
 	for target, spelled := range spell {
@@ -134,6 +137,17 @@ func schemaScenarios() []scenario {
 			return one(ir.AddColumn{Table: n.main, Column: ir.Column{Name: "zd_tripled", Type: ty.int64,
 				Nullable: true, Generated: &ir.Generated{Expression: "id * 3", Storage: ir.StorageVirtual}}})
 		}},
+		{name: "add_column_enum", change: func(n names, ty types, _ Load, _ string) ir.Operations {
+			return one(ir.AddColumn{Table: n.main, Column: ir.Column{Name: "zd_state", Type: ty.stateAB, Nullable: true}})
+		}},
+		{name: "alter_column_enum_append", setup: enumState, change: func(n names, ty types, _ Load, _ string) ir.Operations {
+			return one(ir.AlterColumn{Table: n.main, Column: "zd_state", Type: &ty.stateABC,
+				From: &ir.ColumnState{Type: &ty.stateAB}})
+		}},
+		{name: "alter_column_enum_remove", setup: enumState, change: func(n names, ty types, _ Load, _ string) ir.Operations {
+			return one(ir.AlterColumn{Table: n.main, Column: "zd_state", Type: &ty.stateA,
+				From: &ir.ColumnState{Type: &ty.stateAB}})
+		}},
 		{name: "rename_column", change: func(n names, _ types, _ Load, _ string) ir.Operations {
 			return one(ir.RenameColumn{Table: n.main, From: "extra", To: "zd_moved"})
 		}},
@@ -194,6 +208,11 @@ func schemaScenarios() []scenario {
 		{name: "shadow table (alter_column), unattended", side: true, online: true, unattended: true,
 			change: shadowedRetype},
 	}
+}
+
+// enumState adds the enum column the label cases change, holding no label so removing one has no row to refuse.
+func enumState(n names, ty types) ir.Operations {
+	return one(ir.AddColumn{Table: n.main, Column: ir.Column{Name: "zd_state", Type: ty.stateAB, Nullable: true}})
 }
 
 // shadowedRetype widens the side table's extra column, which the shadow cases run through a copy.

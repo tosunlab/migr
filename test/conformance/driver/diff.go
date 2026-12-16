@@ -71,6 +71,7 @@ func (s Diff) Run(t *testing.T) {
 	s.checkOnlyColumnReplaced(t)
 	s.checkIndexShapes(t)
 	s.checkGeneratedColumns(t)
+	s.checkEnumColumns(t)
 }
 
 // M11-T5's own done-when is that the command compares the live database to the desired schema, and
@@ -332,7 +333,7 @@ func (s Diff) read(t *testing.T) schema.Snapshot {
 func (s Diff) clear(ctx context.Context) {
 	for _, table := range []string{
 		s.extra(), s.base().child(), s.moved(), s.tree(), s.keyedTable(), s.soleTable(),
-		s.shapedTable(), s.generatedTable(),
+		s.shapedTable(), s.generatedTable(), s.enumTable(),
 	} {
 		stmts, err := s.Driver.Compile(ir.DropTable{Table: table})
 		if err != nil {

@@ -84,6 +84,35 @@ A chunked data migration waits while any standby trails by more than
 (`pg_stat_replication`), so no replica DSNs are configured; `databases.<name>.replicas` is refused
 for this driver.
 
+## Enum columns
+
+PostgreSQL keeps an enum's labels in a type of its own (`CREATE TYPE … AS ENUM`), so migr creates
+one for each `enum(…)` column, owns it on the column's behalf, and drops it with the column.
+
+- **Its name is the table's and the column's, ending in `_enum`** (`orders_state_enum`), cut to 63
+  bytes on a character boundary, with a number appended if that name is taken. The suffix keeps it
+  clear of the row type a later table named `orders_state` would create. The name is never part of a
+  schema: a column reads back as `enum(…)` whatever its type is called, including one your own SQL
+  created.
+- **A type migr did not create is never altered or dropped.** A column using one, such as a `status`
+  type shared by several tables, is changed by moving it to a type migr owns.
+- **Appending or inserting labels is cheap.** It is `ALTER TYPE … ADD VALUE`, which takes no lock on
+  the table. PostgreSQL refuses to use a label in the transaction that added it, so a migration that
+  adds a label and then writes it fails with error `55P04`: write it in the next migration.
+- **Removing or reordering labels rebuilds the type** and rewrites the table through `text`. A row
+  holding a removed label fails the migration rather than losing its value. So does changing an enum
+  column to or from another type.
+- **A rebuild is refused while a check constraint, a partial index or an expression index names the
+  column**, and the error names them: drop them in the migration before and add them back after.
+- **Enum changes run in place, never through a shadow table**, because the type is created, changed
+  and dropped against the database with its column. A shadow-table migration refuses them.
+- **A migration holding an enum change cannot be resumed between its parts**, like any step compiled
+  against the database. It is refused before anything runs.
+- **An array of enums, and a generated enum column,** are refused with the reason.
+- **A drop with no recorded `from`** cannot know the column was an enum, so it leaves the type
+  behind. That is harmless, because a new type never reuses a taken name. `migr diff` always
+  records `from`.
+
 ## What it costs: capabilities and lock impact
 
 *Declared cost* is the driver's verdict for the operation. *Cost as migr runs it* is what a session
@@ -101,6 +130,7 @@ files are unlinked before the lock is released.
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | unsupported | — | — | — |
+| add_column, enum | emulated (owned enum type) | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -108,6 +138,8 @@ files are unlinked before the lock is released.
 | alter_column, drop NOT NULL | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, set default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, drop default | native | `brief_exclusive` | `brief_exclusive` | yes |
+| alter_column, enum append | emulated (owned enum type) | `table_rewrite`, or `brief_exclusive` where the enum type is migr's own and no column but this one uses it | `table_rewrite` | where the table allows |
+| alter_column, enum remove | emulated (owned enum type) | `table_rewrite` | `table_rewrite` | **no** |
 | add_index | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
 | add_index, partial | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
 | add_index, expression | native | `long_exclusive` | `lock_free`, rewritten (`safety.rewrites.concurrent_index`) | yes |
