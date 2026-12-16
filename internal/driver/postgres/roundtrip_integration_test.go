@@ -56,6 +56,7 @@ func buildScript(t *testing.T) ir.Operations {
 		},
 		ir.CreateTable{Table: ordersTable, Columns: everyMappableColumn(t)},
 		ir.AddColumn{Table: ordersTable, Column: addedNote(t)},
+		ir.AddColumn{Table: ordersTable, Column: computedColumn(t)},
 		ir.AlterColumn{
 			Table:    ordersTable,
 			Column:   addedColumn,
@@ -155,6 +156,11 @@ func teardownScript(t *testing.T) ir.Operations {
 		},
 		ir.DropColumn{
 			Table:  ordersTable,
+			Column: computedColumnName,
+			From:   probePointer(computedColumn(t)),
+		},
+		ir.DropColumn{
+			Table:  ordersTable,
 			Column: droppedColumnName,
 			From:   probePointer(droppedColumn(t)),
 		},
@@ -212,6 +218,21 @@ func widenedNote(t *testing.T) ir.Column {
 // not hold before -- which is what holds the digest to comparing schemas rather than column order,
 // the one difference PostgreSQL cannot undo and the comparison therefore has to ignore.
 const droppedColumnName = "total"
+
+// computedColumnName is the stored generated column the fixture adds and later drops.
+const computedColumnName = "computed"
+
+// computedColumn is a stored generated column, recorded as the table holds it so its reverse rebuilds it.
+func computedColumn(t *testing.T) ir.Column {
+	t.Helper()
+
+	return ir.Column{
+		Name:      computedColumnName,
+		Type:      probeType(t, "int64"),
+		Nullable:  true,
+		Generated: &ir.Generated{Expression: "id + 1", Storage: ir.StorageStored},
+	}
+}
 
 // droppedColumn is what drop_column removes, recorded exactly as the table holds it.
 func droppedColumn(t *testing.T) ir.Column {

@@ -41,6 +41,8 @@ const (
 	rowVersionCondition   = ", and has fewer than 64 instant row versions -- which only a session " +
 		"holding PROCESS can read, so without it this stays a rewrite"
 	indexedColumnCondition = ", and the column is in no index"
+	partitionedCondition   = ", and is not partitioned -- MariaDB rebuilds every partition for a " +
+		"generated column"
 )
 
 // dependOnTable reports an instant change at its rebuild cost, unless a session shows the table permits it.
@@ -55,14 +57,23 @@ func (f serverFacts) dependOnTable(op ir.Operation, v capability.Verdict) capabi
 
 // instantCondition says what the table must be for this server to change it instantly, or nothing.
 func (v serverVersion) instantCondition(op ir.Operation) string {
-	switch op.(type) {
+	switch o := op.(type) {
 	case ir.AddColumn:
-		return instantTableCondition + v.describeRowVersions()
+		return instantTableCondition + v.describeRowVersions() + v.describePartitioned(o)
 	case ir.DropColumn:
 		return instantTableCondition + v.describeRowVersions() + v.describeIndexedColumn()
 	default:
 		return ""
 	}
+}
+
+// describePartitioned names the partitioning rule MariaDB holds a generated column add to, and nothing elsewhere.
+func (v serverVersion) describePartitioned(op ir.AddColumn) string {
+	if op.Column.Generated == nil || v.variant != MariaDB {
+		return ""
+	}
+
+	return partitionedCondition
 }
 
 // describeRowVersions names the row-version ceiling on a server that keeps one, and nothing elsewhere.
@@ -134,7 +145,20 @@ func viewImpact(op ir.CreateView) capability.LockImpact {
 
 // addColumnImpact reports whether this server stores the new column's default or writes every row.
 func (f serverFacts) addColumnImpact(op ir.AddColumn) capability.LockImpact {
+	if op.Column.Generated != nil {
+		return generatedImpact(op.Column.Generated)
+	}
+
 	if !f.version.addsInstantly() || f.version.materializesDefault(op.Column) {
+		return capability.TableRewrite
+	}
+
+	return capability.BriefExclusive
+}
+
+// generatedImpact reports a stored generated column as a rebuild (COPY) and a virtual one as metadata-only (INSTANT).
+func generatedImpact(generated *ir.Generated) capability.LockImpact {
+	if generated.Storage == ir.StorageStored {
 		return capability.TableRewrite
 	}
 

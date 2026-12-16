@@ -26,7 +26,8 @@ const (
 		"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME NOT IN (?, ?, ?, ?, ?, ?, ?, ?)"
 
 	columnsQuery = "SELECT c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_TYPE, c.IS_NULLABLE, " +
-		"c.COLUMN_DEFAULT, c.EXTRA, coalesce(c.COLLATION_NAME, ''), coalesce(c.COLUMN_COMMENT, '') " +
+		"c.COLUMN_DEFAULT, c.EXTRA, coalesce(c.COLLATION_NAME, ''), coalesce(c.COLUMN_COMMENT, ''), " +
+		"coalesce(c.GENERATION_EXPRESSION, '') " +
 		"FROM information_schema.COLUMNS c " +
 		"JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA " +
 		"AND t.TABLE_NAME = c.TABLE_NAME " +
@@ -309,12 +310,12 @@ func (c *mysqlConn) readColumnRow(rows *sql.Rows, collations map[string]string,
 	absorbed map[string]bool,
 ) (string, schema.Column, error) {
 	var (
-		table, name, native, nullable, extra, collation, comment string
-		recorded                                                 *string
+		table, name, native, nullable, extra, collation, comment, expression string
+		recorded                                                             *string
 	)
 
 	if err := rows.Scan(&table, &name, &native, &nullable, &recorded, &extra,
-		&collation, &comment); err != nil {
+		&collation, &comment, &expression); err != nil {
 		return "", schema.Column{}, c.failedProbe("the columns", err)
 	}
 
@@ -324,14 +325,37 @@ func (c *mysqlConn) readColumnRow(rows *sql.Rows, collations map[string]string,
 			ErrIntrospect, name, table, err)
 	}
 
+	generated, finding := generatedOf(extra, expression, c.version.Variant())
+
 	return table, schema.Column{
-		Name:     name,
-		Type:     typed,
-		Nullable: nullable == nullableYes,
-		Default:  columnDefault(recorded, extra, c.version.Variant()),
-		Comment:  comment,
-		Beyond:   marked(columnFindings(extra, collation, collations[table])),
+		Name:      name,
+		Type:      typed,
+		Nullable:  nullable == nullableYes,
+		Default:   columnDefault(recorded, extra, c.version.Variant()),
+		Comment:   comment,
+		Generated: generated,
+		Beyond:    marked(columnFindings(extra, collation, collations[table], finding)),
 	}, nil
+}
+
+// generatedOf reports how the catalog computes a column, unescaping only MySQL's text and marking either engine's backslash as unreproducible.
+func generatedOf(extra, expression string, variant Variant) (*schema.Generated, string) {
+	stored := strings.Contains(extra, "STORED GENERATED")
+	if !stored && !strings.Contains(extra, "VIRTUAL GENERATED") {
+		return nil, ""
+	}
+
+	text := expression
+	if variant != MariaDB {
+		text = unescapeExpression(expression)
+	}
+
+	if strings.Contains(text, "\\") {
+		return nil, "this server records it as a generated column whose expression this driver " +
+			"cannot spell back faithfully: " + expression
+	}
+
+	return &schema.Generated{Expression: text, Stored: stored}, ""
 }
 
 // A collation is reported only where it differs from the table's own: every text column on this
@@ -339,13 +363,11 @@ func (c *mysqlConn) readColumnRow(rows *sql.Rows, collations map[string]string,
 // compare unequal to the same column on another engine for a reason nobody declared.
 
 // columnFindings lists what one column carries that no operation can express.
-func columnFindings(extra, collation, table string) []string {
+func columnFindings(extra, collation, table, generated string) []string {
 	var findings []string
 
-	if strings.Contains(strings.ToUpper(extra), "GENERATED") &&
-		!strings.Contains(strings.ToUpper(extra), defaultGenerated) {
-		findings = append(findings, "this server records it as a generated column, which no "+
-			"operation can create")
+	if generated != "" {
+		findings = append(findings, generated)
 	}
 
 	if strings.Contains(strings.ToLower(extra), "auto_increment") {

@@ -33,8 +33,8 @@ func (d *differ) planRenames(confirmed Renames) {
 	}
 }
 
-// renamedBy returns the schema a confirmed set of renames leaves, with anything it cannot do left be.
-func renamedBy(from, to schema.Snapshot, confirmed Renames) schema.Snapshot {
+// Renamed returns the schema a confirmed set of renames leaves, with anything it cannot do left be.
+func Renamed(from, to schema.Snapshot, confirmed Renames) schema.Snapshot {
 	d := &differ{from: from, to: to, buckets: map[ir.Kind]ir.Operations{}}
 	d.planRenames(confirmed)
 
@@ -151,6 +151,12 @@ func columnPairProblem(one ColumnRename, before, after schema.Table) string {
 	if _, taken := before.Column(one.To); taken {
 		return fmt.Sprintf("table %q already holds a column %q, and no engine renames one onto a "+
 			"name that is taken", one.Table, one.To)
+	}
+
+	if computing := computedFrom(before, one.From); computing != "" {
+		return fmt.Sprintf("generated column %q computes from it, and engines disagree on a rename "+
+			"under one -- PostgreSQL and SQLite rewrite the expression, MySQL refuses: drop %q, "+
+			"rename, and add it back, in a migration of its own", computing, computing)
 	}
 
 	return ""

@@ -24,7 +24,7 @@ import { checkAll } from "./check.ts";
 import { OperationError } from "./error.ts";
 import { since } from "./kind.ts";
 import type { CreateTable, Operation } from "./operation.ts";
-import { carriesComment, documentOf, extendedIndex } from "./operation.ts";
+import { carriesComment, carriesGenerated, documentOf, extendedIndex } from "./operation.ts";
 import {
   HOST_CAPABILITY_GET,
   HOST_DB_EXEC,
@@ -164,6 +164,10 @@ function raisedTo4(op: Operation): string {
 
   if (extendedIndex(op)) {
     return "keys, where or unique";
+  }
+
+  if (carriesGenerated(op)) {
+    return "a generated column";
   }
 
   return "";

@@ -86,6 +86,8 @@ because it opens no database. A migration holding one can't be resumed part way.
 | add_column, nullable, no default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, constant default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
+| add_column, generated stored | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated virtual | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_column | native | `table_rewrite` | `table_rewrite` | **no** |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |

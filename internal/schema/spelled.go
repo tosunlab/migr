@@ -25,13 +25,25 @@ func identifiers(text string) []string {
 				end++
 			}
 
-			found, at = append(found, text[at:end]), end
+			if !typeOrFunction(text, at, end) {
+				found = append(found, text[at:end])
+			}
+
+			at = end
 		default:
 			at++
 		}
 	}
 
 	return found
+}
+
+// typeOrFunction reports a bare identifier a cast names as a type or a call names as a function, which is no column.
+func typeOrFunction(text string, start, end int) bool {
+	before := strings.TrimRight(text[:start], " \t\n\r")
+	after := strings.TrimLeft(text[end:], " \t\n\r")
+
+	return strings.HasSuffix(before, "::") || strings.HasPrefix(after, "(")
 }
 
 // identifierByte reports a byte that continues a bare identifier.

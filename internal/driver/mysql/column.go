@@ -6,17 +6,39 @@ import "github.com/tosunlab/migr/internal/ir"
 func columnDefinition(c ir.Column) string {
 	definition := quote(c.Name) + " " + nativeType(c.Type) + characterSetClause(c.Type)
 
+	definition += generatedClause(c.Generated)
+
 	if !c.Nullable {
 		definition += " NOT NULL"
 	}
 
-	if clause := defaultClause(c); clause != "" {
-		definition += " " + clause
+	if c.Generated == nil {
+		if clause := defaultClause(c); clause != "" {
+			definition += " " + clause
+		}
 	}
 
 	definition += commentClause(c.Comment)
 
 	return definition
+}
+
+// generatedClause renders how a column is computed, and nothing for one that is written.
+func generatedClause(generated *ir.Generated) string {
+	if generated == nil {
+		return ""
+	}
+
+	return " GENERATED ALWAYS AS (" + generated.Expression + ") " + storageKeyword(generated.Storage)
+}
+
+// storageKeyword renders where a generated column's value is kept, which MariaDB reads STORED as PERSISTENT's alias.
+func storageKeyword(storage ir.Storage) string {
+	if storage == ir.StorageVirtual {
+		return "VIRTUAL"
+	}
+
+	return "STORED"
 }
 
 // commentClause renders a column's comment, and nothing where it carries none.

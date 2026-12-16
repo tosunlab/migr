@@ -17,6 +17,55 @@ func scanCreateIndex(sql string) (keys []string, where string, ok bool) {
 	return splitTopLevel(sql[open+1 : closed]), topLevelWhere(sql[closed+1:]), true
 }
 
+// generatedExpression reads the AS (...) expression of a generated column out of its recorded definition, cleaned.
+func generatedExpression(definition string) (string, bool) {
+	as := topLevelKeyword(definition, "AS")
+	if as < 0 {
+		return "", false
+	}
+
+	rel := topLevelParen(definition[as:])
+	if rel < 0 {
+		return "", false
+	}
+
+	open := as + rel
+
+	closed := matchParen(definition, open)
+	if closed < 0 {
+		return "", false
+	}
+
+	return cleanText(definition[open+1 : closed]), true
+}
+
+// topLevelKeyword returns the index of the first bare keyword outside quotes, comments, and parentheses, or -1.
+func topLevelKeyword(s, word string) int {
+	depth := 0
+	for i := 0; i < len(s); {
+		if j := skip(s, i); j != i {
+			i = j
+
+			continue
+		}
+
+		switch {
+		case s[i] == '(':
+			depth++
+			i++
+		case s[i] == ')':
+			depth--
+			i++
+		case depth == 0 && keywordAt(s, i, word):
+			return i
+		default:
+			i++
+		}
+	}
+
+	return -1
+}
+
 // isQuote reports whether a byte opens a quoted token: a string, an identifier, or a bracketed name.
 func isQuote(b byte) bool {
 	return b == '"' || b == '\'' || b == '`' || b == '['

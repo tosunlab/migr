@@ -306,26 +306,55 @@ func buildColumn(name, declared, recorded string, nullable bool, hidden int,
 		return schema.Column{}, fmt.Errorf("column %q: %w", name, err)
 	}
 
+	generated, scanned := generatedOf(hidden, own)
+
 	return schema.Column{
-		Name:     name,
-		Type:     typed,
-		Nullable: nullable,
-		Default:  literalDefault(recorded),
-		Beyond:   marked(columnFindings(declared, hidden, own)),
+		Name:      name,
+		Type:      typed,
+		Nullable:  nullable,
+		Default:   literalDefault(recorded),
+		Generated: generated,
+		Beyond:    marked(columnFindings(declared, hidden, own, scanned)),
 	}, nil
 }
 
+// generatedOf reads a generated column's expression from its recorded definition, and whether the scan succeeded.
+func generatedOf(hidden int, own item) (*schema.Generated, bool) {
+	stored, generated := generatedStorage(hidden)
+	if !generated {
+		return nil, true
+	}
+
+	expression, ok := generatedExpression(own.text)
+	if !ok {
+		return nil, false
+	}
+
+	return &schema.Generated{Expression: expression, Stored: stored}, true
+}
+
+// generatedStorage reports whether a hidden value marks a generated column, and whether it keeps its value.
+func generatedStorage(hidden int) (stored, generated bool) {
+	switch hidden {
+	case hiddenGenStor:
+		return true, true
+	case hiddenGenVirt:
+		return false, true
+	default:
+		return false, false
+	}
+}
+
 // columnFindings lists what this column carries that no operation can express.
-func columnFindings(declared string, hidden int, own item) []string {
+func columnFindings(declared string, hidden int, own item, scanned bool) []string {
 	var found []string
 
 	switch hidden {
-	case hiddenGenVirt:
-		found = append(found, "SQLite records it as a virtual generated column, which no operation "+
-			"can create -- pragma_table_info omits it entirely")
-	case hiddenGenStor:
-		found = append(found, "SQLite records it as a stored generated column, which no operation "+
-			"can create -- pragma_table_info omits it entirely")
+	case hiddenGenVirt, hiddenGenStor:
+		if !scanned {
+			found = append(found, "SQLite records it as a generated column whose recorded "+
+				"definition this driver could not read the computing expression from")
+		}
 	case hiddenVirtual:
 		found = append(found, "SQLite records it as a hidden column of a virtual table")
 	case hiddenNone:

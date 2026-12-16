@@ -291,6 +291,20 @@ func (c *ColumnChange) Commented(text string) *ColumnChange {
 	return c
 }
 
+// GeneratedStored computes the column from engine SQL and keeps the value with the row.
+func (c *ColumnChange) GeneratedStored(expression string) *ColumnChange {
+	c.column.Generated = &Generated{Expression: expression, Storage: StorageStored}
+
+	return c
+}
+
+// GeneratedVirtual computes the column from engine SQL on every read and keeps nothing.
+func (c *ColumnChange) GeneratedVirtual(expression string) *ColumnChange {
+	c.column.Generated = &Generated{Expression: expression, Storage: StorageVirtual}
+
+	return c
+}
+
 // AlterChange is a change to an existing column, and what it may record about the prior state.
 type AlterChange struct {
 	*Table
@@ -454,6 +468,20 @@ func (c *NewColumn) Default(d *Default) *NewColumn {
 // Commented gives the column its own comment, which a created table carries inline.
 func (c *NewColumn) Commented(text string) *NewColumn {
 	c.declared().Comment = &text
+
+	return c
+}
+
+// GeneratedStored computes the column from engine SQL and keeps the value with the row.
+func (c *NewColumn) GeneratedStored(expression string) *NewColumn {
+	c.declared().Generated = &Generated{Expression: expression, Storage: StorageStored}
+
+	return c
+}
+
+// GeneratedVirtual computes the column from engine SQL on every read and keeps nothing.
+func (c *NewColumn) GeneratedVirtual(expression string) *NewColumn {
+	c.declared().Generated = &Generated{Expression: expression, Storage: StorageVirtual}
 
 	return c
 }

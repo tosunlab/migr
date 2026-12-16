@@ -10,12 +10,18 @@ import (
 func columnDefinition(c ir.Column) string {
 	definition := quote(c.Name) + " " + nativeType(c.Type)
 
+	if c.Generated != nil {
+		definition += " GENERATED ALWAYS AS (" + c.Generated.Expression + ") STORED"
+	}
+
 	if !c.Nullable {
 		definition += " NOT NULL"
 	}
 
-	if clause := defaultClause(c.Default); clause != "" {
-		definition += " " + clause
+	if c.Generated == nil {
+		if clause := defaultClause(c.Default); clause != "" {
+			definition += " " + clause
+		}
 	}
 
 	return definition

@@ -96,7 +96,20 @@ func columnLinks(column ir.Column) []Call {
 		links = append(links, call("Commented", Literal(*column.Comment)))
 	}
 
+	if column.Generated != nil {
+		links = append(links, generatedCall(column.Generated))
+	}
+
 	return links
+}
+
+// generatedCall names the chain call a generated column is: stored or virtual, over its expression.
+func generatedCall(generated *ir.Generated) Call {
+	if generated.Storage == ir.StorageVirtual {
+		return call("GeneratedVirtual", Literal(generated.Expression))
+	}
+
+	return call("GeneratedStored", Literal(generated.Expression))
 }
 
 // dropTable writes a table's removal, recording the definition its own inverse rebuilds it from.
@@ -119,6 +132,10 @@ func addColumn(op ir.AddColumn) Chain {
 
 	if op.Column.Comment != nil {
 		links = append(links, call("Commented", Literal(*op.Column.Comment)))
+	}
+
+	if op.Column.Generated != nil {
+		links = append(links, generatedCall(op.Column.Generated))
 	}
 
 	return table(op.Table, links...)
@@ -417,7 +434,19 @@ func columnFields(column ir.Column) []Field {
 		fields = append(fields, Field{Member: "Comment", Value: Comment(*column.Comment)})
 	}
 
+	if column.Generated != nil {
+		fields = append(fields, Field{Member: "Generated", Value: generatedRecord(column.Generated)})
+	}
+
 	return fields
+}
+
+// generatedRecord writes a recorded generation as its expression and its storage.
+func generatedRecord(generated *ir.Generated) Record {
+	return Record{Shape: ShapeGenerated, Fields: []Field{
+		{Member: "Expression", Value: Literal(generated.Expression)},
+		{Member: "Storage", Value: Literal(string(generated.Storage))},
+	}}
 }
 
 // tableDefFields writes a recorded table definition as its fields, which is its columns and its key.

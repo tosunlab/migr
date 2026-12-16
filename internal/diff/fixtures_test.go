@@ -238,6 +238,16 @@ func shapedUsers(t *testing.T, predicate string) schema.Snapshot {
 	})
 }
 
+// computedUsers is users with a column the engine computes from email, kept as the caller says.
+func computedUsers(t *testing.T, expression string, stored bool) schema.Snapshot {
+	t.Helper()
+
+	return changed(users(t), "users", func(table schema.Table) schema.Table {
+		return withColumn(table, schema.Column{Name: "email_lower", Type: exact(t, "string(255)"),
+			Nullable: true, Generated: &schema.Generated{Expression: expression, Stored: stored}})
+	})
+}
+
 // comparisons are every pair the properties in this package are asserted over.
 func comparisons(t *testing.T) []comparison {
 	t.Helper()
@@ -281,6 +291,9 @@ func comparisons(t *testing.T) []comparison {
 		{"comments arrive and change", commentedUsers(t, "people", "old memo"),
 			commentedUsers(t, "everyone who signs in", "free text"), Renames{}},
 		{"comments go", commentedUsers(t, "people", "old memo"), users(t), Renames{}},
+		{"a generated column arrives", users(t), computedUsers(t, "lower(email)", true), Renames{}},
+		{"a generated column goes", computedUsers(t, "lower(email)", false), users(t), Renames{}},
+		{"a table arrives computing a column", empty(), computedUsers(t, "lower(email)", true), Renames{}},
 		{"shaped indexes arrive", users(t), shapedUsers(t, "note IS NOT NULL"), Renames{}},
 		{"shaped indexes go", shapedUsers(t, "note IS NOT NULL"), users(t), Renames{}},
 		{"a predicate changes", shapedUsers(t, "note IS NOT NULL"), shapedUsers(t, "id > 0"), Renames{}},

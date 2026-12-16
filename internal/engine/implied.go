@@ -44,6 +44,7 @@ func impliedByDropColumn(op ir.DropColumn, live *schema.Snapshot) []string {
 
 	lost := coveringNames(table, op.Column)
 	lost = append(lost, referencingNames(live, op.Table, op.Column)...)
+	lost = append(lost, computingNames(table, op.Column)...)
 
 	if len(lost) == 0 {
 		return nil
@@ -74,6 +75,19 @@ func coveringNames(table schema.Table, column string) []string {
 	for _, key := range table.ForeignKeys {
 		if slices.Contains(key.Columns, column) {
 			lost = append(lost, "foreign key "+quoted(key.Name))
+		}
+	}
+
+	return lost
+}
+
+// computingNames lists every generated column of a table whose expression spells one column.
+func computingNames(table schema.Table, column string) []string {
+	var lost []string
+
+	for _, other := range table.Columns {
+		if other.Name != column && other.Generated != nil && schema.Spells(other.Generated.Expression, column) {
+			lost = append(lost, "generated column "+quoted(other.Name))
 		}
 	}
 

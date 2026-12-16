@@ -290,20 +290,29 @@ func columnOf(name, native, recorded, generated, identity, collation string,
 		return schema.Column{}, fmt.Errorf("%w: column %q: %w", ErrIntrospect, name, err)
 	}
 
-	return schema.Column{
-		Name:     name,
-		Type:     typed,
-		Nullable: nullable,
-		Default:  columnDefault(recorded),
-		Beyond:   marked(columnFindings(recorded, generated, identity, collation)),
-	}, nil
+	column := schema.Column{Name: name, Type: typed, Nullable: nullable}
+
+	if generated == generatedStored {
+		column.Generated = &schema.Generated{Expression: recorded, Stored: true}
+		column.Beyond = marked(columnFindings("", generated, identity, collation))
+
+		return column, nil
+	}
+
+	column.Default = columnDefault(recorded)
+	column.Beyond = marked(columnFindings(recorded, generated, identity, collation))
+
+	return column, nil
 }
+
+// generatedStored is the attgenerated PostgreSQL records for a column kept with the row, which is the one it has.
+const generatedStored = "s"
 
 // columnFindings lists what one column carries that no operation can express.
 func columnFindings(recorded, generated, identity, collation string) []string {
 	var findings []string
 
-	if strings.TrimSpace(generated) != "" {
+	if strings.TrimSpace(generated) != "" && generated != generatedStored {
 		findings = append(findings, "PostgreSQL records it as a generated column, which no "+
 			"operation can create -- the catalog reports it as an ordinary column with a default")
 	}

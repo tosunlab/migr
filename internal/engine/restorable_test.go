@@ -879,3 +879,43 @@ func TestARecordedIndexSpelledAsItsAuthorWroteItRatherThanAsTheEngineReadsItIsNo
 		t.Log("PostgreSQL parenthesizes and MySQL backticks; a down written as the up was must pass.")
 	}
 }
+
+func TestAGeneratedColumnIsNeitherAlteredNorWrittenAndAColumnItComputesFromGoesWithIt(t *testing.T) {
+	live := usersSchema(t)
+	live.Tables[0].Columns = append(live.Tables[0].Columns, schema.Column{Name: "email_lower",
+		Type: liveType(t, "string(255)", "character varying(255)"), Nullable: true,
+		Generated: &schema.Generated{Expression: "lower((email)::text)", Stored: true}})
+
+	email := ir.Column{Name: "email", Type: mustType(t, "string(255)")}
+
+	for name, op := range map[string]ir.Operation{
+		"an alter":                          ir.AlterColumn{Table: "users", Column: "email_lower", Nullable: new(false), From: &ir.ColumnState{Nullable: new(true)}},
+		"a backfill":                        ir.DataBackfill{Table: "users", Column: "email_lower", Type: mustType(t, "string(255)"), Value: ir.Literal("x")},
+		"the drop of what it computes from": ir.DropColumn{Table: "users", Column: "email", From: &email},
+	} {
+		found := Unrestorable(ir.Operations{op}, live)
+		if len(found) != 1 || !strings.Contains(details(found)[0], "email_lower") && !strings.Contains(details(found)[0], "generated") {
+			t.Errorf("%s of or around a generated column reported %v", name, details(found))
+		}
+	}
+}
+
+func TestARecordedColumnWhoseGenerationTheLiveOneContradictsIsReported(t *testing.T) {
+	live := usersSchema(t)
+	live.Tables[0].Columns = append(live.Tables[0].Columns, schema.Column{Name: "email_lower",
+		Type: liveType(t, "string(255)", "character varying(255)"), Nullable: true,
+		Generated: &schema.Generated{Expression: "lower((email)::text)"}})
+
+	recorded := ir.Column{Name: "email_lower", Type: mustType(t, "string(255)"), Nullable: true,
+		Generated: &ir.Generated{Expression: "lower(email)", Storage: ir.StorageStored}}
+
+	if found := Unrestorable(ir.Operations{ir.DropColumn{Table: "users", Column: "email_lower", From: &recorded}}, live); len(found) != 1 {
+		t.Errorf("a recorded stored column over a live virtual one reported %v", details(found))
+		t.Log("Reversed, it would rebuild a different column; the expression's spelling alone is never compared.")
+	}
+
+	recorded.Generated.Storage = ir.StorageVirtual
+	if found := Unrestorable(ir.Operations{ir.DropColumn{Table: "users", Column: "email_lower", From: &recorded}}, live); len(found) != 0 {
+		t.Errorf("a recorded virtual column spelled as its author wrote it reported %v", details(found))
+	}
+}

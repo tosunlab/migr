@@ -42,6 +42,8 @@ func (c *sqliteConn) Expand(ctx context.Context, op ir.Operation) ([]driver.Stat
 // rebuildTarget names the table an emulated operation changes, refusing anything else entirely.
 func rebuildTarget(op ir.Operation) (string, error) {
 	switch o := op.(type) {
+	case ir.AddColumn:
+		return o.Table, nil
 	case ir.AlterColumn:
 		return o.Table, nil
 	case ir.AddCheck:

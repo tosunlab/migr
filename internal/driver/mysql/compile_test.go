@@ -405,6 +405,51 @@ func TestACreateTableCarriesItsOwnAndItsColumnsComments(t *testing.T) {
 	}
 }
 
+func TestGeneratedColumnsCarryTheirExpressionAndStorage(t *testing.T) {
+	for name, c := range map[string]struct {
+		op   ir.Operation
+		want string
+	}{
+		"add_column stored and nullable": {
+			op: ir.AddColumn{Table: "t", Column: ir.Column{Name: "g",
+				Type: mustType(t, "string(64)"), Nullable: true,
+				Generated: &ir.Generated{Expression: "upper(`a`)", Storage: ir.StorageStored}}},
+			want: "ALTER TABLE `t` ADD COLUMN `g` varchar(64) CHARACTER SET utf8mb4 " +
+				"COLLATE utf8mb4_bin GENERATED ALWAYS AS (upper(`a`)) STORED;",
+		},
+		"add_column virtual and NOT NULL": {
+			op: ir.AddColumn{Table: "t", Column: ir.Column{Name: "g",
+				Type:      mustType(t, "string(64)"),
+				Generated: &ir.Generated{Expression: "lower(`a`)", Storage: ir.StorageVirtual}}},
+			want: "ALTER TABLE `t` ADD COLUMN `g` varchar(64) CHARACTER SET utf8mb4 " +
+				"COLLATE utf8mb4_bin GENERATED ALWAYS AS (lower(`a`)) VIRTUAL NOT NULL;",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := compileOne(t, c.op); got != c.want {
+				t.Errorf("compiled\n%s\nwant\n%s", got, c.want)
+			}
+		})
+	}
+
+	t.Log("The generation clause comes after the type and before NOT NULL, the order both servers")
+	t.Log("accept, and a generated column renders no DEFAULT because it has none.")
+}
+
+func TestACreateTableCarriesAGeneratedColumn(t *testing.T) {
+	got := compileOne(t, ir.CreateTable{Table: "t", Columns: []ir.Column{
+		{Name: "id", Type: mustType(t, "int64")},
+		{Name: "a", Type: mustType(t, "string(64)"), Nullable: true},
+		{Name: "g", Type: mustType(t, "string(64)"), Nullable: true,
+			Generated: &ir.Generated{Expression: "concat(`a`,'x')", Storage: ir.StorageStored}},
+	}, PrimaryKey: []string{"id"}})
+
+	if !strings.Contains(got, "`g` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin "+
+		"GENERATED ALWAYS AS (concat(`a`,'x')) STORED") {
+		t.Errorf("the generated column is not rendered inline:\n%s", got)
+	}
+}
+
 func TestAnEscapedExpressionIsUnescapedOnceForRefeeding(t *testing.T) {
 	for raw, want := range map[string]string{
 		"concat(`a`,_utf8mb4\\'x\\')":         "concat(`a`,_utf8mb4'x')",

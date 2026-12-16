@@ -73,14 +73,14 @@ here would create fields that can disagree with their own container.
 An integer: `1`, `2`, `3` or `4`. Each is a **superset** of the one before it. Version 2 added
 [`data_copy`](#data_copy), [`data_backfill`](#data_backfill) and
 [`data_transform`](#data_transform); version 3 added [`raw`](#raw)'s `no_transaction`; version 4
-added [`set_comment`](#set_comment), the `comment` a table or column carries, and
-[`add_index`](#add_index)'s `keys`, `where` and `unique`. So a consumer that reads 4 reads every
-document 1, 2 or 3 can hold.
+added [`set_comment`](#set_comment), the `comment` a table or column carries, a column's
+`generated`, and [`add_index`](#add_index)'s `keys`, `where` and `unique`. So a consumer that reads
+4 reads every document 1, 2 or 3 can hold.
 
 **A producer states the oldest version that carries every operation in the document**: `1` for a
 document of schema operations alone, `2` for one holding a data operation, `3` for one holding a
-`raw` that sets `no_transaction`, `4` for one holding `set_comment`, a comment, or an index using
-`keys`, `where` or `unique`. A version is therefore a
+`raw` that sets `no_transaction`, `4` for one holding `set_comment`, a comment, a generated column,
+or an index using `keys`, `where` or `unique`. A version is therefore a
 property of an operation's *fields* as well as of its kind. A version-1 document keeps its exact
 bytes, and an engine that reads only 1 keeps reading it. A document stating a version that does
 not carry one of its operations — `irVersion` 1 holding `data_copy`, or `2` holding
@@ -295,10 +295,26 @@ produces an error instead of a stack overflow.
 | `nullable` | boolean | yes | **Always emitted**, including when false. |
 | `default` | [Default](#62-default) | no | Omitted when there is none. |
 | `comment` | string | no | The column's comment. Omitted when there is none; never empty. `irVersion` 4. |
+| `generated` | object | no | `{"expression": …, "storage": "stored" \| "virtual"}`: the engine computes the column. Omitted for a written one. `irVersion` 4. |
 
 ```jsonc
 { "name": "email", "type": "string(255)", "nullable": false }
 ```
+
+```jsonc
+{ "name": "email_lower", "type": "string(255)", "nullable": true,
+  "generated": { "expression": "lower(email)", "storage": "stored" } }
+```
+
+A **generated** column's value is computed by the engine from the rest of the row: `stored` computes
+it on write and keeps it, `virtual` computes it on every read. `expression` is engine SQL embedded as
+written, like [`add_check`](#add_check)'s, and an engine reports it back in its own spelling, which
+is what a recorded `from` carries. A generated column carries no `default`, and nothing can write
+into one, so a data operation naming it is refused. No operation changes what a column computes or
+where it keeps it: [`alter_column`](#alter_column) refuses a generated column, and the column is
+dropped and added back instead. PostgreSQL 16 and 17 have no `virtual` generated columns and refuse
+one with a reason; SQLite adds a `stored` one to an existing table by rebuilding it, which its lock
+verdict declares.
 
 `nullable` is unconditional here because a column is either nullable or not — there is no third
 state. Contrast `alter_column`, where `nullable` is omitted when unset and absent means *leave

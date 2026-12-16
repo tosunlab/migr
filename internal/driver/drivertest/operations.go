@@ -28,6 +28,12 @@ func Variants() []Variant {
 			Columns: []string{"email"}, Where: "created_at IS NOT NULL", Unique: true}},
 		{Label: "unique_expression", Op: ir.AddIndex{Table: "users", Name: "uq_users_email_lower",
 			Keys: []ir.IndexKey{{Expression: "lower(email)"}}, Unique: true}},
+		{Label: "generated_stored", Op: ir.AddColumn{Table: "users", Column: ir.Column{
+			Name: "email_domain", Type: typeOf("string(255)"), Nullable: true,
+			Generated: &ir.Generated{Expression: "lower(email)", Storage: ir.StorageStored}}}},
+		{Label: "generated_virtual", Op: ir.AddColumn{Table: "users", Column: ir.Column{
+			Name: "email_lower", Type: typeOf("string(255)"), Nullable: true,
+			Generated: &ir.Generated{Expression: "lower(email)", Storage: ir.StorageVirtual}}}},
 	}
 }
 

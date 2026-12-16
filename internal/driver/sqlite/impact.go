@@ -14,7 +14,13 @@ const rebuildImpact = capability.TableRewrite
 // lockImpact reports what an operation costs a live database, measured rather than assumed.
 func lockImpact(op ir.Operation) capability.LockImpact {
 	switch op.(type) {
-	case ir.CreateTable, ir.CreateView, ir.DropView, ir.AddColumn,
+	case ir.AddColumn:
+		if storedGenerated(op) {
+			return rebuildImpact
+		}
+
+		return capability.BriefExclusive
+	case ir.CreateTable, ir.CreateView, ir.DropView,
 		ir.RenameTable, ir.RenameColumn:
 		return capability.BriefExclusive
 	case ir.DropTable, ir.AddIndex, ir.DropIndex, ir.AddUnique, ir.DropUnique:

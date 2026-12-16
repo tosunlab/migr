@@ -214,7 +214,23 @@ func keyedScript(t *testing.T, f fixture) ir.Operations {
 			Keys: expressionIndexKeys()})
 	}
 
+	for _, column := range generatedColumns(t) {
+		ops = append(ops, ir.AddColumn{Table: f.orders, Column: column})
+	}
+
 	return ops
+}
+
+// generatedColumns are the two storages, each computing from a varchar the fixture already holds.
+func generatedColumns(t *testing.T) []ir.Column {
+	t.Helper()
+
+	return []ir.Column{
+		{Name: "gen_stored", Type: liveType(t, "string(255)"), Nullable: true,
+			Generated: &ir.Generated{Expression: "upper(`mapped_00`)", Storage: ir.StorageStored}},
+		{Name: "gen_virtual", Type: liveType(t, "string(255)"), Nullable: true,
+			Generated: &ir.Generated{Expression: "lower(`mapped_00`)", Storage: ir.StorageVirtual}},
+	}
 }
 
 // firstViewQuery is what the view selects when it is created.
@@ -241,6 +257,11 @@ func teardownScript(t *testing.T, f fixture) ir.Operations {
 	if f.expressionIndex {
 		ops = append(ops, ir.DropIndex{Table: f.orders, Name: f.named(expressionIndexSuffix),
 			From: &ir.IndexDef{Keys: expressionIndexKeys()}})
+	}
+
+	for _, column := range generatedColumns(t) {
+		ops = append(ops, ir.DropColumn{Table: f.orders, Column: column.Name,
+			From: pointerToColumn(column)})
 	}
 
 	return append(append(ops, ir.Operations{

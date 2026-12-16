@@ -23,6 +23,10 @@ const indexQuery = "SELECT INDEX_TYPE, COLUMN_NAME FROM information_schema.STATI
 const rowVersionQuery = "SELECT TOTAL_ROW_VERSIONS FROM information_schema.INNODB_TABLES " +
 	"WHERE NAME = ?"
 
+// partitionedQuery counts a table's partitions, which MariaDB rebuilds all of for a generated column.
+const partitionedQuery = "SELECT count(*) FROM information_schema.PARTITIONS " +
+	"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND PARTITION_NAME IS NOT NULL"
+
 // compressedFormat is how information_schema spells ROW_FORMAT=COMPRESSED, KEY_BLOCK_SIZE included.
 const compressedFormat = "compressed"
 
@@ -42,6 +46,8 @@ type tableFacts struct {
 	fulltext bool
 	// indexed holds every column some index covers, in the catalog's own spelling.
 	indexed map[string]bool
+	// partitioned is whether the table is partitioned, which MariaDB rebuilds every partition of.
+	partitioned bool
 }
 
 // Assess returns the verdict at its cheaper cost where this table meets the condition it was lowered on.
@@ -56,7 +62,7 @@ func (c *mysqlConn) Assess(ctx context.Context, op ir.Operation, v capability.Ve
 		return v, nil
 	}
 
-	permits, err := c.permitsInstant(ctx, table, column)
+	permits, err := c.permitsInstant(ctx, op, table, column)
 	if err != nil || !permits {
 		return v, err
 	}
@@ -77,13 +83,18 @@ func assessedTarget(op ir.Operation) (string, string) {
 }
 
 // permitsInstant reports whether this server can change the table instantly, reading every fact it needs.
-func (c *mysqlConn) permitsInstant(ctx context.Context, table, column string) (bool, error) {
+func (c *mysqlConn) permitsInstant(ctx context.Context, op ir.Operation, table, column string,
+) (bool, error) {
 	facts, err := c.readTableFacts(ctx, table)
 	if err != nil {
 		return false, err
 	}
 
 	if !facts.exists || facts.compressed || facts.fulltext {
+		return false, nil
+	}
+
+	if c.rebuildsPartitioned(op, facts) {
 		return false, nil
 	}
 
@@ -115,7 +126,35 @@ func (c *mysqlConn) readTableFacts(ctx context.Context, table string) (tableFact
 
 	facts := tableFacts{exists: true, compressed: strings.EqualFold(format, compressedFormat)}
 
-	return facts, c.readIndexedColumns(ctx, table, stored, &facts)
+	if err := c.readIndexedColumns(ctx, table, stored, &facts); err != nil {
+		return facts, err
+	}
+
+	return facts, c.readPartitioned(ctx, table, stored, &facts)
+}
+
+// rebuildsPartitioned reports a generated column MariaDB rewrites because the table is partitioned (error 1846).
+func (c *mysqlConn) rebuildsPartitioned(op ir.Operation, facts tableFacts) bool {
+	added, ok := op.(ir.AddColumn)
+
+	return ok && added.Column.Generated != nil && c.version.variant == MariaDB && facts.partitioned
+}
+
+// readPartitioned records whether a table is partitioned, which only MariaDB's generated add turns on.
+func (c *mysqlConn) readPartitioned(ctx context.Context, table, stored string, facts *tableFacts) error {
+	if c.version.variant != MariaDB {
+		return nil
+	}
+
+	var count int
+
+	if err := c.runner().QueryRowContext(ctx, partitionedQuery, stored).Scan(&count); err != nil {
+		return assessFailure(table, "reading whether it is partitioned", err)
+	}
+
+	facts.partitioned = count > 0
+
+	return nil
 }
 
 // readIndexedColumns records which columns the table's indexes cover, and whether one of them is FULLTEXT.

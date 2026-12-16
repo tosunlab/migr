@@ -99,6 +99,8 @@ files are unlinked before the lock is released.
 | add_column, nullable, no default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, constant default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated virtual | unsupported | — | — | — |
 | drop_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -128,4 +130,8 @@ files are unlinked before the lock is released.
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
 | data_transform | native | `table_rewrite` | `table_rewrite` | **no** |
+
+Refused on this server:
+
+- **add_column, generated virtual**: column "email_lower" is a VIRTUAL generated column, which PostgreSQL has no form of before 18: this server keeps a generated value with the row (STORED) only -- declare it stored, or compute the value in the application
 <!-- /migr:lock-table -->

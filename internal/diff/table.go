@@ -2,6 +2,8 @@ package diff
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/tosunlab/migr/internal/ir"
 	"github.com/tosunlab/migr/internal/schema"
@@ -43,7 +45,7 @@ func (d *differ) createTable(table schema.Table) {
 
 	d.emit(ir.CreateTable{
 		Table:      table.Name,
-		Columns:    irColumns(table.Columns),
+		Columns:    irColumns(computeOrder(table.Columns)),
 		PrimaryKey: keyColumns(table.PrimaryKey),
 		Comment:    textOf(table.Comment),
 	})
@@ -139,13 +141,23 @@ func belongingsOf(table schema.Table) []belonging {
 
 // alignColumns emits what one table's columns differ by between the two schemas.
 func (d *differ) alignColumns(before, after schema.Table) {
-	for _, column := range before.Columns {
-		if _, kept := after.Column(column.Name); !kept {
-			d.dropColumn(after.Name, column)
+	for _, column := range slices.Backward(computeOrder(before.Columns)) {
+		if _, kept := after.Column(column.Name); kept {
+			continue
 		}
+
+		if computing := computedFrom(after, column.Name); computing != "" {
+			d.refuse(ir.KindDropColumn, qualified(after.Name, column.Name), fmt.Sprintf("generated "+
+				"column %q, which stays, computes from it, and no engine drops a column a generated "+
+				"one uses", computing))
+
+			continue
+		}
+
+		d.dropColumn(after.Name, column)
 	}
 
-	for _, column := range after.Columns {
+	for _, column := range computeOrder(after.Columns) {
 		was, existed := before.Column(column.Name)
 		if !existed {
 			d.addColumn(after.Name, column)
@@ -155,6 +167,74 @@ func (d *differ) alignColumns(before, after schema.Table) {
 
 		d.alterColumn(after.Name, was, column)
 	}
+}
+
+// A snapshot holds its columns by name, so a canonical one lists them alphabetically, and a generated
+// column can sort before what it computes from. Every engine refuses to add one before its source or
+// to drop a source before it, and MySQL and MariaDB refuse a generated column that reads another one
+// declared after it. So written columns come first and each generated one after whatever generated
+// column it reads; a drop walks the same order backwards. A table with none keeps its order.
+
+// computeOrder returns a table's columns with written ones first, each generated one after the generated columns it reads.
+func computeOrder(columns []schema.Column) []schema.Column {
+	ordered := make([]schema.Column, 0, len(columns))
+
+	var waiting []schema.Column
+
+	for _, column := range columns {
+		if column.Generated == nil {
+			ordered = append(ordered, column)
+		} else {
+			waiting = append(waiting, column)
+		}
+	}
+
+	for len(waiting) > 0 {
+		next := slices.IndexFunc(waiting, func(column schema.Column) bool {
+			return !readsWaiting(column, waiting)
+		})
+		if next < 0 {
+			return append(ordered, waiting...)
+		}
+
+		ordered = append(ordered, waiting[next])
+		waiting = slices.Delete(slices.Clone(waiting), next, next+1)
+	}
+
+	return ordered
+}
+
+// readsWaiting reports a generated column whose expression spells another one still to be placed.
+func readsWaiting(column schema.Column, waiting []schema.Column) bool {
+	return slices.ContainsFunc(waiting, func(other schema.Column) bool {
+		return other.Name != column.Name && schema.Spells(column.Generated.Expression, other.Name)
+	})
+}
+
+// computesFromMissing reports a generated column reading a column of its table whose addition was refused.
+func (d *differ) computesFromMissing(table string, column schema.Column) string {
+	if column.Generated == nil {
+		return ""
+	}
+
+	for _, missing := range slices.Sorted(maps.Keys(d.missing[table])) {
+		if schema.Spells(column.Generated.Expression, missing) {
+			return fmt.Sprintf("it computes from column %q, which this diff is not adding", qualified(table, missing))
+		}
+	}
+
+	return ""
+}
+
+// computedFrom names a generated column of a table whose expression spells a column, or nothing.
+func computedFrom(table schema.Table, column string) string {
+	for _, other := range table.Columns {
+		if other.Name != column && other.Generated != nil && schema.Spells(other.Generated.Expression, column) {
+			return other.Name
+		}
+	}
+
+	return ""
 }
 
 // dropColumn emits a column this schema holds and the target does not, recording what it was.
@@ -171,7 +251,12 @@ func (d *differ) dropColumn(table string, column schema.Column) {
 
 // addColumn emits a column the target schema holds and this one does not.
 func (d *differ) addColumn(table string, column schema.Column) {
-	if problem := columnProblem(column); problem != "" {
+	problem := columnProblem(column)
+	if problem == "" {
+		problem = d.computesFromMissing(table, column)
+	}
+
+	if problem != "" {
 		d.refuseColumn(table, column.Name)
 		d.refuse(ir.KindAddColumn, qualified(table, column.Name), problem)
 

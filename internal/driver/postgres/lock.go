@@ -68,6 +68,10 @@ func viewImpact(op ir.CreateView) capability.LockImpact {
 
 // addColumnImpact reports whether this server can store the default instead of rewriting rows.
 func (f serverFacts) addColumnImpact(op ir.AddColumn) capability.LockImpact {
+	if op.Column.Generated != nil {
+		return capability.TableRewrite
+	}
+
 	if op.Column.Default == nil {
 		return capability.BriefExclusive
 	}

@@ -180,6 +180,10 @@ export interface ColumnChange extends TableChain {
   default(value: Default): ColumnChange;
   /** Gives the added column its own comment, carried inline rather than as a later set_comment. */
   commented(text: string): ColumnChange;
+  /** Computes the column from engine SQL and keeps the value with the row. */
+  generatedStored(expression: string): ColumnChange;
+  /** Computes the column from engine SQL on every read and keeps nothing. */
+  generatedVirtual(expression: string): ColumnChange;
 }
 
 /** AlterChange is a change to an existing column, and what it may record about the prior state. */
@@ -234,6 +238,10 @@ export interface NewColumn extends NewTable {
   default(value: Default): NewColumn;
   /** Gives the column its own comment, which a created table carries inline. */
   commented(text: string): NewColumn;
+  /** Computes the column from engine SQL and keeps the value with the row. */
+  generatedStored(expression: string): NewColumn;
+  /** Computes the column from engine SQL on every read and keeps nothing. */
+  generatedVirtual(expression: string): NewColumn;
 }
 
 /** ViewChain is a change to a view, built up and then applied in one call. */
@@ -531,6 +539,16 @@ function columnChange(chain: TableChain, column: Column): ColumnChange {
 
       return change;
     },
+    generatedStored: (expression: string): ColumnChange => {
+      column.generated = { expression, storage: "stored" };
+
+      return change;
+    },
+    generatedVirtual: (expression: string): ColumnChange => {
+      column.generated = { expression, storage: "virtual" };
+
+      return change;
+    },
   });
 
   return change;
@@ -654,6 +672,16 @@ function newColumn(chain: NewTable, column: Column): NewColumn {
     },
     commented: (text: string): NewColumn => {
       column.comment = text;
+
+      return change;
+    },
+    generatedStored: (expression: string): NewColumn => {
+      column.generated = { expression, storage: "stored" };
+
+      return change;
+    },
+    generatedVirtual: (expression: string): NewColumn => {
+      column.generated = { expression, storage: "virtual" };
 
       return change;
     },

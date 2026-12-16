@@ -68,7 +68,7 @@ Types are logical, and each driver maps them to native ones: `t.string(n)`, `t.t
 `t.decimal(p, s)`, `t.uuid()`, `t.json()`, `t.timestamp()`, `t.timestamptz()`, `t.date()`,
 `t.time()`, `t.binary()`, `t.enum(...values)` and `t.array(of)`.
 
-## Indexes and comments
+## Indexes, comments and generated columns
 
 An index can cover some rows only, can be keyed on expressions, and can be unique. The predicate
 and each expression are your database's own SQL, embedded as written:
@@ -94,6 +94,24 @@ A unique key over plain columns that covers every row is `addUnique`, so `.uniqu
 SQLite stores no comments; each refuses the operation with the reason rather than building less
 than you asked for. `dropIndex(...).was(...)` takes `{ columns }` for a plain index, or
 `{ columns | keys, where, unique }` for the rest.
+
+A generated column is computed by the database from the rest of the row, either kept with it
+(`.generatedStored()`) or computed on every read (`.generatedVirtual()`):
+
+```ts
+export default defineMigration({
+  async up(s) {
+    await s
+      .table("accounts")
+      .addColumn("email_domain", t.string(255)).null().generatedStored("lower(split_part(email, '@', 2))")
+      .apply();
+  },
+});
+```
+
+It takes no default, and no migration can write into it or alter it in place: change one by
+dropping it and adding it back. PostgreSQL 16 and 17 have no virtual generated columns, and adding a
+stored one rewrites the table on PostgreSQL, MySQL and SQLite, which its lock verdict says.
 
 ## The down
 

@@ -146,15 +146,7 @@ func (i Index) Spelled(column string) bool {
 		texts = append(texts, key.Expression)
 	}
 
-	for _, text := range texts {
-		for _, name := range identifiers(text) {
-			if strings.EqualFold(name, column) {
-				return true
-			}
-		}
-	}
-
-	return false
+	return slices.ContainsFunc(texts, func(text string) bool { return Spells(text, column) })
 }
 
 // MayDependOn reports whether the index could depend on a column: it covers it, or its engine SQL spells it.

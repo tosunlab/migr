@@ -204,6 +204,35 @@ func TestAFunctionalIndexIsRefusedBelowTheReleaseThatBuildsOne(t *testing.T) {
 	}
 }
 
+func TestAGeneratedColumnDeclaredNotNullIsRefusedOnMariaDBAlone(t *testing.T) {
+	notNull := ir.AddColumn{Table: "users", Column: ir.Column{Name: "g",
+		Type:      mustType(t, "string(64)"),
+		Generated: &ir.Generated{Expression: "lower(email)", Storage: ir.StorageVirtual}}}
+
+	maria := declaredFor(t, serverVersion{variant: MariaDB, major: 11, minor: 4, patch: 13}).
+		Resolve(notNull)
+	if maria.Allowed() {
+		t.Error("MariaDB accepts a NOT NULL generated column, which it refuses as a syntax error")
+	}
+
+	if !strings.Contains(maria.Reason(), "1064") {
+		t.Errorf("the refusal does not name the error: %q", maria.Reason())
+	}
+
+	if !declaredFor(t, serverVersion{variant: MySQL, major: 8, minor: 0, patch: 46}).
+		Resolve(notNull).Allowed() {
+		t.Error("MySQL refuses a NOT NULL generated column, which it accepts")
+	}
+
+	nullable := notNull
+	nullable.Column.Nullable = true
+
+	if !declaredFor(t, serverVersion{variant: MariaDB, major: 11, minor: 4, patch: 13}).
+		Resolve(nullable).Allowed() {
+		t.Error("MariaDB refuses a nullable generated column, which it builds")
+	}
+}
+
 func TestAPartialIndexIsRefusedOnBothServers(t *testing.T) {
 	op := ir.AddIndex{Table: "users", Name: "ix", Columns: []string{"email"},
 		Where: "created_at IS NOT NULL"}

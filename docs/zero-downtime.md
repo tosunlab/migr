@@ -104,6 +104,8 @@ row describes, and is judged at that row.
 | add_column, nullable, no default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, constant default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated virtual | unsupported | — | — | — |
 | drop_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -133,6 +135,10 @@ row describes, and is judged at that row.
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
 | data_transform | native | `table_rewrite` | `table_rewrite` | **no** |
+
+Refused on this server:
+
+- **add_column, generated virtual**: column "email_lower" is a VIRTUAL generated column, which PostgreSQL has no form of before 18: this server keeps a generated value with the row (STORED) only -- declare it stored, or compute the value in the application
 <!-- /migr:lock-table -->
 
 - **The rewrites.** `add_index` and `drop_index` run `CONCURRENTLY`. `add_unique` and
@@ -162,6 +168,8 @@ row describes, and is judged at that row.
 | add_column, nullable, no default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
 | add_column, constant default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
+| add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite, and the column is in no index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
@@ -223,6 +231,8 @@ Refused on this server:
 | add_column, nullable, no default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | add_column, constant default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and is not partitioned -- MariaDB rebuilds every partition for a generated column | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (column redefinition) | `table_rewrite` | `table_rewrite` | **no** |
@@ -277,6 +287,8 @@ Refused on this server:
 | add_column, nullable, no default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, constant default | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
+| add_column, generated stored | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
+| add_column, generated virtual | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_column | native | `table_rewrite` | `table_rewrite` | **no** |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_column, change type | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |

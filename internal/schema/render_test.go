@@ -293,12 +293,39 @@ func TestAnIndexSpellsAColumnOnlyByNamingItAsAWholeIdentifierOutsideItsLiterals(
 		{"status = 'note'", "note", false},
 		{"status = 'it''s note'", "note", false},
 		{"[note] > 0", "note", true},
+		{"lower((email)::text)", "text", false},
+		{"lower((email)::text)", "lower", false},
+		{"count (x) > 0", "count", false},
 	}
 
 	for _, c := range cases {
 		index := Index{Name: "i", Columns: []string{"id"}, Where: c.text}
 		if got := index.Spelled(c.column); got != c.want {
 			t.Errorf("%q spelling %q: got %t, want %t", c.text, c.column, got, c.want)
+		}
+	}
+}
+
+func TestTwoColumnsDifferingOnlyInWhatOrWhereTheyComputeAreNotEqualAndDoNotPrintTheSame(t *testing.T) {
+	written := exact(t, "lower", "text", "text", true)
+	stored, virtual, other := written, written, written
+	stored.Generated = &Generated{Expression: "lower(email)", Stored: true}
+	virtual.Generated = &Generated{Expression: "lower(email)"}
+	other.Generated = &Generated{Expression: "upper(email)", Stored: true}
+
+	for name, pair := range map[string][2]Column{
+		"written and computed": {written, stored},
+		"stored and virtual":   {stored, virtual},
+		"two expressions":      {stored, other},
+	} {
+		if pair[0].Equal(pair[1]) {
+			t.Errorf("two columns differing as %s compare equal", name)
+		}
+
+		left := Snapshot{Tables: []Table{{Name: "t", Columns: []Column{pair[0]}}}}
+		right := Snapshot{Tables: []Table{{Name: "t", Columns: []Column{pair[1]}}}}
+		if Render(left) == Render(right) {
+			t.Errorf("two columns differing as %s render the same", name)
 		}
 	}
 }

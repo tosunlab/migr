@@ -24,12 +24,22 @@ func projected(column ir.Column) (schema.Column, string) {
 	}
 
 	return schema.Column{
-		Name:     column.Name,
-		Type:     typ,
-		Nullable: column.Nullable,
-		Default:  projectedDefault(column.Default),
-		Comment:  textOf(column.Comment),
+		Name:      column.Name,
+		Type:      typ,
+		Nullable:  column.Nullable,
+		Default:   projectedDefault(column.Default),
+		Comment:   textOf(column.Comment),
+		Generated: projectedGenerated(column.Generated),
 	}, ""
+}
+
+// projectedGenerated renders an operation's generated column as a snapshot holds one.
+func projectedGenerated(generated *ir.Generated) *schema.Generated {
+	if generated == nil {
+		return nil
+	}
+
+	return &schema.Generated{Expression: generated.Expression, Stored: generated.Storage == ir.StorageStored}
 }
 
 // projectedDefault renders an operation's default as a snapshot holds one, which is never engine SQL.
@@ -88,13 +98,21 @@ func (f *folder) dropColumn(at int32, op ir.DropColumn) {
 // SQLite and MySQL refuse the drop -- and no projection can say which. One that does not spell the
 // column cannot use it, and the operation folds as it would without it.
 
-// spelledBy refuses a column drop or rename an index's engine SQL spells, naming the index it would have to guess about.
+// spelledBy refuses a column drop or rename engine SQL on its table spells, naming the index or generated column it would have to guess about.
 func spelledBy(table schema.Table, column string) string {
 	for _, index := range table.Indexes {
 		if index.Spelled(column) {
 			return fmt.Sprintf("index %q spells column %q in its expression or predicate, which "+
 				"is engine SQL this projection cannot rewrite: drop the index first and add it back "+
 				"after", index.Name, column)
+		}
+	}
+
+	for _, other := range table.Columns {
+		if other.Name != column && other.Generated != nil && schema.Spells(other.Generated.Expression, column) {
+			return fmt.Sprintf("generated column %q spells column %q in its expression, which is "+
+				"engine SQL this projection cannot rewrite: drop the generated column first and add "+
+				"it back after", other.Name, column)
 		}
 	}
 

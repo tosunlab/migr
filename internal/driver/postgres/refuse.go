@@ -69,11 +69,30 @@ func checkColumn(c ir.Column) string {
 		return problem
 	}
 
+	if problem := checkGenerated(field, c.Generated); problem != "" {
+		return problem
+	}
+
 	if c.Comment != nil {
 		return checkVerbatim(field+" comment", *c.Comment)
 	}
 
 	return ""
+}
+
+// checkGenerated reports a generated column PostgreSQL cannot carry: a virtual one, or an unsendable expression.
+func checkGenerated(field string, g *ir.Generated) string {
+	if g == nil {
+		return ""
+	}
+
+	if g.Storage == ir.StorageVirtual {
+		return fmt.Sprintf("%s is a VIRTUAL generated column, which PostgreSQL has no form of "+
+			"before 18: this server keeps a generated value with the row (STORED) only -- declare "+
+			"it stored, or compute the value in the application", field)
+	}
+
+	return checkVerbatim(field+" generation expression", g.Expression)
 }
 
 // checkType reports why PostgreSQL cannot carry a logical type, and nothing when it can.

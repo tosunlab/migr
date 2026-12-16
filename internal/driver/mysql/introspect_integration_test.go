@@ -439,7 +439,6 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 			says string
 		}{
 			{"column:id", "AUTO_INCREMENT"},
-			{"column:gen", "generated"},
 			{"column:shouty", "collation"},
 			{"index:idx_prefix", "prefix"},
 			{"index:idx_desc", "descending order"},
@@ -462,6 +461,12 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 			t.Log("Every text column on this engine has a collation, inherited from the table, so")
 			t.Log("marking all of them would make a varchar column compare unequal to the same")
 			t.Log("column on another engine for a reason nobody declared.")
+		}
+
+		if gen := columnIn(t, read, "gen"); gen.Generated == nil || !gen.Generated.Stored ||
+			gen.Beyond != nil {
+			t.Errorf("a stored generated column read back as %+v, want it generated and stored "+
+				"and no longer marked beyond", gen)
 		}
 	})
 }

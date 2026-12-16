@@ -37,6 +37,20 @@ export interface Default {
   function?: Fn;
 }
 
+/** Storage is where a generated column's value is kept: with the row, or computed on every read. */
+export type Storage = "stored" | "virtual";
+
+/** STORAGES lists the two storages a generated column has, in the order docs/ir.md states them. */
+export const STORAGES = ["stored", "virtual"] as const satisfies readonly Storage[];
+
+/** Generated is how a column's value is computed: engine SQL, and where it is kept. */
+export interface Generated {
+  /** The engine SQL the value is computed by, embedded verbatim. */
+  expression: string;
+  /** Where the value is kept, stored with the row or computed on every read. */
+  storage: Storage;
+}
+
 /** Column is one column of a table, named with a logical type rather than a native one. */
 export interface Column {
   /** The column's name, which is passed through exactly as written. */
@@ -49,6 +63,8 @@ export interface Column {
   default?: Default;
   /** The column's comment, omitted when it has none and never empty. */
   comment?: string;
+  /** How the column's value is computed, omitted when the column holds its own value. */
+  generated?: Generated;
 }
 
 /** literal returns a default holding the given constant, which the IR always carries as a string. */

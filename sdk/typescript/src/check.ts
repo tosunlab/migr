@@ -9,8 +9,8 @@
 // expression is valid SQL, and whether the table exists are §9.2's -- the validator's and the
 // capability model's, against a real schema.
 
-import type { Action, Column, Default } from "./column.ts";
-import { ACTIONS, FUNCTIONS } from "./column.ts";
+import type { Action, Column, Default, Generated } from "./column.ts";
+import { ACTIONS, FUNCTIONS, STORAGES } from "./column.ts";
 import type { ColumnState, IndexDef, IndexKey, TableDef } from "./define.ts";
 import { OperationError } from "./error.ts";
 import type { Operation } from "./operation.ts";
@@ -302,7 +302,29 @@ function checkColumn(column: Column): void {
     requireName("type", column.type);
     checkDefault(column.default);
     checkComment("comment", column.comment);
+    checkGenerated(column.generated);
+
+    if (column.generated !== undefined && column.default !== undefined) {
+      throw new OperationError("a generated column computes its value, so it takes no default");
+    }
   });
+}
+
+/** checkGenerated reports a generated column naming no expression, or an unknown storage. */
+function checkGenerated(generated: Generated | undefined): void {
+  if (generated === undefined) {
+    return;
+  }
+
+  if (generated.expression.trim() === "") {
+    throw new OperationError("generated.expression is required");
+  }
+
+  if (!STORAGES.includes(generated.storage)) {
+    throw new OperationError(
+      `generated.storage ${JSON.stringify(generated.storage)} is neither "stored" nor "virtual"`,
+    );
+  }
 }
 
 /** checkDefault reports a default that names no value, or names two. */

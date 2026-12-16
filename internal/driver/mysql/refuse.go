@@ -183,7 +183,20 @@ func checkColumn(c ir.Column) string {
 		return problem
 	}
 
-	return checkCommentText(c.Comment)
+	if problem := checkCommentText(c.Comment); problem != "" {
+		return problem
+	}
+
+	return checkGenerated(field, c.Generated)
+}
+
+// checkGenerated reports a generation expression MySQL cannot carry, which is one holding a NUL byte.
+func checkGenerated(field string, generated *ir.Generated) string {
+	if generated == nil {
+		return ""
+	}
+
+	return checkVerbatim(field+" generation expression", generated.Expression)
 }
 
 // checkType reports why MySQL cannot carry a logical type, and nothing when it can.

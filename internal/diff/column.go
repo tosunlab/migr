@@ -21,6 +21,21 @@ import (
 //	type       only when it changes, because ir.AlterColumn.Destructive() keys on its presence, so
 //	           restating an unchanged one would make every column change need permitting
 
+// No operation changes what a column computes, or turns a written column into a computed one: engines
+// alter a generated column only by dropping and re-adding it, and this differ's order adds a column
+// before it drops one, so a column of one name cannot be replaced within a single list.
+
+// generatedChange reports a change to whether, what or where a column is generated, which no operation makes.
+func generatedChange(before, after schema.Column) string {
+	if before.Generated.Equal(after.Generated) {
+		return ""
+	}
+
+	return "what the column computes, or whether and where it is generated, changes, and no " +
+		"operation alters that in place: drop the column and add it back as it should be, in a " +
+		"migration of its own"
+}
+
 // alterColumn emits what one matched column differs by, and refuses the attributes it cannot answer.
 func (d *differ) alterColumn(table string, before, after schema.Column) {
 	subject := qualified(table, after.Name)
@@ -31,10 +46,23 @@ func (d *differ) alterColumn(table string, before, after schema.Column) {
 		return
 	}
 
+	if problem := generatedChange(before, after); problem != "" {
+		d.refuse(ir.KindAlterColumn, subject, problem)
+
+		return
+	}
+
 	op := ir.AlterColumn{Table: table, Column: after.Name, From: &ir.ColumnState{}}
 
 	changed := d.stateChanges(&op, subject, before, after)
 	if !changed {
+		return
+	}
+
+	if after.Generated != nil {
+		d.refuse(ir.KindAlterColumn, subject, "it is a generated column, which no engine alters in "+
+			"place: drop it and add it back as it should be, in a migration of its own")
+
 		return
 	}
 

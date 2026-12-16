@@ -1,0 +1,1 @@
+-- migr:unsupported add_column: column "email_lower" is a VIRTUAL generated column, which PostgreSQL has no form of before 18: this server keeps a generated value with the row (STORED) only -- declare it stored, or compute the value in the application
