@@ -1,0 +1,1 @@
+-- migr:unsupported alter_sequence: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from

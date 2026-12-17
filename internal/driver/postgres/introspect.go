@@ -147,6 +147,60 @@ func (c *pgConn) Introspect(ctx context.Context) (*schema.Snapshot, error) {
 	return snapshot, nil
 }
 
+// readSequences reads every stand-alone sequence of the namespace back as the model holds it.
+func (c *pgConn) readSequences(ctx context.Context) ([]schema.Sequence, error) {
+	rows, err := c.probe(ctx, sequenceQuery)
+	if err != nil {
+		return nil, err
+	}
+
+	var sequences []schema.Sequence
+
+	for rows.Next() {
+		var (
+			name, typ                           string
+			start, increment, minv, maxv, cache int64
+			cycle                               bool
+		)
+
+		if err := rows.Scan(&name, &start, &increment, &minv, &maxv, &cache, &cycle, &typ); err != nil {
+			return nil, c.failedProbe("the sequences", err)
+		}
+
+		sequences = append(sequences, sequenceOf(name, start, increment, minv, maxv, cache, cycle, typ))
+	}
+
+	return sequences, c.finished(rows, "the sequences")
+}
+
+// sequenceOf reads one catalog row back as a sequence, opening the bound the engine holds at its extreme.
+func sequenceOf(name string, start, increment, minv, maxv, cache int64, cycle bool, typ string,
+) schema.Sequence {
+	def := schema.SequenceDef{
+		Start: &start, Increment: &increment, Min: &minv, Max: &maxv, Cache: &cache, Cycle: cycle,
+	}
+
+	if def.Ascending() && maxv == math.MaxInt64 {
+		def.Max = nil
+	}
+
+	if !def.Ascending() && minv == math.MinInt64 {
+		def.Min = nil
+	}
+
+	return schema.Sequence{Name: name, SequenceDef: def, Beyond: sequenceBeyond(typ)}
+}
+
+// sequenceBeyond marks a sequence that counts in a type narrower than the int64 every operation here creates.
+func sequenceBeyond(typ string) *schema.Unrepresented {
+	if typ == "bigint" {
+		return nil
+	}
+
+	return &schema.Unrepresented{Detail: "PostgreSQL counts it in " + typ + ", narrower than the " +
+		"int64 every sequence this operation set creates"}
+}
+
 // relation is one named thing in the namespace, which is a table, a view, or something marked.
 type relation struct {
 	// kind is the relkind the catalog records, which decides whether it is a table or a view.
