@@ -24,6 +24,7 @@ import type {
   ForeignKeyDef,
   IndexDef,
   IndexKey,
+  SequenceDef,
   TableDef,
   ViewDef,
 } from "./define.ts";
@@ -272,6 +273,33 @@ export interface SetComment {
   from?: CommentDef;
 }
 
+/** CreateSequence creates a stand-alone sequence, an attribute left out taking its neutral default. */
+export interface CreateSequence extends SequenceDef {
+  op: "create_sequence";
+  /** The sequence's own name. */
+  sequence: string;
+}
+
+/** DropSequence removes a stand-alone sequence, and with it the value it had reached. */
+export interface DropSequence {
+  op: "drop_sequence";
+  /** The sequence's own name. */
+  sequence: string;
+  /** How it counted, without which the drop cannot be undone. */
+  from?: SequenceDef;
+}
+
+/** AlterSequence restates how a sequence counts, leaving the value it has reached where it is. */
+export interface AlterSequence {
+  op: "alter_sequence";
+  /** The sequence's own name. */
+  sequence: string;
+  /** How the sequence is to count from now on, stated in full. */
+  set: SequenceDef;
+  /** How it counted before, without which the alter cannot be undone. */
+  from?: SequenceDef;
+}
+
 /** Raw is the driver-scoped escape hatch: SQL run verbatim against the engine it names. */
 export interface Raw {
   op: "raw";
@@ -363,6 +391,9 @@ export type Operation =
   | CreateView
   | DropView
   | SetComment
+  | CreateSequence
+  | DropSequence
+  | AlterSequence
   | Raw
   | DataCopy
   | DataBackfill
@@ -382,6 +413,8 @@ export interface Member {
   readonly whenAbsent?: unknown;
   /** Whether the document says this member is omitted when empty as well as when unset. */
   readonly omitEmpty?: boolean;
+  /** Whether the member is an int64 that travels as a canonical decimal string (docs/ir.md §3.5). */
+  readonly int64?: boolean;
 }
 
 /** Shape is one object's members, in the order docs/ir.md lists them. */
@@ -466,6 +499,16 @@ const COPY_COLUMN: Shape = [req("from"), req("to")];
 /** COMMENT_DEF is the comment a set_comment replaced, as {} where there was none. */
 const COMMENT_DEF: Shape = [opt("comment")];
 
+/** SEQUENCE_DEF is how a sequence counts, each bound an int64 that travels as a decimal string. */
+const SEQUENCE_DEF: Shape = [
+  opt("start", undefined, { int64: true }),
+  opt("increment", undefined, { int64: true }),
+  opt("min", undefined, { int64: true }),
+  opt("max", undefined, { int64: true }),
+  opt("cache", undefined, { int64: true }),
+  opt("cycle", undefined, EMPTY),
+];
+
 /** SHAPES holds every operation's members, in the order docs/ir.md §7.3 lists them. */
 export const SHAPES: Readonly<Record<Kind, Shape>> = {
   create_table: [
@@ -526,6 +569,9 @@ export const SHAPES: Readonly<Record<Kind, Shape>> = {
     opt("comment"),
     opt("from", COMMENT_DEF),
   ],
+  create_sequence: [req("sequence"), ...SEQUENCE_DEF],
+  drop_sequence: [req("sequence"), opt("from", SEQUENCE_DEF)],
+  alter_sequence: [req("sequence"), req("set", SEQUENCE_DEF), opt("from", SEQUENCE_DEF)],
   raw: [req("driver"), req("sql"), opt("no_transaction", undefined, EMPTY)],
   data_copy: [req("from"), req("to"), req("columns", COPY_COLUMN, { list: true })],
   data_backfill: [req("table"), req("column"), req("type"), req("value", DEFAULT)],
@@ -625,8 +671,53 @@ function omitted(held: unknown, member: Member): boolean {
   return held === "" || held === false || (Array.isArray(held) && held.length === 0);
 }
 
+/** INT64_MIN and INT64_MAX bound the int64 a sequence attribute travels as (docs/ir.md §3.5). */
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX = 2n ** 63n - 1n;
+
+/** int64String renders an int64 attribute as the canonical decimal string the wire carries. */
+function int64String(held: unknown): string {
+  const value = typeof held === "bigint" ? held : asSafeInteger(held);
+
+  if (value < INT64_MIN || value > INT64_MAX) {
+    throw new OperationError(`${value} does not fit in a 64-bit integer`);
+  }
+
+  return value.toString();
+}
+
+/** asSafeInteger refuses a number that is not a safe integer, since it cannot hold a large int64. */
+function asSafeInteger(held: unknown): bigint {
+  if (typeof held !== "number" || !Number.isSafeInteger(held)) {
+    throw new OperationError(`${JSON.stringify(held)} is not an integer a sequence can count by`);
+  }
+
+  return BigInt(held);
+}
+
+/** int64Value reads a canonical decimal string back into the bigint a sequence attribute is. */
+function int64Value(held: unknown, path: string): bigint {
+  if (typeof held !== "string" || !/^(0|-?[1-9][0-9]*)$/.test(held)) {
+    throw new OperationError(
+      `${path} is not a canonical decimal integer: ${JSON.stringify(held)}`,
+    );
+  }
+
+  const value = BigInt(held);
+
+  if (value < INT64_MIN || value > INT64_MAX) {
+    throw new OperationError(`${path} does not fit in a 64-bit integer`);
+  }
+
+  return value;
+}
+
 /** converted renders one member's value, recursing into the shape it declares. */
 function converted(held: unknown, member: Member): unknown {
+  if (member.int64 === true) {
+    return int64String(held);
+  }
+
   if (member.of === undefined) {
     return held;
   }
@@ -675,9 +766,17 @@ function read(
   for (const member of shape) {
     const held = members[member.name];
 
-    if (held !== undefined) {
-      built[member.name] = restored(held, member, `${path}.${member.name}`);
+    if (held === undefined) {
+      if (member.required && member.whenAbsent === undefined) {
+        throw new OperationError(
+          `${path} states no ${JSON.stringify(member.name)}, which this operation requires`,
+        );
+      }
+
+      continue;
     }
+
+    built[member.name] = restored(held, member, `${path}.${member.name}`);
   }
 
   return built;
@@ -685,6 +784,10 @@ function read(
 
 /** restored reads one member's value, recursing into the shape it declares. */
 function restored(held: unknown, member: Member, path: string): unknown {
+  if (member.int64 === true) {
+    return int64Value(held, path);
+  }
+
   if (member.of === undefined) {
     return held;
   }

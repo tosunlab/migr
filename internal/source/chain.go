@@ -49,6 +49,11 @@ type Literal string
 
 func (Literal) isArg() {}
 
+// Int is an int64 a sequence counts by, which each language writes as the wide integer literal it has.
+type Int int64
+
+func (Int) isArg() {}
+
 // Comment is a recorded comment, which a from-definition carries as a pointer each language spells its way.
 type Comment string
 
@@ -115,6 +120,8 @@ const (
 	ShapeIndexDef Shape = "index_def"
 	// ShapeGenerated is a column's recorded generation: its expression and its storage.
 	ShapeGenerated Shape = "generated"
+	// ShapeSequenceDef is how a stand-alone sequence counts, as a create states it and a drop or alter records it.
+	ShapeSequenceDef Shape = "sequence_def"
 )
 
 // ErrNotRenderable marks an operation no language writes, which is the one the IR has no builder for.

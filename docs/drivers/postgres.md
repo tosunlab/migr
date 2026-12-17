@@ -113,6 +113,28 @@ one for each `enum(…)` column, owns it on the column's behalf, and drops it wi
   behind. That is harmless, because a new type never reuses a taken name. `migr diff` always
   records `from`.
 
+## Sequences
+
+migr creates, alters and drops **stand-alone** sequences — the named counters a namespace holds
+beside its tables. Column counters (a `serial` column's sequence, an identity column's sequence) are
+owned by their column and are not reported as stand-alone sequences; that column is already marked
+unrepresentable.
+
+- **Every attribute is spelled out.** `CREATE SEQUENCE` and `ALTER SEQUENCE` state the increment,
+  both bounds, the start, the cache and the cycle, each from its neutral default (increment 1, cache
+  1, cycle off, and the bound a direction counts away from left open as `NO MINVALUE` / `NO
+  MAXVALUE`). Nothing is left to the engine's own defaults. Every sequence is created `AS bigint`.
+- **`ALTER SEQUENCE` restates the definition and never restarts it**: the value the sequence has
+  reached stays where it is. If the new bounds exclude that value, PostgreSQL refuses the alter
+  itself (error `22023`), so migr adds no refusal of its own — the server's error surfaces.
+- **`DROP SEQUENCE` never cascades.** If a column default still draws on the sequence, PostgreSQL's
+  error surfaces rather than the dependent being dropped.
+- **A sequence that counts in a type narrower than `bigint`** (one your own SQL created `AS
+  smallint`, say) reads back with its bounds and a marker: migr creates every sequence as `bigint`.
+- **Lock impact (measured on 16 and 17):** `create_sequence` is `lock_free`; `alter_sequence` and
+  `drop_sequence` are `brief_exclusive` — each takes a lock on the sequence that a concurrent
+  `nextval` waits on for a metadata moment and no table is touched.
+
 ## What it costs: capabilities and lock impact
 
 *Declared cost* is the driver's verdict for the operation. *Cost as migr runs it* is what a session

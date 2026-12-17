@@ -91,7 +91,8 @@ func (s Suite) Run(t *testing.T) {
 	}
 
 	r := &run{s: s, budget: budget, ty: ty, reached: map[ir.Kind]bool{},
-		n: names{main: s.Prefix + "_m", side: s.Prefix + "_s", other: s.Prefix + "_o"}}
+		n: names{main: s.Prefix + "_m", side: s.Prefix + "_s", other: s.Prefix + "_o",
+			counter: s.Prefix + "_c"}}
 
 	r.prepare(t)
 
@@ -176,7 +177,7 @@ func (r *run) prepare(t *testing.T) {
 		t.Fatalf("seeding %s with %d rows: %v", r.n.main, r.s.seeded(), err)
 	}
 
-	load := startLoad(ctx, r.s.Load, r.n.main, r.s.seeded(), sinceEpoch)
+	load := startLoad(ctx, r.s.Load, worked{table: r.n.main, rows: r.s.seeded()}, sinceEpoch)
 
 	time.Sleep(settle)
 
@@ -235,9 +236,9 @@ func (r *run) create(t *testing.T, conn driver.Conn, op ir.Operation) {
 	}
 }
 
-// leftovers are every table a case can leave, which it drops before it starts and after it ends.
+// leftovers are every table or sequence a case can leave, which it drops before it starts and after it ends.
 func (r *run) leftovers(historyTable string, change migration.Migration) []string {
-	return []string{r.n.side, r.n.other, historyTable, history.ShadowTable(historyTable),
+	return []string{r.n.side, r.n.other, r.n.counter, historyTable, history.ShadowTable(historyTable),
 		history.ProgressTable(historyTable), history.ReleaseTable(historyTable),
 		engine.ShadowName(r.n.side, change.Version), engine.RetiredName(r.n.side, change.Version)}
 }
@@ -290,8 +291,8 @@ func (r *run) runCase(t *testing.T, sc scenario) {
 		}
 	}
 
-	if len(src.setup) > 0 {
-		r.setUp(t, conn, opts)
+	if len(src.setup) > 0 && !r.setUp(t, conn, opts, sc, src) {
+		return
 	}
 
 	if !r.measure(t, conn, opts, sc, ir.Up) {
@@ -418,8 +419,8 @@ func (r *run) staged(sc scenario) staged {
 	return src
 }
 
-// setUp applies a case's setup migration, unmeasured.
-func (r *run) setUp(t *testing.T, conn driver.Conn, opts engine.Options) {
+// setUp applies a case's setup migration, unmeasured, reporting false where the server refuses what the setup creates.
+func (r *run) setUp(t *testing.T, conn driver.Conn, opts engine.Options, sc scenario, src staged) bool {
 	t.Helper()
 
 	setup, err := migration.Parse(setupFile)
@@ -428,9 +429,24 @@ func (r *run) setUp(t *testing.T, conn driver.Conn, opts engine.Options) {
 	}
 
 	opts.Scope = engine.To(setup.Version)
-	if _, err := engine.Apply(t.Context(), conn, opts); err != nil {
+
+	_, err = engine.Apply(t.Context(), conn, opts)
+	if errors.Is(err, engine.ErrUnsupported) {
+		for _, op := range append(slices.Clone(src.setup), src.change...) {
+			r.reach([]ir.Kind{op.Kind()})
+		}
+
+		t.Logf("%s: the compiler refuses its setup on %s (%v), so the change has nothing to act on, which is honest",
+			sc.name, r.s.Driver.Name(), err)
+
+		return false
+	}
+
+	if err != nil {
 		t.Fatalf("applying the setup: %v", err)
 	}
+
+	return true
 }
 
 // drop drops what a case leaves, on a context that outlives a failed test.
@@ -503,7 +519,12 @@ func (r *run) underLoad(t *testing.T, sc scenario, dir ir.Direction, conn driver
 		rows = SideRows
 	}
 
-	load := startLoad(t.Context(), r.s.Load, sc.loaded(r.n), rows, sinceEpoch)
+	w := worked{table: sc.loaded(r.n), rows: rows}
+	if sc.drawn {
+		w.drawn = r.n.counter
+	}
+
+	load := startLoad(t.Context(), r.s.Load, w, sinceEpoch)
 
 	time.Sleep(warmUp)
 

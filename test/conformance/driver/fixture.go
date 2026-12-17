@@ -80,7 +80,30 @@ func (s Snapshot) comments() ir.Operations {
 
 // fixture is the schema every driver must read back as the same snapshot.
 func (s Snapshot) fixture(t *testing.T) ir.Operations {
-	return append(s.structure(t), s.comments()...)
+	return append(append(s.structure(t), s.comments()...), s.sequences()...)
+}
+
+// counting is how the fixture's sequence counts: every attribute stated, none at its default.
+var counting = ir.SequenceDef{Start: new(int64(1000)), Increment: new(int64(5)), Min: new(int64(10)),
+	Max: new(int64(999999)), Cache: new(int64(20)), Cycle: true}
+
+// sequence is the fixture's stand-alone sequence.
+func (s Snapshot) sequence() ir.CreateSequence {
+	return ir.CreateSequence{Sequence: s.named("seq"), SequenceDef: counting}
+}
+
+// sequencesHeld reports whether this driver declares it keeps stand-alone sequences, which decides whether the fixture creates one.
+func (s Snapshot) sequencesHeld() bool {
+	return s.Conn.Capabilities().Resolve(s.sequence()).Allowed()
+}
+
+// sequences is the fixture's sequence, where the engine holds one.
+func (s Snapshot) sequences() ir.Operations {
+	if !s.sequencesHeld() {
+		return nil
+	}
+
+	return ir.Operations{s.sequence()}
 }
 
 // structure is the fixture's tables, keys, indexes and references, which every engine holds.
@@ -127,6 +150,11 @@ func (s Snapshot) childColumns(t *testing.T) []ir.Column {
 // expected is the snapshot every driver must read the fixture back as, column types normalized.
 func (s Snapshot) expected(t *testing.T) schema.Snapshot {
 	held := s.expectedStructure(t)
+
+	if s.sequencesHeld() {
+		held.Sequences = []schema.Sequence{{Name: s.named("seq"), SequenceDef: counting}}
+	}
+
 	if !s.commentsHeld() {
 		return held
 	}

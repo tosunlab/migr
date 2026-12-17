@@ -128,6 +128,33 @@ It takes no default, and no migration can write into it or alter it in place: ch
 it and adding it back. PostgreSQL 16 and 17 have no virtual generated columns, and adding a stored one
 rewrites the table on PostgreSQL, MySQL and SQLite, which its lock verdict says.
 
+## Sequences
+
+A stand-alone sequence is a named counter your application draws numbers from, such as invoice
+numbers:
+
+```go
+func (CountInvoices) Up(ctx context.Context, s *migr.Schema) error {
+	return s.Sequence("invoice_numbers").
+		Create(migr.SequenceDef{Start: migr.Count(1000), Cache: migr.Count(20)}).
+		Apply(ctx)
+}
+
+func (StepInvoices) Up(ctx context.Context, s *migr.Schema) error {
+	return s.Sequence("invoice_numbers").
+		Alter(migr.SequenceDef{Start: migr.Count(1000), Increment: migr.Count(10), Cache: migr.Count(20)}).
+		Was(migr.SequenceDef{Start: migr.Count(1000), Cache: migr.Count(20)}).
+		Apply(ctx)
+}
+```
+
+An attribute you leave out takes migr's own default, the same on every database: it counts up by 1
+from 1, caches 1 value, and fails rather than wrapping past its last value. `Alter` states the
+whole new definition rather than a change to it, and never moves the value the sequence has
+reached. `Drop().Was(...)` records the definition so the drop can be undone, which starts the
+counter over. PostgreSQL and MariaDB hold sequences; MySQL and SQLite have none and refuse all three
+operations with the reason.
+
 ## The down
 
 There are three ways a migration can be undone, and it uses exactly one of them:

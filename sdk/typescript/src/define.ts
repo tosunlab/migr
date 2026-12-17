@@ -76,6 +76,22 @@ export interface CommentDef {
   comment?: string;
 }
 
+/** SequenceDef is how a sequence counts, every absent attribute taking its neutral default. */
+export interface SequenceDef {
+  /** The first value it hands out, absent for min ascending and max descending. */
+  start?: bigint;
+  /** The step between values, absent for 1 and never 0. */
+  increment?: bigint;
+  /** The lowest value, absent for 1 ascending and for the engine's lowest descending. */
+  min?: bigint;
+  /** The highest value, absent for the engine's highest ascending and for -1 descending. */
+  max?: bigint;
+  /** How many values a session reserves at once, absent for 1. */
+  cache?: bigint;
+  /** Whether it wraps past the last value to the first rather than failing. */
+  cycle?: boolean;
+}
+
 /** ColumnState is what a column looked like before an alter_column changed it. */
 export interface ColumnState {
   /** The prior logical type, absent when the alteration left the type alone. */

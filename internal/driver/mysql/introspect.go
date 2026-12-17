@@ -86,6 +86,7 @@ const (
 	constraintKey    = "FOREIGN KEY"
 	descendingOrder  = "D"
 	notEnforced      = "NO"
+	sequenceType     = "SEQUENCE"
 )
 
 // Introspect reads this session's own database back, less the table migr records its own runs in.
@@ -119,6 +120,8 @@ type catalog struct {
 	checks map[string][]schema.Check
 	// indexes are each table's indexes, less the ones a constraint already stands for.
 	indexes map[string]*carried
+	// sequences are the stand-alone counters the database holds beside its tables, MariaDB's alone.
+	sequences []schema.Sequence
 }
 
 // tableRow is one row of the relation probe, which is a base table or a view.
@@ -162,24 +165,29 @@ func (c *mysqlConn) readCatalog(ctx context.Context) (*catalog, error) {
 		return nil, err
 	}
 
-	read.indexes, err = c.readIndexes(ctx, read.keys)
+	if read.indexes, err = c.readIndexes(ctx, read.keys); err != nil {
+		return nil, err
+	}
+
+	read.sequences, err = c.readSequences(ctx, read.tables)
 
 	return read, err
 }
 
 // assemble joins what the probes answered into one snapshot, in the order names sort.
 func (r *catalog) assemble() *schema.Snapshot {
-	snapshot := &schema.Snapshot{}
+	snapshot := &schema.Snapshot{Sequences: r.sequences}
 
 	for _, found := range r.tables {
-		if found.kind != baseTable {
+		switch found.kind {
+		case baseTable:
+			snapshot.Tables = append(snapshot.Tables, r.tableOf(found))
+		case sequenceType:
+			continue
+		default:
 			snapshot.Views = append(snapshot.Views,
 				schema.View{Name: found.name, Query: r.views[found.name]})
-
-			continue
 		}
-
-		snapshot.Tables = append(snapshot.Tables, r.tableOf(found))
 	}
 
 	return snapshot

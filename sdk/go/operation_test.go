@@ -194,6 +194,22 @@ var refusals = map[Kind][]refused{
 			Table: "users", From: &CommentDef{Comment: pointerTo("")},
 		}, says: "is empty"},
 	},
+	KindCreateSequence: {
+		{why: "a required field is empty", op: CreateSequence{}, says: "sequence is required"},
+		{why: "an increment of zero never moves", op: CreateSequence{Sequence: "s",
+			SequenceDef: SequenceDef{Increment: Count(0)}}, says: "never moves"},
+	},
+	KindDropSequence: {
+		{why: "a required field is empty", op: DropSequence{}, says: "sequence is required"},
+		{why: "the recorded definition cannot count", op: DropSequence{Sequence: "s",
+			From: &SequenceDef{Min: Count(10), Max: Count(1)}}, says: "not below"},
+	},
+	KindAlterSequence: {
+		{why: "a required field is empty", op: AlterSequence{}, says: "sequence is required"},
+		{why: "set counts exactly as from", op: AlterSequence{Sequence: "s",
+			Set: SequenceDef{Start: Count(5)}, From: &SequenceDef{Start: Count(5)}},
+			says: "nothing to alter"},
+	},
 	KindDataCopy: {
 		{why: "a table is copied into itself", op: DataCopy{From: "a", To: "a",
 			Columns: []CopyColumn{{From: "id", To: "id"}}}, says: "into itself"},

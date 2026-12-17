@@ -171,6 +171,25 @@ func fixtures(t *testing.T) []fixture {
 				`"from":{}}`,
 		},
 		{
+			kind: KindCreateSequence,
+			op: CreateSequence{Sequence: "invoice_numbers", SequenceDef: SequenceDef{
+				Start: new(int64(1000)), Increment: new(int64(5)), Max: new(int64(999999)),
+				Cache: new(int64(20)), Cycle: true}},
+			json: `{"op":"create_sequence","sequence":"invoice_numbers","start":"1000","increment":"5",` +
+				`"max":"999999","cache":"20","cycle":true}`,
+		},
+		{
+			kind: KindDropSequence,
+			op:   DropSequence{Sequence: "invoice_numbers", From: &SequenceDef{Start: new(int64(1000))}},
+			json: `{"op":"drop_sequence","sequence":"invoice_numbers","from":{"start":"1000"}}`,
+		},
+		{
+			kind: KindAlterSequence,
+			op: AlterSequence{Sequence: "invoice_numbers", Set: SequenceDef{Increment: new(int64(10))},
+				From: &SequenceDef{}},
+			json: `{"op":"alter_sequence","sequence":"invoice_numbers","set":{"increment":"10"},"from":{}}`,
+		},
+		{
 			kind: KindRaw,
 			op:   Raw{Driver: "postgres", SQL: "CREATE EXTENSION IF NOT EXISTS pgcrypto"},
 			json: `{"op":"raw","driver":"postgres","sql":"CREATE EXTENSION IF NOT EXISTS pgcrypto"}`,
@@ -240,7 +259,7 @@ func TestEveryKindHasAFixture(t *testing.T) {
 		covered[f.kind] = true
 	}
 
-	const declared = 24
+	const declared = 27
 
 	if len(Kinds()) != declared {
 		t.Fatalf("the operation set has %d operations, Kinds() has %d", declared, len(Kinds()))

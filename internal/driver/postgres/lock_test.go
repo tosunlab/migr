@@ -234,6 +234,9 @@ func TestTheImpactTableIsWhatItSaysItIs(t *testing.T) {
 		ir.KindDataBackfill:   capability.TableRewrite,
 		ir.KindDataTransform:  capability.TableRewrite,
 		ir.KindSetComment:     capability.LockFree,
+		ir.KindCreateSequence: capability.LockFree,
+		ir.KindDropSequence:   capability.BriefExclusive,
+		ir.KindAlterSequence:  capability.BriefExclusive,
 	}
 
 	for _, op := range drivertest.Operations(Name) {

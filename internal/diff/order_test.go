@@ -112,10 +112,10 @@ func checkReversedOrder(t *testing.T, reversed ir.Operations) {
 	renamed := -1
 
 	for i, op := range reversed {
-		if op.Kind() == ir.KindSetComment {
+		if op.Kind() == ir.KindSetComment || op.Kind() == ir.KindAlterSequence {
 			if highest >= 0 || renamed >= 0 {
-				t.Errorf("operation %d puts a comment back after the rollback began changing what it names: %v",
-					i+1, kindsOf(reversed))
+				t.Errorf("operation %d (%s) is undone after the rollback began changing names: %v",
+					i+1, op.Kind(), kindsOf(reversed))
 			}
 
 			continue
@@ -144,6 +144,10 @@ func checkReversedOrder(t *testing.T, reversed ir.Operations) {
 
 // renamesAfter reports a reversed list speaking a name after the rename that was to restore it.
 func renamesAfter(rename, kind ir.Kind) bool {
+	if kind == ir.KindCreateSequence {
+		return false
+	}
+
 	if rename == ir.KindRenameTable {
 		return kind != ir.KindCreateView
 	}
@@ -225,8 +229,9 @@ func TestARenameComesBeforeEveryOperationThatSpeaksItsNewName(t *testing.T) {
 		rename ir.Kind
 		after  []ir.Kind
 	}{
-		{ir.KindRenameTable, []ir.Kind{ir.KindDropView}},
-		{ir.KindRenameColumn, []ir.Kind{ir.KindDropView, ir.KindRenameTable, ir.KindDropCheck, slotDropIndexText}},
+		{ir.KindRenameTable, []ir.Kind{ir.KindDropSequence, ir.KindDropView}},
+		{ir.KindRenameColumn, []ir.Kind{ir.KindDropSequence, ir.KindDropView, ir.KindRenameTable,
+			ir.KindDropCheck, slotDropIndexText}},
 	}
 
 	for _, one := range cases {
@@ -245,10 +250,11 @@ func TestARenameComesBeforeEveryOperationThatSpeaksItsNewName(t *testing.T) {
 		}
 	}
 
-	t.Log("Only three operations may precede a rename, and each records something a rename would")
+	t.Log("Only a few operations may precede a rename, and each records something a rename would")
 	t.Log("otherwise have moved out from under it: a dropped view's recorded body names the old")
 	t.Log("table, and a dropped check's expression or an engine-text index's key or predicate names")
 	t.Log("the old column. MySQL 8.0 also refuses to rename a column a check names (error 3959).")
+	t.Log("drop_sequence names no table or column at all, and frees a name before anything claims it.")
 }
 
 // representative returns one operation of a kind, carrying enough of a payload to be inverted.
@@ -259,6 +265,10 @@ func representative(t *testing.T, kind ir.Kind) (ir.Operation, bool) {
 	column := ir.Column{Name: "id", Type: parse(t, "int64")}
 
 	switch kind {
+	case ir.KindCreateSequence:
+		return ir.CreateSequence{Sequence: "s"}, true
+	case ir.KindDropSequence:
+		return ir.DropSequence{Sequence: "s", From: &ir.SequenceDef{}}, true
 	case ir.KindCreateTable:
 		return ir.CreateTable{Table: "t", Columns: []ir.Column{column}}, true
 	case ir.KindDropTable:

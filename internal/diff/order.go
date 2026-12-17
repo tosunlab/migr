@@ -65,8 +65,14 @@ func slotOf(op ir.Operation) ir.Kind {
 	return op.Kind()
 }
 
+// A stand-alone sequence shares the namespace tables and views live in, so drop_sequence opens the
+// core and create_sequence closes it: a name a dropped sequence held is free before any table or
+// view claims it, and a name a dropped or renamed table or view held is free before a sequence does.
+// The two sit at opposite ends, so the mirror survives.
+
 // core is every operation this differ emits that is not a rename, in the order it emits them.
 var core = []ir.Kind{
+	ir.KindDropSequence,
 	ir.KindDropView,
 	ir.KindDropCheck,
 	slotDropIndexText,
@@ -86,6 +92,7 @@ var core = []ir.Kind{
 	slotAddIndexText,
 	ir.KindAddCheck,
 	ir.KindCreateView,
+	ir.KindCreateSequence,
 }
 
 // The two renames are the one asymmetry in that mirror, and the asymmetry is the point rather than a
@@ -107,14 +114,18 @@ var core = []ir.Kind{
 // ir.ReverseAll puts it first coming back -- while each of those still exists under the name it
 // names, before the drops and the renames back that the rollback then performs.
 
+// alter_sequence is self-inverse and follows set_comment's rule for a simpler reason: the sequence it
+// restates exists on both sides of the diff, so nothing this differ emits creates, drops or renames
+// it, and it can go last forward and so first coming back.
+
 // order is every operation this differ emits, in the order it emits them.
 var order = slices.Concat(
-	core[:1],
+	core[:2],
 	[]ir.Kind{ir.KindRenameTable},
-	core[1:3],
+	core[2:4],
 	[]ir.Kind{ir.KindRenameColumn},
-	core[3:],
-	[]ir.Kind{ir.KindSetComment},
+	core[4:],
+	[]ir.Kind{ir.KindAlterSequence, ir.KindSetComment},
 )
 
 // neverEmitted names every operation this differ does not propose, and why it does not.

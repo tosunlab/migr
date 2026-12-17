@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -11,6 +12,19 @@ import (
 	"github.com/tosunlab/migr/internal/history"
 	"github.com/tosunlab/migr/internal/schema"
 )
+
+// sequenceQuery reads every stand-alone sequence of the namespace, less the ones a column owns and migr's own.
+const sequenceQuery = `
+SELECT c.relname, s.seqstart, s.seqincrement, s.seqmin, s.seqmax, s.seqcache, s.seqcycle,
+       format_type(s.seqtypid, NULL)
+  FROM pg_sequence s
+  JOIN pg_class c ON c.oid = s.seqrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = current_schema() AND c.relname NOT IN ($1, $2, $3, $4, $5, $6, $7, $8)
+   AND NOT EXISTS (SELECT 1 FROM pg_depend d
+                    WHERE d.objid = c.oid AND d.classid = 'pg_class'::regclass
+                      AND d.deptype IN ('a', 'i'))
+ ORDER BY c.relname`
 
 // The four probes one snapshot is built from, each over the namespace the session is pointed at.
 //
@@ -120,6 +134,10 @@ func (c *pgConn) Introspect(ctx context.Context) (*schema.Snapshot, error) {
 	}
 
 	snapshot := assemble(relations, columns, constraints, indexes)
+
+	if snapshot.Sequences, err = c.readSequences(ctx); err != nil {
+		return nil, err
+	}
 
 	if err := snapshot.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: this driver read a snapshot it cannot stand behind: %w",

@@ -104,6 +104,11 @@ func (s *Schema) View(name string) *View {
 	return &View{build: s.builder(fmt.Sprintf("view %q", name)), name: name}
 }
 
+// Sequence opens a change to a stand-alone sequence, which its own Apply emits.
+func (s *Schema) Sequence(name string) *Sequence {
+	return &Sequence{build: s.builder(fmt.Sprintf("sequence %q", name)), name: name}
+}
+
 // Raw opens raw statements addressed to one engine by name, which no other engine will run.
 func (s *Schema) Raw(driver, sql string) *Statements {
 	statements := &Statements{build: s.builder("raw statements")}

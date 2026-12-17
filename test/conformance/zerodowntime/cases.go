@@ -21,6 +21,8 @@ type names struct {
 	side string
 	// other is a second table a case creates or points at.
 	other string
+	// counter is the stand-alone sequence a case creates, restates or drops.
+	counter string
 }
 
 // types are the logical types the cases' columns are declared as.
@@ -63,6 +65,8 @@ type scenario struct {
 	unattended bool
 	// rewrittenOnly reports a case run only where the session performs its change as a safer sequence.
 	rewrittenOnly bool
+	// drawn reports a case whose writers draw from the counter sequence rather than writing rows.
+	drawn bool
 	// setup are the operations the case needs in place first, which are not measured.
 	setup func(n names, ty types) ir.Operations
 	// undo is the setup's authored down, nil where the engine derives it.
@@ -104,6 +108,11 @@ func tableOf(table string, ty types, keyed bool) ir.CreateTable {
 // one wraps a single operation as a case's change.
 func one(op ir.Operation) ir.Operations {
 	return ir.Operations{op}
+}
+
+// counted is the setup of a case that restates or drops the counter sequence: the counter, counting from 1.
+func counted(n names, _ types) ir.Operations {
+	return one(ir.CreateSequence{Sequence: n.counter})
 }
 
 // pointerTo returns a pointer to a copy of v, for the optional fields an operation's payload holds.
@@ -198,6 +207,17 @@ func schemaScenarios() []scenario {
 				ir.SetComment{Table: n.main, Comment: pointerTo("under load"), From: &ir.CommentDef{}},
 				ir.SetComment{Table: n.main, Column: "id", Comment: pointerTo("the key"), From: &ir.CommentDef{}},
 			}
+		}},
+		{name: "create_sequence", drawn: true, change: func(n names, _ types, _ Load, _ string) ir.Operations {
+			return one(ir.CreateSequence{Sequence: n.counter, SequenceDef: ir.SequenceDef{Start: pointerTo(int64(1000))}})
+		}},
+		{name: "alter_sequence", drawn: true, setup: counted, change: func(n names, _ types, _ Load, _ string) ir.Operations {
+			return one(ir.AlterSequence{Sequence: n.counter,
+				Set:  ir.SequenceDef{Increment: pointerTo(int64(2)), Cache: pointerTo(int64(5)), Cycle: true},
+				From: &ir.SequenceDef{}})
+		}},
+		{name: "drop_sequence", drawn: true, setup: counted, change: func(n names, _ types, _ Load, _ string) ir.Operations {
+			return one(ir.DropSequence{Sequence: n.counter, From: &ir.SequenceDef{}})
 		}},
 		{name: "raw", authored: true, change: func(_ names, _ types, l Load, driverName string) ir.Operations {
 			return one(ir.Raw{Driver: driverName, SQL: l.Raw()})

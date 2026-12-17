@@ -256,6 +256,32 @@ const chains: Record<Kind, Built> = {
       from: { comment: "the login" },
     },
   },
+  create_sequence: {
+    chain: (s) => s.sequence("invoice_numbers").create({ start: 1000n, cache: 20n }).apply(),
+    want: { op: "create_sequence", sequence: "invoice_numbers", start: 1000n, cache: 20n },
+  },
+  drop_sequence: {
+    chain: (s) => s.sequence("invoice_numbers").drop().was({ start: 1000n, cache: 20n }).apply(),
+    want: {
+      op: "drop_sequence",
+      sequence: "invoice_numbers",
+      from: { start: 1000n, cache: 20n },
+    },
+  },
+  alter_sequence: {
+    chain: (s) =>
+      s
+        .sequence("invoice_numbers")
+        .alter({ start: 1000n, increment: 10n, cache: 20n })
+        .was({ start: 1000n, cache: 20n })
+        .apply(),
+    want: {
+      op: "alter_sequence",
+      sequence: "invoice_numbers",
+      set: { start: 1000n, increment: 10n, cache: 20n },
+      from: { start: 1000n, cache: 20n },
+    },
+  },
   raw: {
     chain: (s) => s.raw("postgres", "CREATE EXTENSION pgcrypto").apply(),
     want: { op: "raw", driver: "postgres", sql: "CREATE EXTENSION pgcrypto" },

@@ -61,6 +61,9 @@ func everyOperation(t *testing.T) ir.Operations {
 		ir.CreateView{View: "active_users", Query: "SELECT id FROM users WHERE active"},
 		ir.DropView{View: "active_users"},
 		ir.SetComment{Table: "users", From: &ir.CommentDef{}},
+		ir.CreateSequence{Sequence: "invoice_numbers"},
+		ir.DropSequence{Sequence: "invoice_numbers"},
+		ir.AlterSequence{Sequence: "invoice_numbers", Set: ir.SequenceDef{Cycle: true}},
 		ir.Raw{Driver: "postgres", SQL: "CREATE EXTENSION IF NOT EXISTS pgcrypto"},
 		ir.DataCopy{From: "users", To: "users_new", Columns: []ir.CopyColumn{
 			{From: "id", To: "id"}}},

@@ -23,6 +23,7 @@ import type {
   ForeignKeyDef,
   IndexDef,
   IndexKey,
+  SequenceDef,
   TableDef,
   ViewDef,
 } from "./define.ts";
@@ -30,7 +31,9 @@ import type {
   AddForeignKey,
   AddIndex,
   AlterColumn,
+  AlterSequence,
   CopyColumn,
+  CreateSequence,
   CreateTable,
   CreateView,
   DropCheck,
@@ -38,6 +41,7 @@ import type {
   DropForeignKey,
   DropIndex,
   DropPrimaryKey,
+  DropSequence,
   DropTable,
   DropUnique,
   DropView,
@@ -262,6 +266,26 @@ export interface ViewChain {
 export interface ViewRecord extends ViewChain {
   /** Records the query the view was defined by; without it the change cannot be undone. */
   was(query: string): ViewChain;
+}
+
+/** SequenceChain is a change to a stand-alone sequence, built up and then applied in one call. */
+export interface SequenceChain {
+  /** The sequence these changes act on. */
+  readonly name: string;
+  /** Emits everything built against this sequence. */
+  apply(): Promise<void>;
+  /** Defines how the sequence counts, an attribute left out taking its neutral default. */
+  create(def: SequenceDef): SequenceChain;
+  /** Restates how the sequence counts, leaving the value it reached in place, which was makes reversible. */
+  alter(def: SequenceDef): SequenceRecord;
+  /** Removes the sequence, and with it the value it reached, which was makes reversible. */
+  drop(): SequenceRecord;
+}
+
+/** SequenceRecord is a sequence change that may record how the sequence counted before it. */
+export interface SequenceRecord extends SequenceChain {
+  /** Records how the sequence counted before this change; without it the change cannot be undone. */
+  was(prior: SequenceDef): SequenceChain;
 }
 
 /** Statements are raw statements addressed to one engine by name, the IR's escape hatch. */
@@ -733,6 +757,56 @@ function viewRecord(chain: ViewChain, record: (prior: ViewDef) => void): ViewRec
   const change: ViewRecord = extend(chain, {
     was: (query: string): ViewChain => {
       record({ query });
+
+      return chain;
+    },
+  });
+
+  return change;
+}
+
+/** sequenceChain opens a chain over a stand-alone sequence. */
+export function sequenceChain(build: Builder): SequenceChain {
+  const chain: SequenceChain = {
+    get name(): string {
+      return build.name;
+    },
+    apply: () => build.apply(),
+    create: (def: SequenceDef) => {
+      const op: CreateSequence = { op: "create_sequence", sequence: build.name, ...def };
+      build.add(op);
+
+      return chain;
+    },
+    alter: (def: SequenceDef) => {
+      const op: AlterSequence = { op: "alter_sequence", sequence: build.name, set: def };
+      build.add(op);
+
+      return sequenceRecord(chain, (prior) => {
+        op.from = prior;
+      });
+    },
+    drop: () => {
+      const op: DropSequence = { op: "drop_sequence", sequence: build.name };
+      build.add(op);
+
+      return sequenceRecord(chain, (prior) => {
+        op.from = prior;
+      });
+    },
+  };
+
+  return chain;
+}
+
+/** sequenceRecord returns a sequence change that may record how it counted before. */
+function sequenceRecord(
+  chain: SequenceChain,
+  record: (prior: SequenceDef) => void,
+): SequenceRecord {
+  const change: SequenceRecord = extend(chain, {
+    was: (prior: SequenceDef): SequenceChain => {
+      record(prior);
 
       return chain;
     },

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -112,16 +113,19 @@ func (zdLoad) Raw() string {
 	return "SELECT 1"
 }
 
-// Drop drops each named view or table where it exists, and the enum types migr owned on their behalf.
-func (l zdLoad) Drop(ctx context.Context, tables ...string) error {
-	for _, table := range tables {
-		if err := l.pool.exec(ctx, "DROP VIEW IF EXISTS "+quote(table)+" CASCADE"); err != nil &&
-			!zdHasCode(err, "42809") {
-			return err
-		}
+// Draw takes the next value of a sequence, so a writer exercises it while a migration changes it.
+func (l zdLoad) Draw(ctx context.Context, sequence string) error {
+	return l.pool.exec(ctx, "SELECT nextval($1)", sequence)
+}
 
-		if err := l.pool.exec(ctx, "DROP TABLE IF EXISTS "+quote(table)+" CASCADE"); err != nil {
-			return err
+// Drop drops each named view, table or stand-alone sequence where it exists, and the enum types migr owned.
+func (l zdLoad) Drop(ctx context.Context, tables ...string) error {
+	for _, name := range tables {
+		for _, kind := range []string{"VIEW", "SEQUENCE", "TABLE"} {
+			if err := l.pool.exec(ctx, "DROP "+kind+" IF EXISTS "+quote(name)+" CASCADE"); err != nil &&
+				!zdHasCode(err, "42809") {
+				return err
+			}
 		}
 	}
 
@@ -154,9 +158,17 @@ func (l zdLoad) Sum(ctx context.Context, table string) (int64, error) {
 	return sum, err
 }
 
-// Gone reports a query that named a table or column that is no longer there.
+// Gone reports a query that named a table, column or sequence that is no longer there.
 func (zdLoad) Gone(err error) bool {
-	return zdHasCode(err, "42P01") || zdHasCode(err, "42703")
+	return zdHasCode(err, "42P01") || zdHasCode(err, "42703") || droppedMidQuery(err)
+}
+
+// droppedMidQuery reports a sequence (or relation) dropped between a draw resolving its name and opening it.
+func droppedMidQuery(err error) bool {
+	var server *pgconn.PgError
+
+	return errors.As(err, &server) && server.Code == "XX000" &&
+		strings.Contains(server.Message, "could not open relation")
 }
 
 // zdHasCode reports a server error carrying one SQLSTATE.

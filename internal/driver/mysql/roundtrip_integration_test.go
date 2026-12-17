@@ -31,6 +31,8 @@ type fixture struct {
 	view string
 	// expressionIndex reports whether this server builds a functional index, which only MySQL does.
 	expressionIndex bool
+	// sequences reports whether this server holds stand-alone sequences, which only MariaDB does.
+	sequences bool
 }
 
 // newFixture names what this test will create and removes whatever a previous run left behind.
@@ -48,6 +50,7 @@ func newFixture(t *testing.T, c *mysqlConn) fixture {
 
 	f.expressionIndex = c.Capabilities().Resolve(ir.AddIndex{Table: f.orders,
 		Name: f.named(expressionIndexSuffix), Keys: expressionIndexKeys()}).Allowed()
+	f.sequences = c.Capabilities().Resolve(ir.CreateSequence{Sequence: f.named("s")}).Allowed()
 
 	dropLater(t, c, f.owned()...)
 	drop(t.Context(), c, f.owned()...)
@@ -65,7 +68,7 @@ func expressionIndexKeys() []ir.IndexKey {
 
 // owned lists this fixture's objects dependents first, since users cannot be dropped before orders.
 func (f fixture) owned() []string {
-	return []string{f.view, f.orders, f.archive, f.users}
+	return []string{f.view, f.orders, f.archive, f.users, f.named("s")}
 }
 
 // named renders one of this fixture's constraint or index names, which MySQL keeps 64 characters of.
@@ -112,6 +115,12 @@ func (f fixture) scoped(c *mysqlConn, held schema.Snapshot) schema.Snapshot {
 	for _, view := range held.Views {
 		if strings.HasPrefix(view.Name, stored) {
 			kept.Views = append(kept.Views, view)
+		}
+	}
+
+	for _, sequence := range held.Sequences {
+		if strings.HasPrefix(sequence.Name, stored) {
+			kept.Sequences = append(kept.Sequences, sequence)
 		}
 	}
 
@@ -330,7 +339,23 @@ func droppedScript(t *testing.T, f fixture) ir.Operations {
 func script(t *testing.T, f fixture) ir.Operations {
 	t.Helper()
 
-	return append(buildScript(t, f), teardownScript(t, f)...)
+	return append(append(buildScript(t, f), teardownScript(t, f)...), sequenceScript(f)...)
+}
+
+// sequenceScript creates, restates and drops a stand-alone sequence, where this server holds them.
+func sequenceScript(f fixture) ir.Operations {
+	if !f.sequences {
+		return nil
+	}
+
+	created := ir.SequenceDef{Start: new(int64(1000)), Increment: new(int64(5)), Min: new(int64(10))}
+	restated := ir.SequenceDef{Start: new(int64(1000)), Increment: new(int64(10)), Min: new(int64(10))}
+
+	return ir.Operations{
+		ir.CreateSequence{Sequence: f.named("s"), SequenceDef: created},
+		ir.AlterSequence{Sequence: f.named("s"), Set: restated, From: &created},
+		ir.DropSequence{Sequence: f.named("s"), From: &restated},
+	}
 }
 
 // usersColumns is the referenced table whose id carries a comment the create_table renders inline.
@@ -508,7 +533,7 @@ func TestEveryOperationRestoresTheSchemaItChanged(t *testing.T) {
 		f := newFixture(t, c)
 
 		ops := script(t, f)
-		checkCoverage(t, ops)
+		checkCoverage(t, ops, f.sequences)
 
 		for i, op := range ops {
 			name := fmt.Sprintf("%02d_%s", i+1, op.Kind())
@@ -556,10 +581,10 @@ func roundTrip(t *testing.T, c *mysqlConn, f fixture, op ir.Operation) {
 }
 
 // checkCoverage holds the fixture to the operation set the IR declares, not to the one it offers.
-func checkCoverage(t *testing.T, ops ir.Operations) {
+func checkCoverage(t *testing.T, ops ir.Operations, sequences bool) {
 	t.Helper()
 
-	for _, kind := range uncovered(ops) {
+	for _, kind := range uncovered(ops, sequences) {
 		t.Errorf("nothing in the fixture is a %s, so nothing proves it rolls back", kind)
 	}
 
@@ -567,13 +592,13 @@ func checkCoverage(t *testing.T, ops ir.Operations) {
 }
 
 // uncovered returns the operations the IR declares that a fixture leaves untested, the inverseless excepted.
-func uncovered(ops ir.Operations) []ir.Kind {
+func uncovered(ops ir.Operations, sequences bool) []ir.Kind {
 	covered := kindsOf(ops)
 
 	var missing []ir.Kind
 
 	for _, kind := range ir.Kinds() {
-		if covered[kind] || inverseless(kind) {
+		if covered[kind] || inverseless(kind) || (!sequences && isSequenceKind(kind)) {
 			continue
 		}
 
@@ -581,6 +606,12 @@ func uncovered(ops ir.Operations) []ir.Kind {
 	}
 
 	return missing
+}
+
+// isSequenceKind reports a sequence operation, which only a server that holds sequences covers.
+func isSequenceKind(kind ir.Kind) bool {
+	return kind == ir.KindCreateSequence || kind == ir.KindAlterSequence ||
+		kind == ir.KindDropSequence
 }
 
 // kindsOf reports which operations a fixture holds, whatever order it holds them in.
@@ -620,7 +651,7 @@ func checkEveryOmissionHasNoInverse(t *testing.T, covered map[ir.Kind]bool) {
 }
 
 func TestTheCoverageCheckWouldNoticeAMissingOperation(t *testing.T) {
-	missing := uncovered(ir.Operations{})
+	missing := uncovered(ir.Operations{}, true)
 
 	if want := len(ir.Kinds()) - 1 - len(ir.DataKinds()); len(missing) != want {
 		t.Errorf("an empty fixture leaves %d operations untested, want %d", len(missing), want)

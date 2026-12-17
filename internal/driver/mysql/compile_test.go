@@ -221,9 +221,10 @@ func TestEveryOperationCompilesAndOnlyTheColumnChangeNeedsADatabase(t *testing.T
 
 		switch {
 		case errors.Is(err, driver.ErrNeedsSession):
-			if kind != ir.KindAlterColumn && kind != ir.KindSetComment {
-				t.Errorf("%s asks for a database, and only alter_column and a column set_comment have to",
-					kind)
+			if kind != ir.KindAlterColumn && kind != ir.KindSetComment &&
+				kind != ir.KindCreateSequence && kind != ir.KindAlterSequence {
+				t.Errorf("%s asks for a database, and only alter_column, a column set_comment and a "+
+					"sequence create or alter have to", kind)
 			}
 
 			emulated++
@@ -237,9 +238,9 @@ func TestEveryOperationCompilesAndOnlyTheColumnChangeNeedsADatabase(t *testing.T
 		}
 	}
 
-	if compiled != len(ir.Kinds())-2 || emulated != 2 {
-		t.Errorf("%d compiled and %d need a database, want %d and 2", compiled, emulated,
-			len(ir.Kinds())-2)
+	if compiled != len(ir.Kinds())-4 || emulated != 4 {
+		t.Errorf("%d compiled and %d need a database, want %d and 4", compiled, emulated,
+			len(ir.Kinds())-4)
 	}
 
 	t.Log("Coverage is derived from ir.Kinds(), so a twenty-first operation fails this the day it is")

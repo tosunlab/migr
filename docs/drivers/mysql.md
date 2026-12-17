@@ -92,6 +92,45 @@ read holds the migration too, rather than letting it run unpaced.
 - **On MariaDB, `RESTRICT` reads back as `no_action`**: the server reports `RESTRICT` for a clause
   that was never written.
 
+## Sequences
+
+Stand-alone sequences are MariaDB's; MySQL has none, so `create_sequence`, `alter_sequence` and
+`drop_sequence` are refused there with a reason (an `AUTO_INCREMENT` column or a one-row counter
+table is the MySQL way). The verdict follows the server flavour read at `Open`. Because `create_sequence`
+and `alter_sequence` spell their definition against the session they resolve to `emulated`; a
+`drop_sequence` names only the sequence and compiles directly, so it is `native` on MariaDB.
+
+On MariaDB:
+
+- **Every attribute is spelled explicitly.** A bare `CREATE SEQUENCE` on MariaDB caches 1000 and
+  leaves `MAXVALUE` at the engine's own; the neutral defaults are increment 1, cache 1, ascending min
+  1 and max `9223372036854775806`, descending min `-9223372036854775807` and max -1. A definition
+  left to the engine would not read back equal to the same sequence on another engine, so the driver
+  writes `START WITH ... INCREMENT BY ... MINVALUE ... MAXVALUE ... CACHE ... NOCYCLE` in full.
+- **`alter_sequence` restates the whole definition and never `RESTART`s.** `ALTER SEQUENCE ... START
+  WITH` sets the start a later `RESTART` would use and does not move the value the sequence has
+  reached: measured, a sequence drawn to 4 and then altered to `START WITH 500` hands out 4 next. If
+  an alter's new bounds exclude the value already reached, the alter succeeds and the next `NEXTVAL`
+  fails with error 4084 ("Sequence has run out") — the engine's own honest signal.
+- **`drop_sequence` does not cascade, and MariaDB does not refuse it.** A column default drawing from
+  the sequence is left dangling: the drop succeeds silently, and the next insert that would draw from
+  it fails with error 1146 (`Table ... doesn't exist`), measured on 11.4.
+- **Definitions MariaDB cannot hold are refused, not left to fail midway** (DDL there is not
+  transactional). Measured on 11.4: any attribute at int64's floor (`-9223372036854775808`) is a 1064
+  parse error; a maximum at int64's ceiling (`9223372036854775807`, which only a descending maximum
+  reaches, since an ascending one folds to absent) and a cache and increment whose reserved batch
+  overflows int64 (the server holds it only while `cache < (int64's ceiling - |increment|) /
+  |increment|`) are 4085. A bound stated at MariaDB's *own* extreme (`9223372036854775806` ascending
+  max, `-9223372036854775807` descending min) is refused too: the server reports its own extreme as
+  no bound at all, so a stated one never reads back — leave it out and the driver spells it for an
+  unbounded sequence.
+- **Introspection** reads each `TABLE_TYPE='SEQUENCE'` object's attributes from the sequence itself.
+  A sequence never appears among the tables. An ascending sequence at the engine's highest reads back
+  with no max, a descending one at the lowest with no min, so the bare and descending definitions read
+  back equal to what was written. A `NOCACHE` sequence (cache 0) and a zero-increment one (which draws
+  with `auto_increment_increment` at run time) are marked unrepresentable, the operation set spelling
+  neither a cache below one nor a step of zero.
+
 ## What it costs: capabilities and lock impact
 
 ### MySQL 8.0

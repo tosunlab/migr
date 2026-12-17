@@ -15,12 +15,14 @@ type Load interface {
 	Read(ctx context.Context, table string, key int64) error
 	// Write updates one row's n by its key, a column no case changes.
 	Write(ctx context.Context, table string, key int64) error
+	// Draw takes the next value of a stand-alone sequence, as an application numbering its invoices does.
+	Draw(ctx context.Context, sequence string) error
 	// View is the body of a view selecting id and n from a table.
 	View(table string) string
 	// Raw is a statement that changes nothing, for the raw case.
 	Raw() string
-	// Drop drops every table named, each only where it exists.
-	Drop(ctx context.Context, tables ...string) error
+	// Drop drops every table or stand-alone sequence named, each only where it exists.
+	Drop(ctx context.Context, names ...string) error
 	// Gone reports an error a query met because the table or column it names no longer exists.
 	Gone(err error) bool
 	// Sum returns the sum of a table's n, which every committed write raises by one.
@@ -78,14 +80,24 @@ type running struct {
 	wg   sync.WaitGroup
 }
 
-// startLoad begins eight readers and eight writers on a table's rows, each on its own sequence of keys.
-func startLoad(ctx context.Context, load Load, table string, rows int, clock func() time.Duration) *running {
+// worked is what the load's clients work: a table's rows, and the sequence its writers draw from instead where one is named.
+type worked struct {
+	// table is the table the readers read, and the writers write where no sequence is named.
+	table string
+	// rows is how many rows the table holds, keyed 1..rows.
+	rows int
+	// drawn is the sequence the writers draw from, empty where they write rows.
+	drawn string
+}
+
+// startLoad begins eight readers and eight writers, each on its own sequence of keys.
+func startLoad(ctx context.Context, load Load, w worked, clock func() time.Duration) *running {
 	ctx, stop := context.WithCancel(ctx)
 	r := &running{clock: clock, flying: map[int]sample{}, stop: stop}
 
 	for client := range readers + writers {
 		r.wg.Go(func() {
-			r.client(ctx, load, table, rows, client)
+			r.client(ctx, load, w, client)
 		})
 	}
 
@@ -93,14 +105,14 @@ func startLoad(ctx context.Context, load Load, table string, rows int, clock fun
 }
 
 // client sends one query after another until the load stops, recording each, and never cancels one it sent.
-func (r *running) client(ctx context.Context, load Load, table string, rows, client int) {
+func (r *running) client(ctx context.Context, load Load, w worked, client int) {
 	for step := 0; ctx.Err() == nil; step++ {
-		key := keyOf(client, step, rows)
-		query, send := r.queryOf(load, table, client, key)
+		key := keyOf(client, step, w.rows)
+		query, send := r.queryOf(load, w, client, key)
 
 		r.begin(client, query)
 		err := send(context.WithoutCancel(ctx))
-		r.end(client, client >= readers && err == nil)
+		r.end(client, client >= readers && w.drawn == "" && err == nil)
 
 		if err != nil && ctx.Err() == nil && !load.Gone(err) {
 			r.fail(fmt.Errorf("%s: %w", query, err))
@@ -115,16 +127,21 @@ func (r *running) client(ctx context.Context, load Load, table string, rows, cli
 	}
 }
 
-// queryOf returns a client's next query: a read for the first eight clients, a write for the rest.
-func (r *running) queryOf(load Load, table string, client int, key int64) (string, func(context.Context) error) {
-	if client < readers {
-		return fmt.Sprintf("a read of %s by key %d", table, key), func(ctx context.Context) error {
-			return load.Read(ctx, table, key)
+// queryOf returns a client's next query: a read for the first eight clients, a write or a draw for the rest.
+func (r *running) queryOf(load Load, w worked, client int, key int64) (string, func(context.Context) error) {
+	switch {
+	case client < readers:
+		return fmt.Sprintf("a read of %s by key %d", w.table, key), func(ctx context.Context) error {
+			return load.Read(ctx, w.table, key)
 		}
-	}
-
-	return fmt.Sprintf("a write of %s by key %d", table, key), func(ctx context.Context) error {
-		return load.Write(ctx, table, key)
+	case w.drawn != "":
+		return "a draw from " + w.drawn, func(ctx context.Context) error {
+			return load.Draw(ctx, w.drawn)
+		}
+	default:
+		return fmt.Sprintf("a write of %s by key %d", w.table, key), func(ctx context.Context) error {
+			return load.Write(ctx, w.table, key)
+		}
 	}
 }
 

@@ -129,6 +129,10 @@ func (f serverFacts) lockImpact(op ir.Operation) capability.LockImpact {
 		return capability.LongExclusive
 	case ir.DataBackfill, ir.DataTransform:
 		return capability.TableRewrite
+	case ir.CreateSequence:
+		return capability.LockFree
+	case ir.AlterSequence, ir.DropSequence:
+		return capability.BriefExclusive
 	default:
 		return capability.LockUnknown
 	}

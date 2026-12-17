@@ -22,6 +22,9 @@ export type Kind =
   | "create_view"
   | "drop_view"
   | "set_comment"
+  | "create_sequence"
+  | "drop_sequence"
+  | "alter_sequence"
   | "raw"
   | "data_copy"
   | "data_backfill"
@@ -49,6 +52,9 @@ const KINDS = [
   "create_view",
   "drop_view",
   "set_comment",
+  "create_sequence",
+  "drop_sequence",
+  "alter_sequence",
   "raw",
   "data_copy",
   "data_backfill",
@@ -59,7 +65,12 @@ const KINDS = [
 const DATA_KINDS: readonly Kind[] = ["data_copy", "data_backfill", "data_transform"];
 
 /** VERSION4_KINDS are the operations irVersion 4 added, each an object the earlier versions could not represent. */
-const VERSION4_KINDS: readonly Kind[] = ["set_comment"];
+const VERSION4_KINDS: readonly Kind[] = [
+  "set_comment",
+  "create_sequence",
+  "drop_sequence",
+  "alter_sequence",
+];
 
 /** since returns the irVersion that first carries a kind, which an engine must state to read it. */
 export function since(kind: Kind): number {

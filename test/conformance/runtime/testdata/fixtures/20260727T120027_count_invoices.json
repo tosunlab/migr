@@ -1,0 +1,10 @@
+{
+  "up": [
+    {"op":"create_sequence","sequence":"invoice_numbers","start":"1000","increment":"-5","min":"-100","max":"1000000","cache":"20","cycle":true},
+    {"op":"alter_sequence","sequence":"invoice_numbers","set":{"start":"1000","increment":"-10","min":"-100","max":"1000000","cache":"50","cycle":true},"from":{"start":"1000","increment":"-5","min":"-100","max":"1000000","cache":"20","cycle":true}}
+  ],
+  "down": [
+    {"op":"alter_sequence","sequence":"invoice_numbers","set":{"start":"1000","increment":"-5","min":"-100","max":"1000000","cache":"20","cycle":true},"from":{"start":"1000","increment":"-10","min":"-100","max":"1000000","cache":"50","cycle":true}},
+    {"op":"drop_sequence","sequence":"invoice_numbers","from":{"start":"1000","increment":"-5","min":"-100","max":"1000000","cache":"20","cycle":true}}
+  ]
+}

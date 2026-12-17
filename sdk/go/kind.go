@@ -27,6 +27,9 @@ const (
 	KindCreateView     Kind = "create_view"
 	KindDropView       Kind = "drop_view"
 	KindSetComment     Kind = "set_comment"
+	KindCreateSequence Kind = "create_sequence"
+	KindDropSequence   Kind = "drop_sequence"
+	KindAlterSequence  Kind = "alter_sequence"
 	KindRaw            Kind = "raw"
 	KindDataCopy       Kind = "data_copy"
 	KindDataBackfill   Kind = "data_backfill"
@@ -44,6 +47,7 @@ var kinds = []Kind{
 	KindAddPrimaryKey, KindDropPrimaryKey,
 	KindCreateView, KindDropView,
 	KindSetComment,
+	KindCreateSequence, KindDropSequence, KindAlterSequence,
 	KindRaw,
 	KindDataCopy, KindDataBackfill, KindDataTransform,
 }
@@ -52,7 +56,7 @@ var kinds = []Kind{
 var dataKinds = []Kind{KindDataCopy, KindDataBackfill, KindDataTransform}
 
 // version4Kinds are the operations irVersion 4 added, each an object the earlier versions recorded as unrepresentable.
-var version4Kinds = []Kind{KindSetComment}
+var version4Kinds = []Kind{KindSetComment, KindCreateSequence, KindDropSequence, KindAlterSequence}
 
 // Since returns the irVersion that first carries this kind, which an engine must state to read it.
 func (k Kind) Since() int {

@@ -1,4 +1,4 @@
-# migr Operation IR — `irVersion` 3
+# migr Operation IR — `irVersion` 4
 
 The neutral middle of `migr`. Language SDKs emit it; database drivers consume it. Nothing else
 crosses that boundary.
@@ -74,13 +74,15 @@ An integer: `1`, `2`, `3` or `4`. Each is a **superset** of the one before it. V
 [`data_copy`](#data_copy), [`data_backfill`](#data_backfill) and
 [`data_transform`](#data_transform); version 3 added [`raw`](#raw)'s `no_transaction`; version 4
 added [`set_comment`](#set_comment), the `comment` a table or column carries, a column's
-`generated`, and [`add_index`](#add_index)'s `keys`, `where` and `unique`. So a consumer that reads
-4 reads every document 1, 2 or 3 can hold.
+`generated`, [`add_index`](#add_index)'s `keys`, `where` and `unique`, and the stand-alone sequence
+operations [`create_sequence`](#create_sequence), [`drop_sequence`](#drop_sequence) and
+[`alter_sequence`](#alter_sequence). So a consumer that reads 4 reads every document 1, 2 or 3 can
+hold.
 
 **A producer states the oldest version that carries every operation in the document**: `1` for a
 document of schema operations alone, `2` for one holding a data operation, `3` for one holding a
-`raw` that sets `no_transaction`, `4` for one holding `set_comment`, a comment, a generated column,
-or an index using `keys`, `where` or `unique`. A version is therefore a
+`raw` that sets `no_transaction`, `4` for one holding `set_comment`, a sequence operation, a comment,
+a generated column, or an index using `keys`, `where` or `unique`. A version is therefore a
 property of an operation's *fields* as well as of its kind. A version-1 document keeps its exact
 bytes, and an engine that reads only 1 keeps reading it. A document stating a version that does
 not carry one of its operations — `irVersion` 1 holding `data_copy`, or `2` holding
@@ -175,6 +177,12 @@ column's length and a decimal's precision travel inside the type string — `str
 That is not incidental. Go and JavaScript agree on many number renderings and not on all of them,
 and a single disagreement would break byte-identical output across SDKs. `irVersion` is the only
 number in the format, and it sits in the envelope, outside the hashed bytes.
+
+An integer that has to travel on its own — a [sequence's](#67-sequencedef) start, step, bounds and
+cache — is therefore a string holding its decimal: `"1000"`, `"-5"`. It is a 64-bit signed integer
+with exactly one spelling: no `+`, no leading zero, no `-0`, nothing outside the int64 range. Any
+other spelling is refused, so one definition has one encoding. A JavaScript number cannot hold
+every int64, which is a second reason the value is never a JSON number.
 
 ### 3.6 Absent, null, and empty
 
@@ -376,6 +384,7 @@ reason. See [§8](#8-reversal).
 | **ViewDef** | `query` (string) | `create_view`, `drop_view` |
 | **ColumnState** | `type`, `nullable`, `default`, `no_default` — all optional | `alter_column` |
 | **CommentDef** | `comment` (string, omitted where there was none) | `set_comment` |
+| **SequenceDef** | as [§6.7](#67-sequencedef) | `drop_sequence`, `alter_sequence` |
 
 `ColumnsDef` is shared by unique and primary key because both are literally a list of columns. That
 is type reuse, not two spellings of one fact. An index is more than its columns since `irVersion` 4,
@@ -406,6 +415,32 @@ The two never appear on the same operation, so the type is always determined by 
 
 ---
 
+### 6.7 SequenceDef
+
+How a stand-alone sequence counts. Every member is optional, and an absent one takes a **neutral
+default** that this format defines rather than one an engine picks. Engines disagree here — MariaDB
+caches 1000 values by default and PostgreSQL 1, and their highest bigint differs by one — so a
+driver spells every attribute out rather than leaving one to the engine.
+
+| Member | Type | Absent means |
+|---|---|---|
+| `start` | int64 string | the effective `min` counting up, the effective `max` counting down |
+| `increment` | int64 string | `"1"`. Never `"0"` |
+| `min` | int64 string | `"1"` counting up; the engine's lowest value counting down |
+| `max` | int64 string | the engine's highest value counting up; `"-1"` counting down |
+| `cache` | int64 string | `"1"`, the values a session reserves at once. At least `"1"` |
+| `cycle` | boolean | `false`: drawing past the last value fails rather than wrapping |
+
+A sequence counts down where `increment` is negative. `min` must be below `max` wherever both are
+known, and `start` must lie between them. A definition stating a member at its default and one
+leaving it out are the same definition: a snapshot compares them equal, and a diff proposes nothing
+between them. An ascending `max` of int64's highest value, or a descending `min` of its lowest, is
+the engine's own extreme and so the same as leaving it out. An engine whose extreme is narrower
+(MariaDB counts to one less) spells its own.
+
+Every sequence is created as a 64-bit one. One an engine holds of a narrower type is read as
+unrepresentable, and no operation is proposed for it.
+
 ## 7. The operation set
 
 ### 7.1 Summary
@@ -432,6 +467,9 @@ The two never appear on the same operation, so the type is always determined by 
 | [`create_view`](#create_view) | no | `drop_view`, or a restoring `create_view` | ViewDef |
 | [`drop_view`](#drop_view) | yes | `create_view` | ViewDef |
 | [`set_comment`](#set_comment) | no | itself, restoring `from` | CommentDef |
+| [`create_sequence`](#create_sequence) | no | `drop_sequence` | — |
+| [`drop_sequence`](#drop_sequence) | yes | `create_sequence` | SequenceDef |
+| [`alter_sequence`](#alter_sequence) | no | itself, restoring `from` | SequenceDef |
 | [`raw`](#raw) | yes | *none* | — |
 | [`data_copy`](#data_copy) | no | *none* | — |
 | [`data_backfill`](#data_backfill) | no | *none* | — |
@@ -439,15 +477,17 @@ The two never appear on the same operation, so the type is always determined by 
 
 Note that most drops are **not** destructive. Dropping an index, a unique constraint, a check, a
 foreign key, or a primary key removes a rule, not a row. Only `drop_table`, `drop_column`,
-`drop_view`, `raw` and `data_transform` can lose data — plus `alter_column` when it retypes, which
-makes six kinds an operator may permit by name. `data_copy` only inserts and `data_backfill` only
+`drop_view`, `drop_sequence`, `raw` and `data_transform` can lose data — plus `alter_column` when it
+retypes, which makes seven kinds an operator may permit by name. A dropped sequence loses the value
+it had reached, which no recorded definition brings back. `data_copy` only inserts and `data_backfill` only
 fills NULLs, so neither overwrites a value. `ir.DestructiveKinds()` is that list, and a test holds it to
 `Destructive()` over the whole fixture set so the two cannot disagree.
 
 > The set began at seventeen. `drop_unique`, `drop_check` and `drop_primary_key` were added because
 > without them adding one of those constraints could never be rolled back. `irVersion` 1's set is
 > twenty; version 2 added the three data operations, making twenty-three, version 3 added a
-> field to `raw` and no operation, and version 4 added `set_comment`, making twenty-four.
+> field to `raw` and no operation, and version 4 added `set_comment` and the three sequence
+> operations, making twenty-seven.
 
 ### 7.2 Conventions the format does not enforce
 
@@ -1107,6 +1147,91 @@ stores no comments, every such operation is `Unsupported` there with a reason, n
   "column": "email",
   "comment": "where receipts go",
   "from": {}
+}
+```
+
+---
+
+### `create_sequence`
+
+Creates a stand-alone sequence: a named counter an application draws values from. Carried from
+`irVersion` 4.
+
+- **Destructive:** no
+- **Inverse:** `drop_sequence`, recording this definition as its `from`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `sequence` | string | yes | |
+| `start`, `increment`, `min`, `max`, `cache`, `cycle` | [SequenceDef](#67-sequencedef) members | no | Inline, not nested. Each absent one takes its neutral default. |
+
+A sequence shares the namespace tables and views live in on every engine that holds one, so its
+name may not be one a table or view holds. Where an engine has no stand-alone sequence (MySQL,
+SQLite), all three sequence operations are `Unsupported` there with a reason.
+
+```json
+{
+  "op": "create_sequence",
+  "sequence": "invoice_numbers",
+  "start": "1000",
+  "cache": "20"
+}
+```
+
+---
+
+### `drop_sequence`
+
+Removes a stand-alone sequence, and with it the value it had reached.
+
+- **Destructive:** yes
+- **Inverse:** `create_sequence` rebuilt from `from`, which starts counting over. Irreversible
+  without it.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `sequence` | string | yes | |
+| `from` | [SequenceDef](#67-sequencedef) | no | How the sequence counted, as `{}` where every member was at its default. Required for reversal. |
+
+The reversal restores how the sequence counts and not where it had got to, as reversing a
+`drop_table` restores the table and not its rows. A drop never cascades. PostgreSQL refuses to drop
+a sequence a column default still draws from; MariaDB drops it, and the next write relying on that
+default fails.
+
+```json
+{
+  "op": "drop_sequence",
+  "sequence": "invoice_numbers",
+  "from": { "start": "1000", "cache": "20" }
+}
+```
+
+---
+
+### `alter_sequence`
+
+Restates how a stand-alone sequence counts, leaving the value it has reached where it is.
+
+- **Destructive:** no
+- **Inverse:** an `alter_sequence` setting `from` and recording `set`. Irreversible without `from`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `sequence` | string | yes | |
+| `set` | [SequenceDef](#67-sequencedef) | yes | The whole new definition, not a patch: a member left out takes its default. |
+| `from` | [SequenceDef](#67-sequencedef) | no | The definition this replaced. Required for reversal. |
+
+`set` states the whole definition so that an alter means one thing whatever it follows, and its
+inverse is the same operation with the two swapped. One whose `set` counts exactly as its `from`
+does is refused, since it changes nothing. Nothing here restarts the counter: `start` is the value
+a restart would go back to, and changing it does not move the value already reached.
+
+```json
+{
+  "op": "alter_sequence",
+  "sequence": "invoice_numbers",
+  "set": { "start": "1000", "increment": "10", "cache": "20" },
+  "from": { "start": "1000", "cache": "20" }
 }
 ```
 

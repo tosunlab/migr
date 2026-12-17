@@ -47,6 +47,12 @@ func chainOf(op ir.Operation) (Chain, error) {
 		return dropView(o), nil
 	case ir.SetComment:
 		return setComment(o), nil
+	case ir.CreateSequence:
+		return createSequence(o), nil
+	case ir.DropSequence:
+		return dropSequence(o), nil
+	case ir.AlterSequence:
+		return alterSequence(o), nil
 	case ir.Raw:
 		return Chain{}, ErrNotRenderable
 	case ir.DataCopy, ir.DataBackfill, ir.DataTransform:
@@ -402,6 +408,74 @@ func priorComment(held *ir.CommentDef) []Call {
 	}
 
 	return []Call{call("Was", Literal(*held.Comment))}
+}
+
+// A sequence is created, altered or dropped off its own name rather than a table's, and the prior
+// definition a drop or alter records is one payload both SDKs spell Was -- the shape a drop's from
+// and an alter's from share.
+
+// createSequence writes a sequence being created, stating how it counts inline.
+func createSequence(op ir.CreateSequence) Chain {
+	return sequence(op.Sequence, call("Create", sequenceDef(&op.SequenceDef)))
+}
+
+// dropSequence writes a sequence's removal, recording how it counted so its inverse rebuilds it.
+func dropSequence(op ir.DropSequence) Chain {
+	return sequence(op.Sequence, recorded([]Call{call("Drop")},
+		ShapeSequenceDef, sequenceDefFields(op.From), op.From != nil)...)
+}
+
+// alterSequence writes a sequence being restated, recording in full how it counted before.
+func alterSequence(op ir.AlterSequence) Chain {
+	return sequence(op.Sequence, recorded([]Call{call("Alter", sequenceDef(&op.Set))},
+		ShapeSequenceDef, sequenceDefFields(op.From), op.From != nil)...)
+}
+
+// sequence starts a chain from a stand-alone sequence, which belongs to no table.
+func sequence(name string, links ...Call) Chain {
+	return Chain{Root: Call{Method: "Sequence", Args: []Arg{Name(name)}}, Links: links}
+}
+
+// sequenceDef writes a sequence definition as the payload a create states and an alter sets.
+func sequenceDef(held *ir.SequenceDef) Record {
+	return Record{Shape: ShapeSequenceDef, Fields: sequenceDefFields(held)}
+}
+
+// sequenceDefFields writes how a sequence counts as its fields, each omitted where it takes its default.
+func sequenceDefFields(held *ir.SequenceDef) []Field {
+	if held == nil {
+		return nil
+	}
+
+	fields := attributeFields(held)
+
+	if held.Cycle {
+		fields = append(fields, Field{Member: "Cycle", Value: Flag(true)})
+	}
+
+	return fields
+}
+
+// attributeFields writes the five int64 attributes a sequence states, each omitted where it has none.
+func attributeFields(held *ir.SequenceDef) []Field {
+	var fields []Field
+
+	for _, attribute := range []struct {
+		member string
+		value  *int64
+	}{
+		{"Start", held.Start},
+		{"Increment", held.Increment},
+		{"Min", held.Min},
+		{"Max", held.Max},
+		{"Cache", held.Cache},
+	} {
+		if attribute.value != nil {
+			fields = append(fields, Field{Member: attribute.member, Value: Int(*attribute.value)})
+		}
+	}
+
+	return fields
 }
 
 // defaultArg writes a default as the one of the two things it is: a literal, or a neutral function.

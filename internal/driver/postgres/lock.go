@@ -18,6 +18,12 @@ const storageImpact = capability.LongExclusive
 // rawImpact is permanent rather than pending: the framework cannot know what a raw statement does.
 const rawImpact = capability.LockUnknown
 
+// sequenceWriteImpact is what ALTER SEQUENCE and DROP SEQUENCE cost: a lock on the sequence a nextval waits on, held for a metadata moment.
+//
+// Measured on 16 and 17: ALTER took ShareRowExclusiveLock on the sequence and DROP AccessExclusiveLock, each of which
+// a concurrent nextval blocked on and resumed the instant the statement ended; neither touched any table.
+const sequenceWriteImpact = capability.BriefExclusive
+
 // commentImpact is lock_free: COMMENT ON takes ShareUpdateExclusiveLock, which conflicts with no
 // reader (AccessShareLock) or writer (RowExclusiveLock), so clients doing DML never wait on it.
 //
@@ -31,6 +37,10 @@ func (f serverFacts) lockImpact(op ir.Operation) capability.LockImpact {
 	switch o := op.(type) {
 	case ir.CreateTable:
 		return capability.LockFree
+	case ir.CreateSequence:
+		return capability.LockFree
+	case ir.AlterSequence, ir.DropSequence:
+		return sequenceWriteImpact
 	case ir.SetComment:
 		return commentImpact
 	case ir.CreateView:

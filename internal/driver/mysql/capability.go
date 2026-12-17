@@ -152,15 +152,26 @@ func (f serverFacts) verdict(op ir.Operation) capability.Verdict {
 
 // emulationStrategy names how this driver carries out an operation it compiles against the database.
 func emulationStrategy(op ir.Operation) string {
-	if _, ok := op.(ir.AddIndex); ok {
+	switch op.(type) {
+	case ir.AddIndex:
 		return functionalIndexStrategy
+	case ir.CreateSequence, ir.AlterSequence:
+		return sequenceStrategy
+	default:
+		return redefineStrategy
 	}
-
-	return redefineStrategy
 }
 
 // checkServer reports what this server will not do, by its release and by how it is configured.
 func (f serverFacts) checkServer(op ir.Operation) string {
+	if isSequence(op) && f.version.variant != MariaDB {
+		return mysqlNoSequencesReason
+	}
+
+	if problem := checkMariaSequence(op); problem != "" {
+		return problem
+	}
+
 	if problem := f.version.checkVersion(op); problem != "" {
 		return problem
 	}

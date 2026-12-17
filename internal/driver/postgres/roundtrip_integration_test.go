@@ -104,7 +104,24 @@ func buildScript(t *testing.T) ir.Operations {
 		ir.SetComment{Table: ordersTable, Comment: new("probe orders, o'clock"),
 			From: &ir.CommentDef{Comment: new("probe orders")}},
 		ir.SetComment{Table: ordersTable, Column: renamedColumn, Comment: new("renamed"), From: &ir.CommentDef{}},
+		ir.CreateSequence{Sequence: probeSequence, SequenceDef: initialSequence()},
+		ir.AlterSequence{Sequence: probeSequence, Set: alteredSequence(),
+			From: probePointer(initialSequence())},
 	}
+}
+
+// probeSequence is the stand-alone sequence the fixture creates, alters and drops.
+const probeSequence = "migr_probe_seq"
+
+// initialSequence is how the sequence counts when it is created.
+func initialSequence() ir.SequenceDef {
+	return ir.SequenceDef{Start: new(int64(1000)), Increment: new(int64(5)),
+		Max: new(int64(999999)), Cache: new(int64(20)), Cycle: true}
+}
+
+// alteredSequence is how the sequence counts after the fixture restates it.
+func alteredSequence() ir.SequenceDef {
+	return ir.SequenceDef{Increment: new(int64(10)), Min: new(int64(100))}
 }
 
 // teardownScript removes everything buildScript made, dependents first, each recording what it drops.
@@ -112,6 +129,7 @@ func teardownScript(t *testing.T) ir.Operations {
 	t.Helper()
 
 	return ir.Operations{
+		ir.DropSequence{Sequence: probeSequence, From: probePointer(alteredSequence())},
 		ir.DropView{View: probeView, From: &ir.ViewDef{Query: secondViewQuery}},
 		ir.DropForeignKey{
 			Table: ordersTable,
