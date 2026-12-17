@@ -267,6 +267,23 @@ func TestAnOperationNamingWhatIsNotThereIsRefusedRatherThanGuessedAt(t *testing.
 		{"a view that is already there and is not being replaced",
 			ir.CreateView{View: "seen", Query: "SELECT 1"},
 			"already holds a view of that name"},
+		{"a sequence that is already there",
+			ir.CreateSequence{Sequence: "counted"}, "already holds a sequence of that name"},
+		{"a sequence over a table's name",
+			ir.CreateSequence{Sequence: "things"}, "already holds a table of that name"},
+		{"a sequence over a view's name",
+			ir.CreateSequence{Sequence: "seen"}, "already holds a view of that name"},
+		{"a table over a sequence's name",
+			ir.CreateTable{Table: "counted", Columns: []ir.Column{{Name: "id", Type: logical(t, "int64")}}},
+			"holds a sequence of that name"},
+		{"a rename onto a sequence's name",
+			ir.RenameTable{From: "things", To: "counted"}, "holds a sequence of that name"},
+		{"a view over a sequence's name",
+			ir.CreateView{View: "counted", Query: "SELECT 1"}, "holds a sequence of that name"},
+		{"a sequence nothing created",
+			ir.DropSequence{Sequence: "ghosts"}, "holds no such sequence"},
+		{"a restated sequence nothing created",
+			ir.AlterSequence{Sequence: "ghosts", Set: ir.SequenceDef{Cycle: true}}, "holds no such sequence"},
 	}
 
 	for _, one := range cases {
@@ -384,6 +401,10 @@ func representative(t *testing.T, kind ir.Kind) (ir.Operation, bool) {
 		ir.KindDropView:       ir.DropView{View: "seen"},
 		ir.KindSetComment: ir.SetComment{Table: "things", Column: "code", Comment: new("the code"),
 			From: &ir.CommentDef{}},
+		ir.KindCreateSequence: ir.CreateSequence{Sequence: "fresh_numbers"},
+		ir.KindDropSequence:   ir.DropSequence{Sequence: "counted"},
+		ir.KindAlterSequence: ir.AlterSequence{Sequence: "counted",
+			Set: ir.SequenceDef{Increment: new(int64(2))}},
 		ir.KindRaw: ir.Raw{Driver: "sqlite", SQL: "ANALYZE"},
 		ir.KindDataCopy: ir.DataCopy{From: "things", To: "loose_things", Columns: []ir.CopyColumn{
 			{From: "id", To: "id"}, {From: "code", To: "tag"}}},
@@ -436,7 +457,8 @@ func foldable(t *testing.T) schema.Snapshot {
 				},
 			},
 		},
-		Views: []schema.View{{Name: "seen", Query: "SELECT 1"}},
+		Views:     []schema.View{{Name: "seen", Query: "SELECT 1"}},
+		Sequences: []schema.Sequence{{Name: "counted"}},
 	}
 }
 

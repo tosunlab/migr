@@ -214,6 +214,32 @@ var chains = map[Kind]built{
 			From: &CommentDef{Comment: pointerTo("the login")},
 		},
 	},
+	KindCreateSequence: {
+		chain: func(s *Schema) *builder {
+			return s.Sequence("invoice_numbers").
+				Create(SequenceDef{Start: Count(1000), Cache: Count(20)}).build
+		},
+		want: CreateSequence{Sequence: "invoice_numbers",
+			SequenceDef: SequenceDef{Start: Count(1000), Cache: Count(20)}},
+	},
+	KindDropSequence: {
+		chain: func(s *Schema) *builder {
+			return s.Sequence("invoice_numbers").
+				Drop().Was(SequenceDef{Start: Count(1000), Cache: Count(20)}).build
+		},
+		want: DropSequence{Sequence: "invoice_numbers",
+			From: &SequenceDef{Start: Count(1000), Cache: Count(20)}},
+	},
+	KindAlterSequence: {
+		chain: func(s *Schema) *builder {
+			return s.Sequence("invoice_numbers").
+				Alter(SequenceDef{Start: Count(1000), Increment: Count(10), Cache: Count(20)}).
+				Was(SequenceDef{Start: Count(1000), Cache: Count(20)}).build
+		},
+		want: AlterSequence{Sequence: "invoice_numbers",
+			Set:  SequenceDef{Start: Count(1000), Increment: Count(10), Cache: Count(20)},
+			From: &SequenceDef{Start: Count(1000), Cache: Count(20)}},
+	},
 	KindDataCopy: {
 		chain: func(s *Schema) *builder {
 			return s.Table("users").CopyInto("users_new",

@@ -141,6 +141,12 @@ func (s Snapshot) own(read *schema.Snapshot) schema.Snapshot {
 		}
 	}
 
+	for _, sequence := range read.Sequences {
+		if strings.HasPrefix(sequence.Name, s.Prefix) {
+			mine.Sequences = append(mine.Sequences, sequence)
+		}
+	}
+
 	return mine
 }
 
@@ -226,13 +232,20 @@ func (s Snapshot) statements(ctx context.Context, op ir.Operation) ([]driver.Sta
 // clear drops whatever the fixture leaves behind, so a server several runs share stays usable.
 func (s Snapshot) clear(ctx context.Context) {
 	for _, table := range []string{s.child(), s.parent()} {
-		stmts, err := s.Driver.Compile(ir.DropTable{Table: table})
-		if err != nil {
-			continue
-		}
+		s.dropQuietly(ctx, ir.DropTable{Table: table})
+	}
 
-		for _, stmt := range stmts {
-			_ = s.Conn.Exec(ctx, stmt)
-		}
+	s.dropQuietly(ctx, ir.DropSequence{Sequence: s.named("seq")})
+}
+
+// dropQuietly runs one drop where the driver compiles it, ignoring that there was nothing to drop.
+func (s Snapshot) dropQuietly(ctx context.Context, op ir.Operation) {
+	stmts, err := s.Driver.Compile(op)
+	if err != nil {
+		return
+	}
+
+	for _, stmt := range stmts {
+		_ = s.Conn.Exec(ctx, stmt)
 	}
 }

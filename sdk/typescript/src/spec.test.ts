@@ -98,10 +98,10 @@ function sections(): Section[] {
       return;
     }
 
-    const field = fieldRow(line, number);
+    const fields = fieldRows(line, number);
 
-    if (field !== undefined && current !== undefined) {
-      current.fields.push(field);
+    if (fields.length > 0 && current !== undefined) {
+      current.fields.push(...fields);
     }
   });
 
@@ -124,18 +124,20 @@ function operationHeading(line: string): string | undefined {
   return line.startsWith("### ") ? backticked(line.slice(4).trim()) : undefined;
 }
 
-/** fieldRow reports the member a field table names, when a line names one. */
-function fieldRow(line: string, number: number): Field | undefined {
+/** fieldRows reports the members a field table row names, one row standing for several inline members. */
+function fieldRows(line: string, number: number): Field[] {
   const cells = cellsOf(line);
   const required = cells[2]?.replaceAll("*", "").trim();
 
   if (required !== "yes" && required !== "no" && required?.startsWith("one of") !== true) {
-    return undefined;
+    return [];
   }
 
-  const name = backticked(cells[0] ?? "");
-
-  return name === undefined ? undefined : { name, required: required === "yes", line: number };
+  return allBackticked(cells[0] ?? "").map((name) => ({
+    name,
+    required: required === "yes",
+    line: number,
+  }));
 }
 
 /** cellsOf splits one markdown table row into its cells. */
@@ -297,9 +299,7 @@ test("the field tables are the members this copy declares, required column inclu
 });
 
 test("the shared Column structure is the one docs/ir.md §6.1 tabulates", () => {
-  const documented = runAfter("### 6.1 Column")
-    .map((line, at) => fieldRow(line, at))
-    .filter((field): field is Field => field !== undefined);
+  const documented = runAfter("### 6.1 Column").flatMap((line, at) => fieldRows(line, at));
 
   assert.ok(documented.length > 0, `${specPath} §6.1 tabulates no fields`);
 

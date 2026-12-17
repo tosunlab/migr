@@ -115,6 +115,12 @@ func Subject(op ir.Operation) string {
 		}
 
 		return qualified(o.Table, o.Column)
+	case ir.CreateSequence:
+		return o.Sequence
+	case ir.DropSequence:
+		return o.Sequence
+	case ir.AlterSequence:
+		return o.Sequence
 	case ir.Raw:
 		return firstLine(o.SQL)
 	case ir.DataCopy:
@@ -137,6 +143,9 @@ func detailOf(op ir.Operation) string {
 		return fmt.Sprintf("drops the column %q and every value in it", qualified(o.Table, o.Column))
 	case ir.DropView:
 		return fmt.Sprintf("drops the view %q", o.View)
+	case ir.DropSequence:
+		return fmt.Sprintf("drops the sequence %q and the value it has reached, which a recreate "+
+			"starts over", o.Sequence)
 	case ir.AlterColumn:
 		return describeRetype(o)
 	case ir.Raw:

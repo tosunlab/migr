@@ -30,6 +30,9 @@ const (
 	KindCreateView     Kind = "create_view"
 	KindDropView       Kind = "drop_view"
 	KindSetComment     Kind = "set_comment"
+	KindCreateSequence Kind = "create_sequence"
+	KindDropSequence   Kind = "drop_sequence"
+	KindAlterSequence  Kind = "alter_sequence"
 	KindRaw            Kind = "raw"
 	KindDataCopy       Kind = "data_copy"
 	KindDataBackfill   Kind = "data_backfill"
@@ -47,6 +50,7 @@ var kinds = []Kind{
 	KindAddPrimaryKey, KindDropPrimaryKey,
 	KindCreateView, KindDropView,
 	KindSetComment,
+	KindCreateSequence, KindDropSequence, KindAlterSequence,
 	KindRaw,
 	KindDataCopy, KindDataBackfill, KindDataTransform,
 }
@@ -55,7 +59,7 @@ var kinds = []Kind{
 var dataKinds = []Kind{KindDataCopy, KindDataBackfill, KindDataTransform}
 
 // version4Kinds are the operations irVersion 4 added, each an object the earlier versions recorded as unrepresentable.
-var version4Kinds = []Kind{KindSetComment}
+var version4Kinds = []Kind{KindSetComment, KindCreateSequence, KindDropSequence, KindAlterSequence}
 
 // DataKinds returns every operation that writes rows rather than schema, as a copy.
 func DataKinds() []Kind {
@@ -86,7 +90,8 @@ func Kinds() []Kind {
 // one, and a test holds this list to that method over the whole fixture set -- so a twenty-first
 // destructive operation fails rather than being quietly unlistable.
 var destructiveKinds = []Kind{
-	KindDropTable, KindDropColumn, KindAlterColumn, KindDropView, KindRaw, KindDataTransform,
+	KindDropTable, KindDropColumn, KindAlterColumn, KindDropView, KindDropSequence, KindRaw,
+	KindDataTransform,
 }
 
 // DestructiveKinds returns every operation kind that can lose data, in declaration order, as a copy.

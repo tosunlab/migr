@@ -169,6 +169,8 @@ func argument(arg source.Arg, spread bool) (string, error) {
 		return quoted(string(held)), nil
 	case source.Comment:
 		return quoted(string(held)), nil
+	case source.Int:
+		return strconv.FormatInt(int64(held), 10) + "n", nil
 	case source.Names:
 		return names(held, spread), nil
 	case source.Logical:

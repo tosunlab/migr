@@ -133,6 +133,23 @@ func TestAddOperationsPairWithTheirDrops(t *testing.T) {
 			op:   SetComment{Table: "users", Comment: new("people"), From: &CommentDef{}},
 			want: SetComment{Table: "users", From: &CommentDef{Comment: new("people")}},
 		},
+		{
+			name: "create_sequence",
+			op:   CreateSequence{Sequence: "s", SequenceDef: SequenceDef{Start: new(int64(7))}},
+			want: DropSequence{Sequence: "s", From: &SequenceDef{Start: new(int64(7))}},
+		},
+		{
+			name: "drop_sequence",
+			op:   DropSequence{Sequence: "s", From: &SequenceDef{Cycle: true}},
+			want: CreateSequence{Sequence: "s", SequenceDef: SequenceDef{Cycle: true}},
+		},
+		{
+			name: "alter_sequence",
+			op: AlterSequence{Sequence: "s", Set: SequenceDef{Cache: new(int64(50))},
+				From: &SequenceDef{}},
+			want: AlterSequence{Sequence: "s", Set: SequenceDef{},
+				From: &SequenceDef{Cache: new(int64(50))}},
+		},
 	}
 
 	for _, tt := range tests {
@@ -206,6 +223,12 @@ func TestDropsAreIrreversibleWithoutPriorState(t *testing.T) {
 		{name: "drop_primary_key", op: DropPrimaryKey{Table: "legacy"}, want: "primary key definition"},
 		{name: "drop_view", op: DropView{View: "v"}, want: "view query"},
 		{name: "set_comment", op: SetComment{Table: "users", Comment: new("people")}, want: "prior comment"},
+		{name: "drop_sequence", op: DropSequence{Sequence: "s"}, want: "sequence definition"},
+		{
+			name: "alter_sequence",
+			op:   AlterSequence{Sequence: "s", Set: SequenceDef{Cycle: true}},
+			want: "previous sequence definition",
+		},
 	}
 
 	for _, tt := range drops {

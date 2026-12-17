@@ -42,6 +42,9 @@ func Variants() []Variant {
 		{Label: "enum_remove", Op: ir.AlterColumn{Table: "users", Column: "status",
 			Type: pointerTo(typeOf("enum(active)")),
 			From: &ir.ColumnState{Type: pointerTo(typeOf("enum(active,banned)"))}}},
+		{Label: "defaults", Op: ir.CreateSequence{Sequence: "ticket_numbers"}},
+		{Label: "descending", Op: ir.CreateSequence{Sequence: "countdown",
+			SequenceDef: ir.SequenceDef{Increment: new(int64(-1))}}},
 	}
 }
 
@@ -100,6 +103,12 @@ func Operations(driver string) ir.Operations {
 		ir.DropView{View: "active_users"},
 		ir.SetComment{Table: "users", Column: "email", Comment: new("where receipts go, o'clock"),
 			From: &ir.CommentDef{Comment: new("the login")}},
+		ir.CreateSequence{Sequence: "invoice_numbers", SequenceDef: ir.SequenceDef{
+			Start: new(int64(1000)), Increment: new(int64(5)), Max: new(int64(999999)),
+			Cache: new(int64(20)), Cycle: true}},
+		ir.DropSequence{Sequence: "invoice_numbers"},
+		ir.AlterSequence{Sequence: "invoice_numbers", Set: ir.SequenceDef{Increment: new(int64(10)),
+			Min: new(int64(100))}, From: &ir.SequenceDef{}},
 		ir.Raw{Driver: driver, SQL: rawFixture},
 		ir.DataCopy{From: "users", To: "users_archive", Columns: []ir.CopyColumn{
 			{From: "id", To: "id"}, {From: "email", To: "email_address"},

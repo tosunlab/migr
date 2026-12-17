@@ -222,6 +222,12 @@ func decodeKind(k Kind, data []byte) (Operation, error) {
 		return decodeOp[DropView](data)
 	case KindSetComment:
 		return decodeOp[SetComment](data)
+	case KindCreateSequence:
+		return decodeSequenceOp[CreateSequence](data)
+	case KindDropSequence:
+		return decodeSequenceOp[DropSequence](data)
+	case KindAlterSequence:
+		return decodeSequenceOp[AlterSequence](data)
 	case KindRaw:
 		return decodeOp[Raw](data)
 	case KindDataCopy:

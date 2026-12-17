@@ -1,0 +1,1 @@
+-- migr:needs-session create_sequence: a stand-alone sequence is MariaDB's and MySQL has none, so whether this server builds one is the flavor read from the database, and MariaDB's own attribute defaults differ from the neutral ones, so the definition is spelled explicitly against the session

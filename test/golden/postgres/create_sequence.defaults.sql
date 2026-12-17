@@ -1,0 +1,2 @@
+-- migr:statement 1
+CREATE SEQUENCE "ticket_numbers" AS bigint INCREMENT BY 1 MINVALUE 1 NO MAXVALUE START WITH 1 CACHE 1 NO CYCLE;

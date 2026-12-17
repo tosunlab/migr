@@ -11,7 +11,7 @@
 
 import type { Action, Column, Default, Generated } from "./column.ts";
 import { ACTIONS, FUNCTIONS, STORAGES } from "./column.ts";
-import type { ColumnState, IndexDef, IndexKey, TableDef } from "./define.ts";
+import type { ColumnState, IndexDef, IndexKey, SequenceDef, TableDef } from "./define.ts";
 import { OperationError } from "./error.ts";
 import type { Operation } from "./operation.ts";
 import { TRANSFORMS } from "./operation.ts";
@@ -87,6 +87,16 @@ export function check(op: Operation): void {
       return checkViewDef(op.from);
     case "set_comment":
       return checkSetComment(op);
+    case "create_sequence":
+      requireName("sequence", op.sequence);
+
+      return checkSequenceDef(op);
+    case "drop_sequence":
+      requireName("sequence", op.sequence);
+
+      return checkSequenceDef(op.from);
+    case "alter_sequence":
+      return checkAlterSequence(op);
     case "raw":
       requireName("driver", op.driver);
 
@@ -105,6 +115,181 @@ function checkSetComment(op: Extract<Operation, { op: "set_comment" }>): void {
   requireName("table", op.table);
   checkComment("comment", op.comment);
   checkComment("from.comment", op.from?.comment);
+}
+
+/** checkAlterSequence reports an alter naming no sequence, counting impossibly, or changing nothing. */
+function checkAlterSequence(op: Extract<Operation, { op: "alter_sequence" }>): void {
+  requireName("sequence", op.sequence);
+  checkSequenceDef(op.set);
+
+  if (op.from === undefined) {
+    return;
+  }
+
+  checkSequenceDef(op.from);
+
+  if (sequencesEqual(op.set, op.from)) {
+    throw new OperationError('"set" counts exactly as "from" does, so there is nothing to alter');
+  }
+}
+
+/** INT64_LOW and INT64_HIGH are the engine's own extremes, which an absent bound counts away from. */
+const INT64_LOW = -(2n ** 63n);
+const INT64_HIGH = 2n ** 63n - 1n;
+
+/** checkSequenceDef reports a definition no engine can create: no step, no cache, or a start outside its bounds. */
+function checkSequenceDef(raw: SequenceDef | undefined): void {
+  if (raw === undefined) {
+    return;
+  }
+
+  const def = normalized(raw);
+
+  if (def.increment === 0n) {
+    throw new OperationError("increment is 0, which never moves; omit it for 1");
+  }
+
+  if (def.cache !== undefined && def.cache < 1n) {
+    throw new OperationError(
+      `cache is ${def.cache}; it reserves at least 1 value, and omitting it means 1`,
+    );
+  }
+
+  const low = effectiveMin(def);
+  const high = effectiveMax(def);
+
+  if (low !== undefined && high !== undefined && low >= high) {
+    throw new OperationError(
+      `min ${low} is not below max ${high} (a bound left out means 1 for min ascending and -1 for max descending)`,
+    );
+  }
+
+  const start = effectiveStart(def);
+
+  if (low !== undefined && start < low) {
+    throw new OperationError(`start ${start} is below min ${low}`);
+  }
+
+  if (high !== undefined && start > high) {
+    throw new OperationError(`start ${start} is above max ${high}`);
+  }
+}
+
+/** normalized returns the definition with every attribute coerced to bigint, so a number and a bigint behave alike. */
+function normalized(def: SequenceDef): SequenceDef {
+  const result: SequenceDef = {};
+
+  if (def.start !== undefined) {
+    result.start = BigInt(def.start);
+  }
+
+  if (def.increment !== undefined) {
+    result.increment = BigInt(def.increment);
+  }
+
+  if (def.min !== undefined) {
+    result.min = BigInt(def.min);
+  }
+
+  if (def.max !== undefined) {
+    result.max = BigInt(def.max);
+  }
+
+  if (def.cache !== undefined) {
+    result.cache = BigInt(def.cache);
+  }
+
+  if (def.cycle !== undefined) {
+    result.cycle = def.cycle;
+  }
+
+  return result;
+}
+
+/** ascending reports whether the sequence counts up, which decides what an absent bound means. */
+function ascending(def: SequenceDef): boolean {
+  return def.increment === undefined || def.increment > 0n;
+}
+
+/** effectiveMin is the lowest value, which the engine's own lowest states as -2^63 or as leaving it out. */
+function effectiveMin(def: SequenceDef): bigint | undefined {
+  if (ascending(def)) {
+    return def.min ?? 1n;
+  }
+
+  return def.min !== undefined && def.min !== INT64_LOW ? def.min : undefined;
+}
+
+/** effectiveMax is the highest value, which the engine's own highest states as 2^63-1 or as leaving it out. */
+function effectiveMax(def: SequenceDef): bigint | undefined {
+  if (!ascending(def)) {
+    return def.max ?? -1n;
+  }
+
+  return def.max !== undefined && def.max !== INT64_HIGH ? def.max : undefined;
+}
+
+/** effectiveStart is the first value, which the bound it counts away from decides when none is stated. */
+function effectiveStart(def: SequenceDef): bigint {
+  if (def.start !== undefined) {
+    return def.start;
+  }
+
+  return ascending(def) ? (effectiveMin(def) as bigint) : (effectiveMax(def) as bigint);
+}
+
+/** sequenceCanonical returns the definition with every attribute that states its own default left absent. */
+function sequenceCanonical(def: SequenceDef): SequenceDef {
+  const canonical: SequenceDef = {};
+
+  if (def.cycle === true) {
+    canonical.cycle = true;
+  }
+
+  const increment = def.increment ?? 1n;
+  if (increment !== 1n) {
+    canonical.increment = increment;
+  }
+
+  if (
+    def.min !== undefined &&
+    ((ascending(def) && def.min !== 1n) || (!ascending(def) && def.min !== INT64_LOW))
+  ) {
+    canonical.min = def.min;
+  }
+
+  if (
+    def.max !== undefined &&
+    ((ascending(def) && def.max !== INT64_HIGH) || (!ascending(def) && def.max !== -1n))
+  ) {
+    canonical.max = def.max;
+  }
+
+  if (def.start !== undefined && def.start !== effectiveStart(canonical)) {
+    canonical.start = def.start;
+  }
+
+  const cache = def.cache ?? 1n;
+  if (cache !== 1n) {
+    canonical.cache = cache;
+  }
+
+  return canonical;
+}
+
+/** sequencesEqual reports whether two definitions count the same way, whichever defaults each spelled out. */
+function sequencesEqual(a: SequenceDef, b: SequenceDef): boolean {
+  const left = sequenceCanonical(normalized(a));
+  const right = sequenceCanonical(normalized(b));
+
+  return (
+    (left.cycle ?? false) === (right.cycle ?? false) &&
+    left.start === right.start &&
+    left.increment === right.increment &&
+    left.min === right.min &&
+    left.max === right.max &&
+    left.cache === right.cache
+  );
 }
 
 /** checkComment refuses an empty comment, wherever one is carried, since no engine stores one. */

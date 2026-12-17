@@ -192,6 +192,8 @@ func argument(arg source.Arg, spread bool) (string, error) {
 		return quoted(string(held)), nil
 	case source.Comment:
 		return "migr.Comment(" + quoted(string(held)) + ")", nil
+	case source.Int:
+		return "migr.Count(" + strconv.FormatInt(int64(held), 10) + ")", nil
 	case source.Names:
 		return names(held, spread), nil
 	case source.Logical:
@@ -289,6 +291,7 @@ var structs = map[source.Shape]string{
 	source.ShapeIndexDef:      "IndexDef",
 	source.ShapeGenerated:     "Generated",
 	source.ShapeDefault:       "Default",
+	source.ShapeSequenceDef:   "SequenceDef",
 }
 
 // list renders a sequence of records as the slice literal a recorded table definition holds.

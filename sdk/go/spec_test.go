@@ -177,6 +177,14 @@ func declaredMembers(t *testing.T, typ reflect.Type) map[string]bool {
 	members := make(map[string]bool, typ.NumField())
 
 	for i := range typ.NumField() {
+		if field := typ.Field(i); field.Anonymous {
+			for name, omit := range declaredMembers(t, field.Type) {
+				members[name] = omit
+			}
+
+			continue
+		}
+
 		name, options, found := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
 		if !found && name == "" {
 			t.Fatalf("%s.%s carries no json tag", typ.Name(), typ.Field(i).Name)
@@ -285,6 +293,12 @@ func decodeOperation(kind Kind, data []byte) (Operation, error) {
 		return decodeOp[DropView](data)
 	case KindSetComment:
 		return decodeOp[SetComment](data)
+	case KindCreateSequence:
+		return decodeOp[CreateSequence](data)
+	case KindDropSequence:
+		return decodeOp[DropSequence](data)
+	case KindAlterSequence:
+		return decodeOp[AlterSequence](data)
 	case KindRaw:
 		return decodeOp[Raw](data)
 	case KindDataCopy:
@@ -398,8 +412,8 @@ func parseSections(lines []string) ([]section, error) {
 			continue
 		}
 
-		if f, ok := fieldRow(line, number); ok && current != nil {
-			current.fields = append(current.fields, f)
+		if current != nil {
+			current.fields = append(current.fields, fieldRows(line, number)...)
 		}
 	}
 
@@ -435,24 +449,29 @@ func opHeading(line string) (Kind, bool) {
 	return Kind(name), true
 }
 
-// fieldRow reports the member an operation's field table names, when a line names one.
-func fieldRow(line string, number int) (field, bool) {
+// fieldRows reports the members an operation's field table names, a row naming more than one where it is inline.
+func fieldRows(line string, number int) []field {
 	cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
 	if len(cells) < 3 {
-		return field{}, false
+		return nil
 	}
 
 	required := strings.TrimSpace(strings.ReplaceAll(cells[2], "*", ""))
 	if required != "yes" && required != "no" && !strings.HasPrefix(required, "one of") {
-		return field{}, false
+		return nil
 	}
 
-	name, ok := backticked(strings.TrimSpace(cells[0]))
-	if !ok {
-		return field{}, false
+	names := allBackticked(strings.TrimSpace(cells[0]))
+	if len(names) == 0 {
+		return nil
 	}
 
-	return field{name: name, required: required == "yes", line: number}, true
+	fields := make([]field, 0, len(names))
+	for _, name := range names {
+		fields = append(fields, field{name: name, required: required == "yes", line: number})
+	}
+
+	return fields
 }
 
 // listAfter collects every backticked name in the run of lines following a marker.

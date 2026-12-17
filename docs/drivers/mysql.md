@@ -92,6 +92,45 @@ read holds the migration too, rather than letting it run unpaced.
 - **On MariaDB, `RESTRICT` reads back as `no_action`**: the server reports `RESTRICT` for a clause
   that was never written.
 
+## Sequences
+
+Stand-alone sequences are MariaDB's; MySQL has none, so `create_sequence`, `alter_sequence` and
+`drop_sequence` are refused there with a reason (an `AUTO_INCREMENT` column or a one-row counter
+table is the MySQL way). The verdict follows the server flavour read at `Open`. Because `create_sequence`
+and `alter_sequence` spell their definition against the session they resolve to `emulated`; a
+`drop_sequence` names only the sequence and compiles directly, so it is `native` on MariaDB.
+
+On MariaDB:
+
+- **Every attribute is spelled explicitly.** A bare `CREATE SEQUENCE` on MariaDB caches 1000 and
+  leaves `MAXVALUE` at the engine's own; the neutral defaults are increment 1, cache 1, ascending min
+  1 and max `9223372036854775806`, descending min `-9223372036854775807` and max -1. A definition
+  left to the engine would not read back equal to the same sequence on another engine, so the driver
+  writes `START WITH ... INCREMENT BY ... MINVALUE ... MAXVALUE ... CACHE ... NOCYCLE` in full.
+- **`alter_sequence` restates the whole definition and never `RESTART`s.** `ALTER SEQUENCE ... START
+  WITH` sets the start a later `RESTART` would use and does not move the value the sequence has
+  reached: measured, a sequence drawn to 4 and then altered to `START WITH 500` hands out 4 next. If
+  an alter's new bounds exclude the value already reached, the alter succeeds and the next `NEXTVAL`
+  fails with error 4084 ("Sequence has run out") — the engine's own honest signal.
+- **`drop_sequence` does not cascade, and MariaDB does not refuse it.** A column default drawing from
+  the sequence is left dangling: the drop succeeds silently, and the next insert that would draw from
+  it fails with error 1146 (`Table ... doesn't exist`), measured on 11.4.
+- **Definitions MariaDB cannot hold are refused, not left to fail midway** (DDL there is not
+  transactional). Measured on 11.4: any attribute at int64's floor (`-9223372036854775808`) is a 1064
+  parse error; a maximum at int64's ceiling (`9223372036854775807`, which only a descending maximum
+  reaches, since an ascending one folds to absent) and a cache and increment whose reserved batch
+  overflows int64 (the server holds it only while `cache < (int64's ceiling - |increment|) /
+  |increment|`) are 4085. A bound stated at MariaDB's *own* extreme (`9223372036854775806` ascending
+  max, `-9223372036854775807` descending min) is refused too: the server reports its own extreme as
+  no bound at all, so a stated one never reads back — leave it out and the driver spells it for an
+  unbounded sequence.
+- **Introspection** reads each `TABLE_TYPE='SEQUENCE'` object's attributes from the sequence itself.
+  A sequence never appears among the tables. An ascending sequence at the engine's highest reads back
+  with no max, a descending one at the lowest with no min, so the bare and descending definitions read
+  back equal to what was written. A `NOCACHE` sequence (cache 0) and a zero-increment one (which draws
+  with `auto_increment_increment` at run time) are marked unrepresentable, the operation set spelling
+  neither a cache below one nor a step of zero.
+
 ## What it costs: capabilities and lock impact
 
 ### MySQL 8.0
@@ -137,6 +176,11 @@ As compose runs it, with the binary log on.
 | create_view, or replace | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_view | native | `brief_exclusive` | `brief_exclusive` | yes |
 | set_comment | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
+| create_sequence | unsupported | — | — | — |
+| create_sequence, defaults | unsupported | — | — | — |
+| create_sequence, descending | unsupported | — | — | — |
+| drop_sequence | unsupported | — | — | — |
+| alter_sequence | unsupported | — | — | — |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -147,6 +191,11 @@ Refused on this server:
 - **add_column, default evaluated per row (uuid)**: column "nickname" is added with a uuid default, which MySQL writes into every existing row and therefore refuses outright with error 1674 while it writes a binary log: the value would differ on a replica. This server has log_bin on. A new table may declare the same default, and so may a later alter_column, so adding the column without one and setting it afterwards is two operations that do work -- or generate the value in the application
 - **add_index, partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
 - **add_index, unique partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
+- **create_sequence**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
+- **create_sequence, defaults**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
+- **create_sequence, descending**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
+- **drop_sequence**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
+- **alter_sequence**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
 <!-- /migr:lock-table -->
 
 ### MariaDB 11.4
@@ -192,6 +241,11 @@ As compose runs it, with the binary log off.
 | create_view, or replace | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_view | native | `brief_exclusive` | `brief_exclusive` | yes |
 | set_comment | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
+| create_sequence | emulated (MariaDB sequence) | `lock_free` | `lock_free` | yes |
+| create_sequence, defaults | emulated (MariaDB sequence) | `lock_free` | `lock_free` | yes |
+| create_sequence, descending | emulated (MariaDB sequence) | `lock_free` | `lock_free` | yes |
+| drop_sequence | native | `brief_exclusive` | `brief_exclusive` | yes |
+| alter_sequence | emulated (MariaDB sequence) | `brief_exclusive` | `brief_exclusive` | yes |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |

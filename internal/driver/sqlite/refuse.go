@@ -23,6 +23,11 @@ const rebuildReason = "This is performed by a " + rebuildStrategy + ": copy the 
 	"table's current definition out of sqlite_schema, which is why it is compiled against the " +
 	"database rather than by Compile alone"
 
+// noSequences is why SQLite refuses a stand-alone sequence: it has no such object at all.
+const noSequences = "SQLite has no stand-alone sequence: the only counter it keeps is the one " +
+	"AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and " +
+	"no statement can draw a value from"
+
 // noComments is why SQLite refuses a comment: it has nowhere to keep one that a schema could read back.
 const noComments = "SQLite stores no comment on a table or a column: its catalog keeps a table's " +
 	"CREATE statement and nothing beside it, so a comment written into that text would be read " +

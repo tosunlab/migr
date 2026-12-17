@@ -18,8 +18,22 @@
 // sent and never awaited would carry its failure into a promise nobody reads, so the window
 // remembers those too and surfaces the first of them when the call ends.
 
-import type { Builder, NewTable, Statements, TableChain, ViewChain } from "./builder.ts";
-import { newBuilder, newTableChain, statementsChain, tableChain, viewChain } from "./builder.ts";
+import type {
+  Builder,
+  NewTable,
+  SequenceChain,
+  Statements,
+  TableChain,
+  ViewChain,
+} from "./builder.ts";
+import {
+  newBuilder,
+  newTableChain,
+  sequenceChain,
+  statementsChain,
+  tableChain,
+  viewChain,
+} from "./builder.ts";
 import { checkAll } from "./check.ts";
 import { OperationError } from "./error.ts";
 import { since } from "./kind.ts";
@@ -86,6 +100,8 @@ export interface Schema {
   createTable(name: string): NewTable;
   /** Opens a change to a view, which its own apply emits. */
   view(name: string): ViewChain;
+  /** Opens a change to a stand-alone sequence, which its own apply emits. */
+  sequence(name: string): SequenceChain;
   /** Opens raw statements addressed to one engine by name, which no other engine will run. */
   raw(driver: string, sql: string): Statements;
   /** Emits operations, which the engine records in both modes and compiles for its own driver. */
@@ -281,6 +297,7 @@ export function newSchema(call: Call, host: Host): Window {
       return newTableChain(build, op);
     },
     view: (name: string) => viewChain(opened(`view ${JSON.stringify(name)}`, name)),
+    sequence: (name: string) => sequenceChain(opened(`sequence ${JSON.stringify(name)}`, name)),
     raw: (driver: string, sql: string) =>
       statementsChain(opened("raw statements", "")).raw(driver, sql),
     seal: async (): Promise<number> => {

@@ -51,6 +51,9 @@ var declared = map[ir.Kind]capability.LockImpact{
 	ir.KindDataCopy:       capability.LongExclusive,
 	ir.KindDataBackfill:   capability.TableRewrite,
 	ir.KindDataTransform:  capability.TableRewrite,
+	ir.KindCreateSequence: capability.LockFree,
+	ir.KindAlterSequence:  capability.BriefExclusive,
+	ir.KindDropSequence:   capability.BriefExclusive,
 }
 
 func TestEveryOperationCostsSomethingThisDriverCanName(t *testing.T) {
@@ -76,8 +79,9 @@ func TestEveryOperationCostsSomethingThisDriverCanName(t *testing.T) {
 	t.Log("side, and impact_live_test.go runs the same two instruments as a test.")
 }
 
-func TestOnlyTheTwoOperationsThatTouchNothingExistingAreLockFree(t *testing.T) {
-	free := map[ir.Kind]bool{ir.KindCreateTable: true, ir.KindCreateView: true}
+func TestOnlyTheOperationsThatTouchNothingExistingAreLockFree(t *testing.T) {
+	free := map[ir.Kind]bool{ir.KindCreateTable: true, ir.KindCreateView: true,
+		ir.KindCreateSequence: true}
 
 	for _, kind := range ir.Kinds() {
 		impact := current.lockImpact(representative(t, kind))
@@ -91,8 +95,8 @@ func TestOnlyTheTwoOperationsThatTouchNothingExistingAreLockFree(t *testing.T) {
 	t.Log("INSTANT alteration is metadata-only once it holds its lock, and it still requests an")
 	t.Log("exclusive metadata lock and still waits for it -- so it can hold a table hostage for the")
 	t.Log("length of the long-running SELECT ahead of it, which is invariant #12's whole subject.")
-	t.Log("LockFree would let --require-safe pass that. So the two LockFree operations here are")
-	t.Log("PostgreSQL's two, and for PostgreSQL's reason: neither touches an object that exists.")
+	t.Log("LockFree would let --require-safe pass that. So the LockFree operations here each create")
+	t.Log("an object that did not exist -- a table, a view, or a MariaDB sequence -- and touch nothing.")
 }
 
 func TestReplacingAViewLocksTheViewItOverwrites(t *testing.T) {

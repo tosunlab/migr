@@ -429,7 +429,7 @@ func logSchema(opts *options, t *target, live *schema.Snapshot) {
 	}
 
 	opts.log.Info("read the schema the database holds", "database", t.name,
-		"tables", len(live.Tables), "views", len(live.Views))
+		"tables", len(live.Tables), "views", len(live.Views), "sequences", len(live.Sequences))
 }
 
 // declared returns what the target database answered, and nothing for a run not asked to connect.

@@ -74,6 +74,10 @@ func (c *mysqlConn) Expand(ctx context.Context, op ir.Operation) ([]driver.State
 		return c.expandSetComment(ctx, o)
 	case ir.AddIndex:
 		return c.expandAddIndex(o)
+	case ir.CreateSequence:
+		return c.expandCreateSequence(o)
+	case ir.AlterSequence:
+		return c.expandAlterSequence(o)
 	default:
 		return nil, fmt.Errorf("%w: %s is not an operation this driver compiles against the "+
 			"database, and only the ones it declares emulated reach here", ErrRedefine, op.Kind())

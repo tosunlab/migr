@@ -38,6 +38,11 @@ func Render(s Snapshot) string {
 		lines = append(lines, line("view", view.Name, quoted(view.Query), view.Beyond))
 	}
 
+	for _, sequence := range held.Sequences {
+		lines = append(lines, line("sequence", sequence.Name, counting(sequence.SequenceDef),
+			sequence.Beyond))
+	}
+
 	slices.Sort(lines)
 
 	return strings.Join(lines, "\n")
@@ -220,6 +225,28 @@ func unique(enforces bool) string {
 // quoted renders engine text so a body holding a newline stays one line of the rendering.
 func quoted(text string) string {
 	return fmt.Sprintf("%q", strings.Join(strings.Fields(text), " "))
+}
+
+// counting renders how a sequence counts, every attribute resolved so two spellings of one read alike.
+func counting(def SequenceDef) string {
+	rendered := fmt.Sprintf("start %d increment %d min %s max %s cache %d", def.EffectiveStart(),
+		def.EffectiveIncrement(), bound(def.EffectiveMin()), bound(def.EffectiveMax()),
+		def.EffectiveCache())
+
+	if def.Cycle {
+		rendered += " cycle"
+	}
+
+	return rendered
+}
+
+// bound renders a sequence's limit, which is absent where the engine's own extreme stands in.
+func bound(limit *int64) string {
+	if limit == nil {
+		return "engine"
+	}
+
+	return fmt.Sprint(*limit)
 }
 
 // Two renderings are compared line by line, so what disagreed is what is printed. A failure that

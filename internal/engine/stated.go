@@ -58,6 +58,12 @@ func statedBy(op ir.Operation, live *schema.Snapshot) []string {
 		return presentView(live, o.View)
 	case ir.SetComment:
 		return statedSetComment(o, live)
+	case ir.CreateSequence:
+		return statedCreateSequence(o, live)
+	case ir.DropSequence:
+		return statedDropSequence(o, live)
+	case ir.AlterSequence:
+		return statedAlterSequence(o, live)
 	case ir.DataCopy:
 		return statedDataCopy(o, live)
 	case ir.DataBackfill:

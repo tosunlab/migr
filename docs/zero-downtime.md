@@ -134,6 +134,11 @@ row describes, and is judged at that row.
 | create_view, or replace | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_view | native | `brief_exclusive` | `brief_exclusive` | yes |
 | set_comment | native | `lock_free` | `lock_free` | yes |
+| create_sequence | native | `lock_free` | `lock_free` | yes |
+| create_sequence, defaults | native | `lock_free` | `lock_free` | yes |
+| create_sequence, descending | native | `lock_free` | `lock_free` | yes |
+| drop_sequence | native | `brief_exclusive` | `brief_exclusive` | yes |
+| alter_sequence | native | `brief_exclusive` | `brief_exclusive` | yes |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -201,6 +206,11 @@ Refused on this server:
 | create_view, or replace | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_view | native | `brief_exclusive` | `brief_exclusive` | yes |
 | set_comment | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
+| create_sequence | unsupported | — | — | — |
+| create_sequence, defaults | unsupported | — | — | — |
+| create_sequence, descending | unsupported | — | — | — |
+| drop_sequence | unsupported | — | — | — |
+| alter_sequence | unsupported | — | — | — |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -211,6 +221,11 @@ Refused on this server:
 - **add_column, default evaluated per row (uuid)**: column "nickname" is added with a uuid default, which MySQL writes into every existing row and therefore refuses outright with error 1674 while it writes a binary log: the value would differ on a replica. This server has log_bin on. A new table may declare the same default, and so may a later alter_column, so adding the column without one and setting it afterwards is two operations that do work -- or generate the value in the application
 - **add_index, partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
 - **add_index, unique partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
+- **create_sequence**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
+- **create_sequence, defaults**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
+- **create_sequence, descending**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
+- **drop_sequence**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
+- **alter_sequence**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
 <!-- /migr:lock-table -->
 
 - **The table decides `add_column` and `drop_column`.** MySQL performs them instantly unless the
@@ -267,6 +282,11 @@ Refused on this server:
 | create_view, or replace | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_view | native | `brief_exclusive` | `brief_exclusive` | yes |
 | set_comment | emulated (column redefinition) | `brief_exclusive` | `brief_exclusive` | yes |
+| create_sequence | emulated (MariaDB sequence) | `lock_free` | `lock_free` | yes |
+| create_sequence, defaults | emulated (MariaDB sequence) | `lock_free` | `lock_free` | yes |
+| create_sequence, descending | emulated (MariaDB sequence) | `lock_free` | `lock_free` | yes |
+| drop_sequence | native | `brief_exclusive` | `brief_exclusive` | yes |
+| alter_sequence | emulated (MariaDB sequence) | `brief_exclusive` | `brief_exclusive` | yes |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -326,6 +346,11 @@ Refused on this server:
 | create_view, or replace | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_view | native | `brief_exclusive` | `brief_exclusive` | yes |
 | set_comment | unsupported | — | — | — |
+| create_sequence | unsupported | — | — | — |
+| create_sequence, defaults | unsupported | — | — | — |
+| create_sequence, descending | unsupported | — | — | — |
+| drop_sequence | unsupported | — | — | — |
+| alter_sequence | unsupported | — | — | — |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -335,6 +360,11 @@ Refused on this server:
 
 - **add_column, default evaluated per row (uuid)**: column "nickname" defaults to uuid(), and SQLite links no UUID function: the extension that provides one is not compiled into this library. The hex(randomblob()) idiom would write a generator into the schema rather than name one, so this driver refuses instead -- generate the value in the application, or use string(36)
 - **set_comment**: SQLite stores no comment on a table or a column: its catalog keeps a table's CREATE statement and nothing beside it, so a comment written into that text would be read back as nothing and the next diff would propose it again
+- **create_sequence**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from
+- **create_sequence, defaults**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from
+- **create_sequence, descending**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from
+- **drop_sequence**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from
+- **alter_sequence**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from
 <!-- /migr:lock-table -->
 
 - SQLite takes one write lock for the whole database file, so even `create_table` is

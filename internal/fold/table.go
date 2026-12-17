@@ -15,6 +15,10 @@ func (f *folder) createTable(at int32, op ir.CreateTable) {
 		return
 	}
 
+	if f.sequenceHolds(at, op.Kind(), op.Table) {
+		return
+	}
+
 	built, problem := table(op.Table, op.Columns, op.PrimaryKey)
 	if problem != "" {
 		f.refuse(at, op.Kind(), op.Table, problem)
@@ -96,6 +100,10 @@ func (f *folder) renameTable(at int32, op ir.RenameTable) {
 		return
 	}
 
+	if f.sequenceHolds(at, op.Kind(), op.To) {
+		return
+	}
+
 	for i := range f.held.Tables {
 		if f.held.Tables[i].Name == op.From {
 			f.held.Tables[i].Name = op.To
@@ -120,6 +128,10 @@ func (f *folder) createView(at int32, op ir.CreateView) {
 		f.refuse(at, op.Kind(), op.View, "this schema already holds a view of that name, and the "+
 			"operation does not replace one")
 
+		return
+	}
+
+	if f.sequenceHolds(at, op.Kind(), op.View) {
 		return
 	}
 

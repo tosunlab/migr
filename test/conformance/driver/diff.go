@@ -72,6 +72,7 @@ func (s Diff) Run(t *testing.T) {
 	s.checkIndexShapes(t)
 	s.checkGeneratedColumns(t)
 	s.checkEnumColumns(t)
+	s.checkSequences(t)
 }
 
 // M11-T5's own done-when is that the command compares the live database to the desired schema, and

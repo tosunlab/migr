@@ -7,12 +7,14 @@ import (
 	"strings"
 )
 
-// Snapshot is one namespace's schema, as a driver read it: every table and every view.
+// Snapshot is one namespace's schema, as a driver read it: every table, view and sequence.
 type Snapshot struct {
 	// Tables is every table the namespace holds.
 	Tables []Table `json:"tables,omitempty"`
 	// Views is every view it holds, which share the table namespace on all three engines.
 	Views []View `json:"views,omitempty"`
+	// Sequences is every stand-alone sequence it holds, which share that namespace too.
+	Sequences []Sequence `json:"sequences,omitempty"`
 }
 
 // Table is one table: its columns, its key, and everything constraining it.
@@ -82,7 +84,7 @@ func (t Table) Column(name string) (Column, bool) {
 
 // Empty reports whether the namespace holds nothing at all, which an unmigrated database does not.
 func (s Snapshot) Empty() bool {
-	return len(s.Tables) == 0 && len(s.Views) == 0
+	return len(s.Tables) == 0 && len(s.Views) == 0 && len(s.Sequences) == 0
 }
 
 // Validate reports the first thing wrong with a snapshot, a zero one being an empty database.
@@ -99,6 +101,12 @@ func (s Snapshot) Validate() error {
 
 	for _, view := range s.Views {
 		if err := view.Validate(); err != nil {
+			return err
+		}
+	}
+
+	for _, sequence := range s.Sequences {
+		if err := sequence.Validate(); err != nil {
 			return err
 		}
 	}
@@ -132,6 +140,18 @@ func (s Snapshot) validateNames() error {
 		}
 
 		claimed[view.Name] = ElementView
+	}
+
+	for _, sequence := range s.Sequences {
+		if strings.TrimSpace(sequence.Name) == "" {
+			return errors.New("a sequence has no name")
+		}
+
+		if held, taken := claimed[sequence.Name]; taken {
+			return fmt.Errorf("two objects claim the name %q, a sequence and a %s", sequence.Name, held)
+		}
+
+		claimed[sequence.Name] = ElementSequence
 	}
 
 	return nil
@@ -308,6 +328,18 @@ func (s Snapshot) Canonical() Snapshot {
 		})
 	}
 
+	if len(s.Sequences) > 0 {
+		canonical.Sequences = make([]Sequence, 0, len(s.Sequences))
+		for _, sequence := range s.Sequences {
+			sequence.SequenceDef = sequence.Canonical()
+			canonical.Sequences = append(canonical.Sequences, sequence)
+		}
+
+		slices.SortStableFunc(canonical.Sequences, func(a, b Sequence) int {
+			return strings.Compare(a.Name, b.Name)
+		})
+	}
+
 	return canonical
 }
 
@@ -357,7 +389,8 @@ func sortedByName[T any](items []T, key func(T) string) []T {
 func (s Snapshot) Equal(other Snapshot) bool {
 	left, right := s.Canonical(), other.Canonical()
 
-	if len(left.Tables) != len(right.Tables) || len(left.Views) != len(right.Views) {
+	if len(left.Tables) != len(right.Tables) || len(left.Views) != len(right.Views) ||
+		!sameElements(left.Sequences, right.Sequences, Sequence.Equal) {
 		return false
 	}
 

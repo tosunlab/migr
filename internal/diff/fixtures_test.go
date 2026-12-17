@@ -248,6 +248,37 @@ func computedUsers(t *testing.T, expression string, stored bool) schema.Snapshot
 	})
 }
 
+// numberedUsers is users with an invoice_numbers sequence beside it, counting as def says.
+func numberedUsers(t *testing.T, def schema.SequenceDef) schema.Snapshot {
+	t.Helper()
+
+	held := users(t)
+	held.Sequences = []schema.Sequence{{Name: "invoice_numbers", SequenceDef: def}}
+
+	return held
+}
+
+// archivedUsers is users with a table called archive, the name numberedArchive gives a sequence.
+func archivedUsers(t *testing.T) schema.Snapshot {
+	t.Helper()
+
+	held := users(t)
+	held.Tables = append(held.Tables, schema.Table{Name: "archive", Columns: []schema.Column{
+		{Name: "id", Type: exact(t, "int64")}}})
+
+	return held
+}
+
+// numberedArchive is users with a sequence called archive, the name archivedUsers gives a table.
+func numberedArchive(t *testing.T) schema.Snapshot {
+	t.Helper()
+
+	held := users(t)
+	held.Sequences = []schema.Sequence{{Name: "archive"}}
+
+	return held
+}
+
 // comparisons are every pair the properties in this package are asserted over.
 func comparisons(t *testing.T) []comparison {
 	t.Helper()
@@ -291,6 +322,14 @@ func comparisons(t *testing.T) []comparison {
 		{"comments arrive and change", commentedUsers(t, "people", "old memo"),
 			commentedUsers(t, "everyone who signs in", "free text"), Renames{}},
 		{"comments go", commentedUsers(t, "people", "old memo"), users(t), Renames{}},
+		{"a sequence arrives", users(t), numberedUsers(t, schema.SequenceDef{
+			Start: new(int64(1000)), Increment: new(int64(5)), Cache: new(int64(20))}), Renames{}},
+		{"a sequence goes", numberedUsers(t, schema.SequenceDef{Cycle: true, Max: new(int64(99))}),
+			users(t), Renames{}},
+		{"a sequence counts differently", numberedUsers(t, schema.SequenceDef{}),
+			numberedUsers(t, schema.SequenceDef{Increment: new(int64(-1))}), Renames{}},
+		{"a table takes a dropped sequence's name", numberedArchive(t), archivedUsers(t), Renames{}},
+		{"a sequence takes a dropped table's name", archivedUsers(t), numberedArchive(t), Renames{}},
 		{"a generated column arrives", users(t), computedUsers(t, "lower(email)", true), Renames{}},
 		{"a generated column goes", computedUsers(t, "lower(email)", false), users(t), Renames{}},
 		{"a table arrives computing a column", empty(), computedUsers(t, "lower(email)", true), Renames{}},

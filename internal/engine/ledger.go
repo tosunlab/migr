@@ -90,6 +90,12 @@ func identities(op ir.Operation) []string {
 		}
 
 		return tableIdentities(o.Table, o.Column)
+	case ir.CreateSequence:
+		return []string{o.Sequence}
+	case ir.DropSequence:
+		return []string{o.Sequence}
+	case ir.AlterSequence:
+		return []string{o.Sequence}
 	case ir.DataCopy:
 		return copyIdentities(o)
 	case ir.DataBackfill:

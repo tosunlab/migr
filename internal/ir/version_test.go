@@ -300,7 +300,8 @@ func TestEveryKindSaysWhichVersionFirstCarriesIt(t *testing.T) {
 		switch {
 		case slices.Contains(DataKinds(), k):
 			want = 2
-		case k == KindSetComment:
+		case k == KindSetComment, k == KindCreateSequence, k == KindDropSequence,
+			k == KindAlterSequence:
 			want = 4
 		}
 

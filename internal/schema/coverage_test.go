@@ -51,6 +51,10 @@ var coverage = map[ir.Kind]covered{
 	ir.KindDropView: {schema.ElementView, "a View is gone", withView, plain},
 	ir.KindSetComment: {schema.ElementTable, "Table.Comment or a Column.Comment changes", plain,
 		commented},
+	ir.KindCreateSequence: {schema.ElementSequence, "a Sequence appears", plain, withSequence},
+	ir.KindDropSequence:   {schema.ElementSequence, "a Sequence is gone", withSequence, plain},
+	ir.KindAlterSequence: {schema.ElementSequence, "Sequence.SequenceDef changes", withSequence,
+		recountedSequence},
 	ir.KindRaw: {"", "nothing: its effect is opaque to the framework, which is also why it has " +
 		"no inverse", nil, nil},
 	ir.KindDataCopy:      {schema.ElementColumn, rowsOnly, nil, nil},
@@ -179,6 +183,21 @@ func commented(t *testing.T) schema.Snapshot {
 	return changed(t, func(s *schema.Snapshot) {
 		s.Tables[0].Comment = "everyone who can sign in"
 		s.Tables[0].Columns[0].Comment = "the surrogate key"
+	})
+}
+
+// withSequence is the plain schema with a sequence beside its table.
+func withSequence(t *testing.T) schema.Snapshot {
+	return changed(t, func(s *schema.Snapshot) {
+		s.Sequences = []schema.Sequence{{Name: "invoice_numbers"}}
+	})
+}
+
+// recountedSequence is withSequence counting in steps of ten.
+func recountedSequence(t *testing.T) schema.Snapshot {
+	return changed(t, func(s *schema.Snapshot) {
+		s.Sequences = []schema.Sequence{{Name: "invoice_numbers",
+			SequenceDef: schema.SequenceDef{Increment: new(int64(10))}}}
 	})
 }
 

@@ -55,6 +55,11 @@ func (l zdLoad) Write(ctx context.Context, table string, key int64) error {
 	return err
 }
 
+// Draw fails, since SQLite has no stand-alone sequence and refuses every case that would draw from one.
+func (zdLoad) Draw(context.Context, string) error {
+	return errors.New("SQLite has no stand-alone sequence to draw from")
+}
+
 // View is a view's body over a table's key and n.
 func (zdLoad) View(table string) string {
 	return "SELECT id, n FROM " + quote(table)

@@ -113,6 +113,36 @@ It takes no default, and no migration can write into it or alter it in place: ch
 dropping it and adding it back. PostgreSQL 16 and 17 have no virtual generated columns, and adding a
 stored one rewrites the table on PostgreSQL, MySQL and SQLite, which its lock verdict says.
 
+## Sequences
+
+A stand-alone sequence is a named counter your application draws numbers from, such as invoice
+numbers. Its attributes are `bigint`s, since a sequence counts in 64 bits:
+
+```ts
+export const countInvoices = defineMigration({
+  async up(s) {
+    await s.sequence("invoice_numbers").create({ start: 1000n, cache: 20n }).apply();
+  },
+});
+
+export const stepInvoices = defineMigration({
+  async up(s) {
+    await s
+      .sequence("invoice_numbers")
+      .alter({ start: 1000n, increment: 10n, cache: 20n })
+      .was({ start: 1000n, cache: 20n })
+      .apply();
+  },
+});
+```
+
+An attribute you leave out takes migr's own default, the same on every database: it counts up by 1
+from 1, caches 1 value, and fails rather than wrapping past its last value. `.alter()` states the
+whole new definition rather than a change to it, and never moves the value the sequence has
+reached. `.drop().was(...)` records the definition so the drop can be undone, which starts the
+counter over. PostgreSQL and MariaDB hold sequences; MySQL and SQLite have none and refuse all three
+operations with the reason.
+
 ## The down
 
 There are three ways a migration can be undone, and it uses exactly one of them:

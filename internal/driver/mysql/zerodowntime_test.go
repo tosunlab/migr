@@ -36,9 +36,10 @@ const zdLockWait = time.Second
 
 // Error numbers a query meets once the table or column it names is gone.
 const (
-	zdNoSuchTable  = 1146
-	zdNoSuchColumn = 1054
-	zdNotAView     = 1347
+	zdNoSuchTable    = 1146
+	zdNoSuchColumn   = 1054
+	zdNotAView       = 1347
+	zdNoSuchSequence = 4091
 )
 
 // zdLoad is the suite's load spelled for MySQL and MariaDB, through a pool of its own.
@@ -128,9 +129,17 @@ func (l zdLoad) Sum(ctx context.Context, table string) (int64, error) {
 	return sum, err
 }
 
-// Gone reports a query that named a table or column that is no longer there.
+// Draw takes the next value of a stand-alone sequence, which MariaDB spells NEXTVAL and MySQL has not.
+func (l zdLoad) Draw(ctx context.Context, sequence string) error {
+	var value int64
+
+	return l.db.QueryRowContext(ctx, "SELECT NEXTVAL("+quote(sequence)+")").Scan(&value)
+}
+
+// Gone reports a query that named a table, a column, or a sequence that is no longer there.
 func (zdLoad) Gone(err error) bool {
-	return hasNumber(err, zdNoSuchTable) || hasNumber(err, zdNoSuchColumn)
+	return hasNumber(err, zdNoSuchTable) || hasNumber(err, zdNoSuchColumn) ||
+		hasNumber(err, zdNoSuchSequence)
 }
 
 func TestEveryOperationKeepsItsLockPromiseUnderLoad(t *testing.T) {

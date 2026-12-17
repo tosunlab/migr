@@ -166,6 +166,12 @@ func sampleOperation(t *testing.T, kind ir.Kind) (ir.Operation, bool) {
 		ir.KindDropView:       ir.DropView{View: "v"},
 		ir.KindSetComment: ir.SetComment{Table: "t", Column: "c", Comment: new("why"),
 			From: &ir.CommentDef{Comment: new("was")}},
+		ir.KindCreateSequence: ir.CreateSequence{Sequence: "s", SequenceDef: ir.SequenceDef{
+			Start: new(int64(100)), Increment: new(int64(-1)), Min: new(int64(-5)), Max: new(int64(100)),
+			Cache: new(int64(3)), Cycle: true}},
+		ir.KindDropSequence: ir.DropSequence{Sequence: "s", From: &ir.SequenceDef{Start: new(int64(9))}},
+		ir.KindAlterSequence: ir.AlterSequence{Sequence: "s", Set: ir.SequenceDef{Cache: new(int64(8))},
+			From: &ir.SequenceDef{}},
 	}
 
 	op, ok := held[kind]

@@ -14,6 +14,8 @@ func (fakeLoad) Read(context.Context, string, int64) error { return nil }
 // Write does nothing.
 func (fakeLoad) Write(context.Context, string, int64) error { return nil }
 
+func (fakeLoad) Draw(context.Context, string) error { return nil }
+
 // View is a body no engine would run.
 func (fakeLoad) View(string) string { return "a view" }
 

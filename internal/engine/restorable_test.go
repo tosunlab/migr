@@ -198,6 +198,12 @@ func TestAnOperationNamingSomethingThatIsNotThereIsStated(t *testing.T) {
 			Comment: new("lost")}, "holds no column"},
 		{"a recorded prior comment this schema denies", ir.SetComment{Table: "users", Comment: new("people"),
 			From: &ir.CommentDef{Comment: new("customers")}}, "never there"},
+		{"a sequence over a table's name", ir.CreateSequence{Sequence: "users"},
+			`already holds a table "users"`},
+		{"a sequence this schema does not hold", ir.DropSequence{Sequence: "ledger"},
+			"holds no sequence"},
+		{"a restated sequence this schema does not hold", ir.AlterSequence{Sequence: "ledger",
+			Set: ir.SequenceDef{Cycle: true}}, "holds no sequence"},
 	}
 
 	for _, one := range cases {
@@ -416,7 +422,8 @@ func occupiedSchema(t *testing.T) *schema.Snapshot {
 			},
 			{Name: "u", Columns: []schema.Column{{Name: "c", Type: typed}}},
 		},
-		Views: []schema.View{{Name: "v", Query: "SELECT 1"}},
+		Views:     []schema.View{{Name: "v", Query: "SELECT 1"}},
+		Sequences: []schema.Sequence{{Name: "s"}},
 	}
 }
 
@@ -448,6 +455,9 @@ func representativeOperations(t *testing.T) ir.Operations {
 		ir.CreateView{View: "v", Query: "SELECT 1"},
 		ir.DropView{View: "v"},
 		ir.SetComment{Table: "t", Column: "c", Comment: new("the c"), From: &ir.CommentDef{}},
+		ir.CreateSequence{Sequence: "s"},
+		ir.DropSequence{Sequence: "s"},
+		ir.AlterSequence{Sequence: "s", Set: ir.SequenceDef{Cycle: true}},
 		ir.Raw{Driver: "postgres", SQL: "SELECT 1"},
 		ir.DataCopy{From: "t", To: "u", Columns: []ir.CopyColumn{{From: "c", To: "c"}}},
 		ir.DataBackfill{Table: "t", Column: "c", Type: mustType(t, "int64"), Value: ir.Literal("1")},

@@ -69,6 +69,12 @@ func compile(op ir.Operation) ([]driver.Statement, error) {
 		return compileDataBackfill(o)
 	case ir.DataTransform:
 		return compileDataTransform(o)
+	case ir.CreateSequence:
+		return compileSequence(o, o.Sequence)
+	case ir.AlterSequence:
+		return compileSequence(o, o.Sequence)
+	case ir.DropSequence:
+		return compileDropSequence(o)
 	default:
 		return nil, fmt.Errorf("%s has no compiler for %s: adding an operation is the five-part "+
 			"change in CLAUDE.md invariant #4, and this driver is one of the five", Name, op.Kind())

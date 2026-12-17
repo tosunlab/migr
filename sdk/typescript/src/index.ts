@@ -39,6 +39,8 @@ export type {
   NewColumn,
   NewTable,
   Recorded,
+  SequenceChain,
+  SequenceRecord,
   Sink,
   Statements,
   TableChain,
@@ -60,6 +62,7 @@ export type {
   ForeignKeyDef,
   IndexDef,
   IndexKey,
+  SequenceDef,
   TableDef,
   ViewDef,
 } from "./define.ts";
@@ -96,6 +99,9 @@ export type {
   RenameTable,
   Raw,
   SetComment,
+  CreateSequence,
+  DropSequence,
+  AlterSequence,
 } from "./operation.ts";
 
 export { check, checkAll } from "./check.ts";
