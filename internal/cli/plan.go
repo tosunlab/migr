@@ -26,6 +26,8 @@ func newPlanCmd(opts *options) *cobra.Command {
 	narrow := &narrowing{}
 	safe := &safety{}
 
+	var format string
+
 	cmd := &cobra.Command{
 		Use:   "plan",
 		Short: "Print the statements a run would execute, without executing any of them",
@@ -34,9 +36,11 @@ func newPlanCmd(opts *options) *cobra.Command {
 			"the history, but writes nothing at all — not even the history table.",
 		Args: argsOf(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runPlan(cmd, opts, *narrow, *safe)
+			return runPlan(cmd, opts, *narrow, *safe, format)
 		},
 	}
+
+	registerFormat(cmd, &format)
 
 	narrow.selectors(cmd, "plan only the first N migrations the direction would act on")
 	cmd.Flags().BoolVar(&narrow.down, "down", false, "plan the rollback rather than the pending run")
@@ -68,7 +72,11 @@ func registerRequireSafe(cmd *cobra.Command, required *bool) {
 }
 
 // runPlan compiles what a direction would run against this database and prints every statement.
-func runPlan(cmd *cobra.Command, opts *options, narrow narrowing, safe safety) (err error) {
+func runPlan(cmd *cobra.Command, opts *options, narrow narrowing, safe safety, format string) (err error) {
+	if err := checkFormat(cmd, opts, format); err != nil {
+		return err
+	}
+
 	dir := narrow.direction()
 
 	scope, err := narrow.scope(cmd, dir)
@@ -85,11 +93,11 @@ func runPlan(cmd *cobra.Command, opts *options, narrow narrowing, safe safety) (
 		err = errors.Join(err, s.close(context.WithoutCancel(cmd.Context())))
 	}()
 
-	return report(cmd, opts, s, dir, safe)
+	return report(cmd, opts, s, dir, safe, format)
 }
 
 // report compiles the direction and prints what it got, which a refusal partway leaves worth printing.
-func report(cmd *cobra.Command, opts *options, s *session, dir ir.Direction, safe safety) error {
+func report(cmd *cobra.Command, opts *options, s *session, dir ir.Direction, safe safety, format string) error {
 	previewed, planErr := s.preview(cmd.Context(), dir)
 
 	if planErr != nil && len(previewed.Steps) == 0 {
@@ -112,7 +120,7 @@ func report(cmd *cobra.Command, opts *options, s *session, dir ir.Direction, saf
 		return errors.Join(planErr, err)
 	}
 
-	written := writeResult(cmd.OutOrStdout(), opts, rendered)
+	written := writeRendered(cmd.OutOrStdout(), opts, format, rendered)
 	if planErr != nil || written != nil || !safe.required {
 		return errors.Join(planErr, written)
 	}

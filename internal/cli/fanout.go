@@ -152,11 +152,13 @@ func runGroup(cmd *cobra.Command, opts *options, targets []config.Named, args []
 
 	var reported error
 
+	markdown := rendersMarkdown(cmd)
+
 	for i, one := range outcomes {
 		<-finished[i]
 
 		if !opts.jsonOut {
-			reported = errors.Join(reported, printOutcome(cmd.OutOrStdout(), cmd.ErrOrStderr(), one))
+			reported = errors.Join(reported, printOutcome(cmd.OutOrStdout(), cmd.ErrOrStderr(), one, markdown))
 		} else if _, err := cmd.ErrOrStderr().Write(one.stderr.Bytes()); err != nil {
 			reported = errors.Join(reported, fmt.Errorf("writing %s's log: %w", one.name, err))
 		}
@@ -167,7 +169,7 @@ func runGroup(cmd *cobra.Command, opts *options, targets []config.Named, args []
 	if opts.jsonOut {
 		reported = errors.Join(reported, writeGroup(cmd.OutOrStdout(), outcomes))
 	} else {
-		reported = errors.Join(reported, printSummary(cmd.OutOrStdout(), outcomes))
+		reported = errors.Join(reported, printSummary(cmd.OutOrStdout(), outcomes, markdown))
 	}
 
 	return errors.Join(groupFailure(outcomes), reported)
@@ -202,9 +204,21 @@ func pointedAt(invoked, args []string, name string) []string {
 	return slices.Concat(invoked, []string{"--database=" + name, "--"}, args)
 }
 
+// rendersMarkdown reports a command asked for Markdown, whose group then heads each database as Markdown does.
+func rendersMarkdown(cmd *cobra.Command) bool {
+	chosen := cmd.Flags().Lookup("format")
+
+	return chosen != nil && rendering(chosen.Value.String()) == renderingMarkdown
+}
+
 // printOutcome writes one database's own output under a line naming it, its failure rendered after its log.
-func printOutcome(stdout, stderr io.Writer, one *outcome) error {
-	if _, err := fmt.Fprintf(stdout, "== %s\n%s", one.name, one.stdout.Bytes()); err != nil {
+func printOutcome(stdout, stderr io.Writer, one *outcome, markdown bool) error {
+	heading := "== " + one.name + "\n"
+	if markdown {
+		heading = "## " + code(one.name) + "\n\n"
+	}
+
+	if _, err := fmt.Fprintf(stdout, "%s%s", heading, one.stdout.Bytes()); err != nil {
 		return fmt.Errorf("writing %s's output: %w", one.name, err)
 	}
 
@@ -224,10 +238,20 @@ func printOutcome(stdout, stderr io.Writer, one *outcome) error {
 }
 
 // printSummary writes one line per database of the group, after every one has reported.
-func printSummary(w io.Writer, outcomes []*outcome) error {
+func printSummary(w io.Writer, outcomes []*outcome, markdown bool) error {
 	failed := failedOf(outcomes)
 
 	var b strings.Builder
+
+	if markdown {
+		writeMarkdownSummary(&b, outcomes, len(failed))
+
+		if _, err := io.WriteString(w, b.String()); err != nil {
+			return fmt.Errorf("writing the summary: %w", err)
+		}
+
+		return nil
+	}
 
 	fmt.Fprintf(&b, "\n%d databases: %d succeeded, %d failed\n", len(outcomes), len(outcomes)-len(failed),
 		len(failed))
@@ -251,6 +275,21 @@ func printSummary(w io.Writer, outcomes []*outcome) error {
 	}
 
 	return nil
+}
+
+// writeMarkdownSummary renders the group's summary as a table, for a pull-request comment.
+func writeMarkdownSummary(b *strings.Builder, outcomes []*outcome, failed int) {
+	fmt.Fprintf(b, "\n## %d databases: %d succeeded, %d failed\n\n| Database | Result |\n|---|---|\n",
+		len(outcomes), len(outcomes)-failed, failed)
+
+	for _, one := range outcomes {
+		status := "ok"
+		if one.err != nil {
+			status = fmt.Sprintf("**failed** (exit %d)", one.code())
+		}
+
+		fmt.Fprintf(b, "| %s | %s |\n", code(one.name), status)
+	}
 }
 
 // groupDoc is a whole fan-out as --json renders it: every database's result, in the order they were named.

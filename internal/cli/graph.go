@@ -35,7 +35,7 @@ const (
 var drawings = []drawing{drawingText, drawingMermaid, drawingDOT}
 
 // errBothRenderings refuses --json beside --format, since one of the two would be ignored.
-var errBothRenderings = errors.New("--json and --format each choose what is written, so a graph takes one")
+var errBothRenderings = errors.New("--json and --format each choose what is written, so a command takes one")
 
 // graphing is what migr graph was asked to draw.
 type graphing struct {

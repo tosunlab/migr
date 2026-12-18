@@ -691,6 +691,38 @@ driver declares no such cost is charged its whole verdict.
 
 A `.sql` project passes only at `table_rewrite`, because every `raw` statement is `unknown`.
 
+### In the pull request itself
+
+`migr plan` and `migr validate` take `--format markdown`, which renders what they found for a
+pull-request comment. A plan becomes a table per migration (each operation, how this engine runs it,
+what it costs, and why), with its statements folded beneath. The
+`tosunlab/migr/actions/plan-comment` action runs one and keeps its output as **one** comment, updated
+on every push rather than added again:
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+
+steps:
+  - run: npm install --global @migr/cli
+  - uses: tosunlab/migr/actions/plan-comment@v0.1.0   # the release your migrations were written against
+    with:
+      args: plan --safety --require-safe              # the default is plan --safety
+```
+
+| Input | Default | What it does |
+|---|---|---|
+| `args` | `plan --safety` | The migr command and its flags, without `--format`. |
+| `migr` | `migr` | How to invoke migr, if it is not on the path. |
+| `working-directory` | `.` | Where `migr.yaml` is. |
+| `key` | `plan` | Keeps comments apart, e.g. one per database: `key: staging` with `args: plan --safety --database staging`. |
+| `fail-on-error` | `true` | Fail the step, after commenting, where migr exits non-zero, so `--require-safe` still gates the job. |
+
+Where migr fails, the comment says how it exited and folds what it reported. On a push that is not
+a pull request, the output goes to the job's step summary instead. The action needs Node, which
+GitHub's runners have.
+
 ### Before a deploy, against staging
 
 ```bash

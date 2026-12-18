@@ -18,6 +18,18 @@ migr: 20260727T153000_add_users.sql already claims version 20260727T153000: vers
 migr: 1 of 2 databases failed: default/globex (exit 1)
   next: each one's own output above says why, and every other database ran to its end; once it is fixed, run it again alone with --database default/globex
 
+== migr plan --format html: a plan in a rendering nothing writes (exit 2)
+migr: --format "html" is not a rendering migr plan writes
+  next: pass --format text or markdown
+
+== migr plan --json --format markdown: a plan asked for JSON and Markdown at once (exit 2)
+migr: --json and --format each choose what is written, so a command takes one
+  next: pass --json or --format, not both
+
+== migr validate --format html: a validation in a rendering nothing writes (exit 2)
+migr: --format "html" is not a rendering migr validate writes
+  next: pass --format text or markdown
+
 == migr up --parallel 0: a group of databases run none at a time (exit 2)
 migr: --parallel is how many databases run at once, and must be at least 1 (got 0)
   next: pass --parallel 1 or more; it defaults to 4
@@ -529,7 +541,7 @@ migr: --format "svg" is not a rendering migr graph knows
   next: pass --format text, mermaid or dot
 
 == migr graph --json --format dot: --json beside --format (exit 2)
-migr: --json and --format each choose what is written, so a graph takes one
+migr: --json and --format each choose what is written, so a command takes one
   next: pass --json or --format, not both
 
 == migr graph --to 20260727T153000: --to with no schema to stop (exit 2)

@@ -36,7 +36,10 @@ const missedCheck = "Neither what this server refuses nor the references the mig
 
 // newValidateCmd builds the `migr validate` subcommand.
 func newValidateCmd(opts *options) *cobra.Command {
-	var required bool
+	var (
+		required bool
+		format   string
+	)
 
 	cmd := &cobra.Command{
 		Use:   "validate",
@@ -46,10 +49,11 @@ func newValidateCmd(opts *options) *cobra.Command {
 			"the first. It opens no database, so it runs anywhere the migrations do.",
 		Args: argsOf(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runValidate(cmd, opts, required)
+			return runValidate(cmd, opts, required, format)
 		},
 	}
 
+	registerFormat(cmd, &format)
 	registerAllowDestructive(cmd, opts)
 	registerConnect(cmd, opts)
 	registerRequireSafe(cmd, &required)
@@ -58,7 +62,11 @@ func newValidateCmd(opts *options) *cobra.Command {
 }
 
 // runValidate checks every migration and reports what is wrong with them, connecting only if asked.
-func runValidate(cmd *cobra.Command, opts *options, required bool) (err error) {
+func runValidate(cmd *cobra.Command, opts *options, required bool, format string) (err error) {
+	if err := checkFormat(cmd, opts, format); err != nil {
+		return err
+	}
+
 	opts.connect = opts.connect || required
 
 	t, err := resolve(opts)
@@ -120,12 +128,12 @@ func runValidate(cmd *cobra.Command, opts *options, required bool) (err error) {
 		return err
 	}
 
-	return finish(cmd, opts, validationOf(t, answered, report))
+	return finish(cmd, opts, validationOf(t, answered, report), format)
 }
 
 // finish prints a validation report, and fails when the report is what a validation failure is.
-func finish(cmd *cobra.Command, opts *options, result validation) error {
-	if err := writeResult(cmd.OutOrStdout(), opts, result); err != nil {
+func finish(cmd *cobra.Command, opts *options, result validation, format string) error {
+	if err := writeRendered(cmd.OutOrStdout(), opts, format, result); err != nil {
 		return err
 	}
 

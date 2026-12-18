@@ -63,6 +63,7 @@ test/                golden/, conformance/{driver,runtime,zerodowntime}, docker-
 docs/                user docs + normative specs: ir.md, protocol.md
 examples/            four runnable projects, run in CI by make test-examples
 npm/cli/  docker/    distribution packaging
+actions/plan-comment/  GitHub Action: migr plan/validate --format markdown as one PR comment
 ```
 
 ## 4. Architecture

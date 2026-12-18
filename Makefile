@@ -172,6 +172,8 @@ test:
 	$(call ts_run,npm test)
 	@echo "==> node --test  ($(NPMCLI))"
 	@cd $(NPMCLI) && node --test
+	@echo "==> node --test  (actions/plan-comment)"
+	@cd actions/plan-comment && node --test
 	$(call go_each,go test ./...)
 
 # `go test -fuzz` drives exactly ONE target per run -- a pattern matching two is an
@@ -279,8 +281,8 @@ lint:
 golden-update:
 	@echo "==> go test ./internal/driver/... -update"
 	@go test ./internal/driver/... -update
-	@echo "==> go test ./internal/cli -run TestEveryFailureSaysWhatToDoNext -update"
-	@go test ./internal/cli -run TestEveryFailureSaysWhatToDoNext -update
+	@echo "==> go test ./internal/cli -run 'TestEveryFailureSaysWhatToDoNext|Markdown' -update"
+	@go test ./internal/cli -run 'TestEveryFailureSaysWhatToDoNext|Markdown' -update
 	@echo "==> go test ./internal/visual -update"
 	@go test ./internal/visual -update
 
