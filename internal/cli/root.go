@@ -22,10 +22,12 @@ type options struct {
 	connect          bool
 	release          string
 	unattended       bool
-	log              *slog.Logger
-	clock            func() time.Time
-	drivers          *driver.Registry
-	runtimes         *runtime.Registry
+	// parallel is how many databases of a group run at once.
+	parallel int
+	log      *slog.Logger
+	clock    func() time.Time
+	drivers  *driver.Registry
+	runtimes *runtime.Registry
 }
 
 // Execute builds the root command and runs it against the given arguments.
@@ -93,6 +95,7 @@ func rootCmd(opts *options) *cobra.Command {
 		newUpCmd(opts), newDownCmd(opts), newStatusCmd(opts), newHistoryCmd(opts),
 		newPlanCmd(opts), newValidateCmd(opts), newResolveCmd(opts), newDiffCmd(opts),
 		newSeedCmd(opts), newCutoverCmd(opts), newRetireCmd(opts), newBaselineCmd(opts), newSquashCmd(opts), newGraphCmd(opts))
+	fanOut(cmd, opts)
 
 	return cmd
 }
@@ -101,7 +104,9 @@ func rootCmd(opts *options) *cobra.Command {
 func registerGlobalFlags(cmd *cobra.Command, opts *options) {
 	f := cmd.PersistentFlags()
 	f.StringVar(&opts.configPath, "config", "", "path to migr.yaml (default: ./migr.yaml)")
-	f.StringVar(&opts.database, "database", "", "database to target, by name in migr.yaml")
+	f.StringVar(&opts.database, "database", "", "database to target, by name in migr.yaml; a templated "+
+		"one, or all, names a group")
+	f.IntVar(&opts.parallel, "parallel", defaultParallel, "how many databases of a group run at once")
 	f.BoolVar(&opts.jsonOut, "json", false, "emit JSON results on stdout and JSON logs on stderr")
 	f.CountVarP(&opts.verbosity, "verbose", "v", "increase log detail (-v info, -vv debug)")
 }

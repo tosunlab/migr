@@ -85,6 +85,9 @@ func buildFor(ctx context.Context, chain toolchain, mod module, dir string,
 		return "", err
 	}
 
+	release := store.exclusive()
+	defer release()
+
 	if store.holds(digest) {
 		return store.binary(), nil
 	}

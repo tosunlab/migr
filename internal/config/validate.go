@@ -143,10 +143,12 @@ func validateDatabases(v *validator, dbs map[string]Database) {
 
 	for _, name := range sortedKeys(dbs) {
 		db := dbs[name]
+		validateKey(v, name)
 		v.require("databases."+name+".driver", db.Driver)
 		v.require("databases."+name+".dsn", db.DSN.Reveal())
 		validateEnvironment(v, "databases."+name+".environment", db.Environment)
 		validateReplicas(v, "databases."+name+".replicas", db.Replicas)
+		validateTenants(v, "databases."+name, db)
 	}
 }
 
@@ -271,8 +273,8 @@ func validateDeclaredEnvironments(v *validator, cfg *Config) {
 		}
 	}
 
-	for _, name := range sortedKeys(cfg.Databases) {
-		env := cfg.Databases[name].Environment
+	for _, target := range cfg.Expanded() {
+		name, env := target.Name, target.Database.Environment
 		if env != "" && !slices.Contains(declared, env) {
 			v.add("databases."+name+".environment", "%q is not one of seeds.environments (%s), "+
 				"so its seeds directory would be refused as one no environment runs -- it "+

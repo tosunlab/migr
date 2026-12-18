@@ -86,6 +86,11 @@ func resolve(opts *options) (*target, error) {
 	}
 
 	name, db, err := cfg.Target(opts.database)
+	if errors.Is(err, config.ErrGroup) {
+		return nil, NewExitError(ExitValidation, remedy.With(err, "name one of them with --database; this "+
+			"command writes a file or edits one database's history, so it never runs over a group"))
+	}
+
 	if err != nil {
 		return nil, NewExitError(ExitValidation, err)
 	}
@@ -556,9 +561,13 @@ func (t *target) timeouts() runtime.Timeouts {
 	}
 }
 
-// installation names the history this target records in, which its change-stream resources are named for.
-func (t *target) installation() string {
+// installation names the history this target records in, database included where the session names one, which its change-stream resources are named for.
+func (t *target) installation(conn driver.Conn) string {
 	schema, table := t.cfg.DriverOptions(t.db).Namespace()
+
+	if cataloged, ok := conn.(driver.Cataloged); ok {
+		return cataloged.Catalog() + "." + schema + "." + table
+	}
 
 	return schema + "." + table
 }
@@ -578,7 +587,7 @@ func (t *target) connect(ctx context.Context, opts *options) (*session, error) {
 	options := t.paced(engine.Options{
 		Planner: plan.Planner{Compiler: d, Expander: expanderOf(conn), Rewriter: rewriterOf(conn),
 			Rewrites: t.cfg.Safety.Enabled(), Capabilities: &caps},
-		Installation: t.installation(),
+		Installation: t.installation(conn),
 	}, conn, opts.log)
 	options = t.shadowing(options, d, conn, opts)
 	options.Repairer = repairerOf(conn)

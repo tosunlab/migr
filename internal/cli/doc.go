@@ -539,4 +539,22 @@
 // VERSION drops one through engine.Retire, under the migration lock; --dry-run takes the lock and
 // prints the drop. A version nothing carries is the argument's fault (exit 2); a migration with no
 // original kept, or one still waiting for its cutover, is the database's state (exit 1).
+//
+// # A group of databases
+//
+// A --database naming a templated entry (one with tenants:) or all names a group, which
+// config.Targets expands. fanOut wraps every command in grouped so a group runs it once per database:
+// each run is a whole invocation of its own -- a fresh root command and options, its flags rebuilt
+// from the parsed command by invocationOf, pointed at one database, writing to buffers of its own --
+// so nothing a command keeps in its options is shared, and a failure in one is that run's error
+// rather than everyone's. At most --parallel run at once, and each is printed in the order migr.yaml
+// lists it as soon as it and every one before it have finished, then a summary; under --json stdout
+// is one document instead. The group exits with the code every failure shares, else 1, so a deploy
+// script still reads "drift" or "waiting" where that is the whole story (#45). A command not in
+// grouped writes a file or edits one database's history, and config.ErrGroup refuses it a group.
+//
+// Two databases a group runs at once can share what was named for one before. A replication slot's
+// name is unique across a PostgreSQL server, so the installation that names change streams includes
+// the database where the session implements driver.Cataloged; and Go migrations build one runner per
+// migrations directory, which the golang adapter now builds one session at a time per process.
 package cli

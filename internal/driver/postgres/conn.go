@@ -32,6 +32,13 @@ type pgConn struct {
 	history pgHistory
 	// seeds is the seed history, bound at Open beside it and taken under the same lock.
 	seeds pgHistory
+	// catalog is the database this session is connected to, read at Open.
+	catalog string
+}
+
+// Catalog returns the database this session is connected to, which replication slot names are unique across.
+func (c *pgConn) Catalog() string {
+	return c.catalog
 }
 
 // Exec runs one compiled statement, inside this session's transaction when it has one open.

@@ -14,6 +14,18 @@ migr: 20260727T153000_add-repos.sql is not a migration: its name "add-repos" is 
 migr: 20260727T153000_add_users.sql already claims version 20260727T153000: versions have second resolution, so two migrations created in one second collide, and nothing could then say which one a history row records or which one --to names
   next: run the command again in a second, which stamps the next version
 
+== migr up --parallel 1: a group of databases, one of them unreachable (exit 1)
+migr: 1 of 2 databases failed: default/globex (exit 1)
+  next: each one's own output above says why, and every other database ran to its end; once it is fixed, run it again alone with --database default/globex
+
+== migr up --parallel 0: a group of databases run none at a time (exit 2)
+migr: --parallel is how many databases run at once, and must be at least 1 (got 0)
+  next: pass --parallel 1 or more; it defaults to 4
+
+== migr baseline: a command that acts on one database, pointed at a group (exit 2)
+migr: the database migr.yaml defaults to names several databases (default/acme, default/globex), and this command acts on one
+  next: name one of them with --database; this command writes a file or edits one database's history, so it never runs over a group
+
 == migr up --step -1: a step count naming nothing (exit 2)
 migr: a step count must name at least one migration, and -1 names none -- a run that would act on nothing is a mistyped count rather than a request for one
   next: pass --step 1 or more, or leave the flag out to act on every migration

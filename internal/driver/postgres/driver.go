@@ -152,6 +152,7 @@ func (d *pgDriver) establish(ctx context.Context, conn *pgx.Conn) (*pgConn, erro
 		caps:     caps,
 		key:      d.key,
 		lockWait: d.lockWait,
+		catalog:  facts.catalog,
 
 		statementWait: d.statementLockWait,
 	}
@@ -163,3 +164,6 @@ func (d *pgDriver) establish(ctx context.Context, conn *pgx.Conn) (*pgConn, erro
 
 // compile-time proof that this driver satisfies the contract every driver is held to.
 var _ driver.Driver = (*pgDriver)(nil)
+
+// compile-time proof that a session names its database, which its replication slots are unique across.
+var _ driver.Cataloged = (*pgConn)(nil)
