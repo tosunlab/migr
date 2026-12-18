@@ -52,6 +52,7 @@ internal/
   diff/ fold/        snapshot -> IR (differ) and IR -> snapshot (fold); Forward(a, Diff(a,b)) == b
   capture/           change-stream contract for shadow tables (never imports driver)
   remedy/            the "next:" line every failure carries
+  notify/ metrics/   webhooks (hold, cutover, failure) and the Prometheus endpoint a long run serves
   visual/            migr graph renderings (text, Mermaid, DOT)
   lint/              go/ast check for the comment rules
   driver/            Driver/Conn contracts, registry, drivertest (golden harness)

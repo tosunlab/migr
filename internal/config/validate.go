@@ -110,6 +110,7 @@ func validate(cfg *Config, source string) error {
 	validateRuntime(v, cfg.Runtime)
 	validateSafety(v, cfg.Safety)
 	validateValidation(v, cfg.Validation)
+	validateObserve(v, cfg)
 
 	if len(v.errs) == 0 {
 		return nil

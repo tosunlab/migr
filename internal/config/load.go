@@ -158,6 +158,7 @@ func applyDefaults(cfg *Config) {
 
 	setRuleDefaults(cfg)
 	setRewriteDefaults(cfg)
+	setObserveDefaults(cfg)
 }
 
 // setRewriteDefaults turns every rewrite this build ships on, keeping whatever the document said about it.

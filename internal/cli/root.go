@@ -24,6 +24,12 @@ type options struct {
 	unattended       bool
 	// parallel is how many databases of a group run at once.
 	parallel int
+	// observe is what the process tells operators through, shared by every database a fan-out runs.
+	observe *observers
+	// resolved is the database this invocation resolved to, which a failure it posts names.
+	resolved string
+	// serving reports a command that runs migrations, the only kind that serves metrics.
+	serving  bool
 	log      *slog.Logger
 	clock    func() time.Time
 	drivers  *driver.Registry
@@ -43,6 +49,8 @@ func Execute(ctx context.Context, drivers *driver.Registry, runtimes *runtime.Re
 // execute runs the command tree and reports whatever failed it, in the form --json promises.
 func execute(ctx context.Context, cmd *cobra.Command, opts *options) error {
 	err := cmd.ExecuteContext(ctx)
+	opts.observe.close(opts.log)
+
 	if err == nil {
 		return nil
 	}
@@ -63,6 +71,10 @@ func newRootCmd() *cobra.Command {
 func rootCmd(opts *options) *cobra.Command {
 	if opts.clock == nil {
 		opts.clock = time.Now
+	}
+
+	if opts.observe == nil {
+		opts.observe = &observers{}
 	}
 
 	cmd := &cobra.Command{
@@ -95,6 +107,7 @@ func rootCmd(opts *options) *cobra.Command {
 		newUpCmd(opts), newDownCmd(opts), newStatusCmd(opts), newHistoryCmd(opts),
 		newPlanCmd(opts), newValidateCmd(opts), newResolveCmd(opts), newDiffCmd(opts),
 		newSeedCmd(opts), newCutoverCmd(opts), newRetireCmd(opts), newBaselineCmd(opts), newSquashCmd(opts), newGraphCmd(opts))
+	reportFailures(cmd, opts)
 	fanOut(cmd, opts)
 
 	return cmd

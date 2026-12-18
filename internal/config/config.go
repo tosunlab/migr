@@ -25,6 +25,10 @@ type Config struct {
 	Runtime    Runtime             `yaml:"runtime"    json:"runtime"`
 	Safety     Safety              `yaml:"safety"     json:"safety"`
 	Validation Validation          `yaml:"validation" json:"validation"`
+	// Notifications are where migr posts a hold, a cutover and a failure, for operators not watching.
+	Notifications Notifications `yaml:"notifications" json:"notifications"`
+	// Metrics is where migr serves what a run is doing, for Prometheus.
+	Metrics Metrics `yaml:"metrics" json:"metrics"`
 }
 
 // Migrations describes where migrations live and what language they use.
