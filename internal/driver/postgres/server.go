@@ -30,6 +30,9 @@ const uuidInCoreRelease = 13
 // schemaExistsQuery reports whether the configured schema is one the server actually has.
 const schemaExistsQuery = `SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)`
 
+// catalogQuery names the database the session is connected to, which a replication slot's cluster-wide name must tell apart.
+const catalogQuery = `SELECT current_database()`
+
 // transactionalDDL is true for every PostgreSQL release, and proven by an integration test.
 const transactionalDDL = true
 
@@ -38,6 +41,8 @@ type serverFacts struct {
 	version     serverVersion
 	uuidDefault defaultFunction
 	capture     capability.Capture
+	// catalog is the database the session is connected to.
+	catalog string
 }
 
 // defaultFunction is what a server reports about a function this driver emits as a column default.
@@ -58,7 +63,13 @@ func gatherFacts(ctx context.Context, conn *pgx.Conn) (serverFacts, error) {
 		return serverFacts{}, err
 	}
 
-	return serverFacts{version: version, uuidDefault: uuidDefault, capture: readCapture(ctx, conn)}, nil
+	var catalog string
+	if err := conn.QueryRow(ctx, catalogQuery).Scan(&catalog); err != nil {
+		return serverFacts{}, fmt.Errorf("%w: asking which database this session is in: %w", ErrConnect, err)
+	}
+
+	return serverFacts{version: version, uuidDefault: uuidDefault, capture: readCapture(ctx, conn),
+		catalog: catalog}, nil
 }
 
 // describeFunction reports whether the server has a function and whether it is volatile.

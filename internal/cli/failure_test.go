@@ -67,6 +67,14 @@ var codes = []coded{
 		args: []string{"add_users"}, stage: staged, want: ExitRuntime,
 	},
 	{name: "up", command: "up", stage: staged, want: ExitOK},
+	{name: "a group of databases, every one migrated", command: "up",
+		args: []string{"--parallel", "1"}, stage: stagedTenants, want: ExitOK},
+	{name: "a group of databases, one of them unreachable", command: "up",
+		args: []string{"--parallel", "1"}, stage: stagedTenantUnreachable, want: ExitRuntime},
+	{name: "a group of databases run none at a time", command: "up",
+		args: []string{"--parallel", "0"}, stage: stagedTenants, want: ExitValidation},
+	{name: "a command that acts on one database, pointed at a group", command: "baseline",
+		stage: stagedTenants, want: ExitValidation},
 	{name: "a step count naming nothing", command: "up", args: []string{"--step", "-1"},
 		stage: staged, want: ExitValidation},
 	{name: "a step count of zero", command: "up", args: []string{"--step", "0"},
@@ -703,6 +711,27 @@ func staged(t *testing.T) (string, *fake, *driver.Registry) {
 	t.Helper()
 
 	return project(t, twoTables()...)
+}
+
+// stagedTenants is a project whose only database is a template over two tenants, so naming nothing names the group.
+func stagedTenants(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	dir, f, drivers := project(t, twoTables()...)
+	write(t, filepath.Join(dir, config.DefaultFilename), strings.Replace(projectConfig,
+		"dsn: ${DATABASE_URL:-"+scaffoldDSN+"}", "dsn: "+scaffoldDSN+"_{tenant}\n    tenants: [acme, globex]", 1))
+
+	return dir, f, drivers
+}
+
+// stagedTenantUnreachable is that project with one tenant's database answering nothing.
+func stagedTenantUnreachable(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	dir, f, drivers := stagedTenants(t)
+	f.unreachable = "_globex"
+
+	return dir, f, drivers
 }
 
 // stagedUnpermitted is a project that permits no destruction, which every hand-written config is.

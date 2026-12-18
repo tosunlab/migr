@@ -58,6 +58,8 @@ type Database struct {
 	Environment string `yaml:"environment" json:"environment"`
 	// Replicas are where a driver whose engine reports lag only on the replica reads it, redacted like DSN.
 	Replicas []Secret `yaml:"replicas" json:"replicas,omitempty"`
+	// Tenants makes this entry a template, expanded into one target per tenant with each {tenant} replaced.
+	Tenants []string `yaml:"tenants" json:"tenants,omitempty"`
 }
 
 // History configures where applied migrations are recorded.

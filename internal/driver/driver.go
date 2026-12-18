@@ -67,6 +67,12 @@ type Expander interface {
 	Expand(ctx context.Context, op ir.Operation) ([]Statement, error)
 }
 
+// Cataloged is a session that names the database it is connected to, where server-wide resources tell databases apart by it.
+type Cataloged interface {
+	// Catalog returns the name of the database this session is connected to, as the server reports it.
+	Catalog() string
+}
+
 // Assessor is a session that confirms, from the table itself, the condition a verdict was lowered on.
 type Assessor interface {
 	// Assess returns the verdict at its cheaper cost where the table meets its condition, else unchanged.

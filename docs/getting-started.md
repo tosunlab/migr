@@ -151,6 +151,49 @@ migrations gets the same schema. `migr baseline` needs a project with no migrati
 with no migr history. It refuses a database that holds something no migration operation expresses,
 such as a column type migr has no logical type for, and names each one.
 
+## Many tenants
+
+A database entry with a `tenants:` list is a template: migr expands it once per tenant, replacing
+`{tenant}` in its `dsn`, `schema`, `replicas` and `environment`. This works for one schema per tenant
+and for one database per tenant:
+
+```yaml
+databases:
+  tenants:
+    driver: postgres
+    dsn: ${DATABASE_URL}
+    schema: tenant_{tenant}       # or dsn: postgres://host/app_{tenant}
+    tenants: [acme, globex, initech]
+```
+
+Quote a value that starts with `{tenant}`, as `"{tenant}"`, or YAML reads it as a mapping.
+
+`--database tenants/acme` names one tenant, `--database tenants` names all of them, and
+`--database all` names every database in `migr.yaml`. Over a group, `up`, `down`, `status`,
+`history`, `plan`, `validate`, `graph`, `cutover`, `retire`, the `seed` commands and `diff --check` run
+once per database, at most `--parallel` (default 4) at a time. Each database's output is printed
+under its name, in order, followed by a summary:
+
+```
+$ migr up --database tenants
+== tenants/acme
+...
+== tenants/globex
+...
+migr: connecting to database "tenants/globex": ...
+
+3 databases: 2 succeeded, 1 failed
+  tenants/acme     ok
+  tenants/globex   failed (exit 1)
+  tenants/initech  ok
+```
+
+A failure never stops or hides the others. The command exits 0 when every database succeeded. When
+some failed, it exits with the code they all share (say 4, or 6), or 1 when their codes differ. With
+`--json`, stdout carries one document listing each database's code, its own output and its failure.
+Commands that write a file or edit one database's history (`baseline`, `squash`, `resolve`,
+`seed resolve`, and `diff` without `--check`) refuse a group and ask you to name one database.
+
 ## Squash old migrations
 
 Once a project has many migrations, `migr squash` folds the oldest into one. Every migration up to

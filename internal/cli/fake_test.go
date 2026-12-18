@@ -53,6 +53,8 @@ type fake struct {
 	serverRefuses string
 	// openErr is what connecting reports, nil for a database that answers.
 	openErr error
+	// unreachable is a piece of a DSN this server cannot be reached at, empty where every one answers.
+	unreachable string
 	// emulates names the strategy this driver achieves every operation by, empty when it is native.
 	emulates string
 	// expands makes the compiler ask for a session, the way a driver that reads a schema does.
@@ -395,11 +397,15 @@ func emulationStep(strategy string) string {
 }
 
 // Open hands back the session, or whatever a test told this database to refuse connecting with.
-func (d *fakeDriver) Open(context.Context, string) (driver.Conn, error) {
+func (d *fakeDriver) Open(_ context.Context, dsn string) (driver.Conn, error) {
 	d.fake.note("open")
 
 	if d.fake.openErr != nil {
 		return nil, d.fake.openErr
+	}
+
+	if d.fake.unreachable != "" && strings.Contains(dsn, d.fake.unreachable) {
+		return nil, fmt.Errorf("nothing answers at %s", dsn)
 	}
 
 	conn := &fakeConn{fake: d.fake, caps: d.caps}

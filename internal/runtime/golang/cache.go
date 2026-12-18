@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	stdruntime "runtime"
 	"strings"
+	"sync"
 )
 
 // workDir is the directory migr keeps its own build products in, inside the user's module.
@@ -39,6 +40,18 @@ const moduleRoot = "_module"
 
 // pathJoint stands for a separator in a directory's name, since each one builds in one flat directory.
 const pathJoint = "__"
+
+// building holds one lock per build directory, since sessions fanned out over tenants in one process share a runner.
+var building sync.Map
+
+// exclusive holds this process's lock on the build directory until the returned release runs, so one session writes and builds it at a time.
+func (c cache) exclusive() func() {
+	held, _ := building.LoadOrStore(c.dir, &sync.Mutex{})
+	lock := held.(*sync.Mutex)
+	lock.Lock()
+
+	return lock.Unlock
+}
 
 // cache is the directory this adapter builds one migrations directory's runner in.
 type cache struct {

@@ -156,7 +156,9 @@ Fixtures: `docker compose -f test/docker-compose.yml up -d` / `down -v`.
 CLI: `init`, `create`, `up`, `down`, `status`, `plan`, `validate`, `diff`, `baseline`, `squash`,
 `history`, `resolve`, `cutover`, `retire`, `seed {status,history,down,resolve}`, `graph`, `config`,
 `version`.
-Global flags: `--config`, `--database`, `--json`, `-v/-vv`, `--lock-timeout`. `--json` switches both
+Global flags: `--config`, `--database`, `--parallel`, `--json`, `-v/-vv`, `--lock-timeout`. A
+`--database` naming a templated entry (`tenants:`) or `all` fans the command out once per database
+(`internal/cli/fanout.go`); commands that write a file or edit one history refuse a group. `--json` switches both
 streams to JSON.
 
 **Exit codes:** `0` success · `1` runtime (the world is not ready) · `2` validation (the argument is

@@ -17,41 +17,29 @@ var ErrNoDatabase = errors.New("no database by that name is configured")
 // ErrAmbiguousDatabase marks a config with several databases and nothing saying which, for errors.Is.
 var ErrAmbiguousDatabase = errors.New("this config defines more than one database")
 
-// Target resolves which database a command acts on: the one named, the default, or the only one.
+// Target resolves the one database a command acts on: the one named, a tenant, the default, or the only one.
 func (c *Config) Target(name string) (string, Database, error) {
-	if name != "" {
-		return c.named(name)
+	targets, err := c.Targets(name)
+	if err != nil {
+		return "", Database{}, err
 	}
 
-	if db, ok := c.Databases[DefaultDatabase]; ok {
-		return DefaultDatabase, db, nil
+	if len(targets) != 1 {
+		names := make([]string, 0, len(targets))
+		for _, target := range targets {
+			names = append(names, target.Name)
+		}
+
+		named := "--database " + name
+		if name == "" {
+			named = "the database migr.yaml defaults to"
+		}
+
+		return "", Database{}, fmt.Errorf("%s %w (%s), and this command acts on one", named, ErrGroup,
+			join(names))
 	}
 
-	if len(c.Databases) == 1 {
-		return c.sole()
-	}
-
-	return "", Database{}, c.ambiguous()
-}
-
-// named returns one database by name, listing what is defined when nothing carries it.
-func (c *Config) named(name string) (string, Database, error) {
-	db, ok := c.Databases[name]
-	if !ok {
-		return "", Database{}, fmt.Errorf("--database %s: %w (this migr.yaml defines %s)",
-			name, ErrNoDatabase, join(sortedKeys(c.Databases)))
-	}
-
-	return name, db, nil
-}
-
-// sole returns the only database a config defines, which needs no naming to be unambiguous.
-func (c *Config) sole() (string, Database, error) {
-	for _, name := range sortedKeys(c.Databases) {
-		return name, c.Databases[name], nil
-	}
-
-	return "", Database{}, c.ambiguous()
+	return targets[0].Name, targets[0].Database, nil
 }
 
 // ambiguous refuses to guess, since a migr.yaml holding a development and a production target is one file.
@@ -100,10 +88,11 @@ func (c *Config) Environments() []string {
 		return slices.Compact(named)
 	}
 
-	named := make([]string, 0, len(c.Databases))
+	targets := c.Expanded()
+	named := make([]string, 0, len(targets))
 
-	for _, name := range sortedKeys(c.Databases) {
-		named = append(named, c.Databases[name].Environment)
+	for _, target := range targets {
+		named = append(named, target.Database.Environment)
 	}
 
 	slices.Sort(named)
