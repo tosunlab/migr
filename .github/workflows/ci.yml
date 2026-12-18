@@ -304,20 +304,24 @@ jobs:
       # SQLite plugin built and loaded as a real subprocess. Windows is where plugin path resolution
       # and .exe handling diverge, and the only CI leg that exercises an actual plugin exec. These
       # tests build and run the plugin, never skip, so a skip means they silently did not run: fail on
-      # it, as the Python step does. A hang must end the step, not the job, or its log is lost: -timeout
-      # dumps the test binary's goroutines, and the outer timeout ends a go test a leftover child holds.
+      # it, as the Python step does. Output goes to a file, never a pipe a leftover process could hold
+      # open, and a hung step is ended by its own timeout so the job's log survives; the last step
+      # prints each file's tail, which names the test that was running.
       - name: Driver plugin host tests
         shell: bash
+        timeout-minutes: 10
         run: |
-          timeout 9m go test -v -timeout 8m ./internal/driver/plugin/ | tee plugin-host.log
-          if grep -q -- "--- SKIP" plugin-host.log; then echo "a plugin test skipped on Windows"; exit 1; fi
+          go test -v -timeout 8m ./internal/driver/plugin/ > "$RUNNER_TEMP/plugin-host.log" 2>&1
+          if grep -q -- "--- SKIP" "$RUNNER_TEMP/plugin-host.log"; then echo "a plugin test skipped on Windows"; exit 1; fi
 
       - name: SQLite plugin over a real subprocess
+        if: ${{ !cancelled() }}
         shell: bash
+        timeout-minutes: 10
         working-directory: plugins/sqlite
         run: |
-          timeout 9m go test -v -timeout 8m ./... | tee plugin-sqlite.log
-          if grep -q -- "--- SKIP" plugin-sqlite.log; then echo "a plugin test skipped on Windows"; exit 1; fi
+          go test -v -timeout 8m ./... > "$RUNNER_TEMP/plugin-sqlite.log" 2>&1
+          if grep -q -- "--- SKIP" "$RUNNER_TEMP/plugin-sqlite.log"; then echo "a plugin test skipped on Windows"; exit 1; fi
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -331,6 +335,16 @@ jobs:
         run: |
           go test ./cmd/migr/ -v -run "Python" | tee python-e2e.log
           if grep -q -- "--- SKIP" python-e2e.log; then echo "a Python e2e test skipped on a runner that has Python"; exit 1; fi
+
+      - name: Driver plugin test output
+        if: always()
+        shell: bash
+        run: |
+          for log in "$RUNNER_TEMP"/plugin-*.log; do
+            [ -f "$log" ] || continue
+            echo "== $log"
+            tail -n 300 "$log"
+          done
 
   # The example projects (M14-T6), each run as its README says against its own compose.yaml, with
   # this commit's migr and SDKs. Ubuntu only, like every job that starts a database.
