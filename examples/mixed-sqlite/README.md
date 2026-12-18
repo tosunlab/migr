@@ -51,9 +51,11 @@ The database is `./app.db`, or whatever `DATABASE_URL` names.
 
 ## CI
 
-[`.github/workflows/migrations.yml`](.github/workflows/migrations.yml) validates the migrations and
-runs them up and back down against a throwaway SQLite file. Copy it into your own repository. It
-installs migr from npm as `@migr/cli`, so it needs a published release.
+[`.github/workflows/migrations.yml`](.github/workflows/migrations.yml) validates the migrations,
+keeps their plan as one comment on the pull request with the `plan-comment` action (each operation,
+what it costs a live database, and its statements), and runs them up and back down against a
+throwaway SQLite file. Copy it into your own repository. It installs migr from npm as `@migr/cli`,
+so it needs a published release.
 
 ## Using this as a starting point
 

@@ -1,0 +1,74 @@
+name: migr plan comment
+description: >-
+  Run a migr command as Markdown and keep its output as one comment on the pull request, updated on every
+  push, so reviewers read the statements and what each costs a live database where they review the code.
+branding:
+  icon: database
+  color: blue
+
+inputs:
+  args:
+    description: >-
+      The migr command and its flags, without --format. plan --safety shows each operation's lock cost;
+      add --require-safe to fail the step where one exceeds safety.max_lock_impact.
+    default: plan --safety
+  migr:
+    description: How to invoke migr, split on spaces the way a shell would split it. Install migr before this step.
+    default: migr
+  working-directory:
+    description: The directory migr.yaml is in.
+    default: "."
+  key:
+    description: Tells this comment apart from others the action keeps on one pull request, such as one per database.
+    default: plan
+  github-token:
+    description: The token the comment is posted with, which needs pull-requests write permission.
+    default: ${{ github.token }}
+  fail-on-error:
+    description: Fail the step, after commenting, where migr exits with anything but 0.
+    default: "true"
+
+outputs:
+  exit-code:
+    description: The code migr exited with.
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      name: Run migr
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        MIGR: ${{ inputs.migr }}
+        MIGR_ARGS: ${{ inputs.args }}
+      run: |
+        read -ra invoke <<< "$MIGR"
+        read -ra args <<< "$MIGR_ARGS"
+        set +e
+        "${invoke[@]}" "${args[@]}" --format markdown > "$RUNNER_TEMP/migr-comment.md" 2> "$RUNNER_TEMP/migr-comment.err"
+        code=$?
+        set -e
+        cat "$RUNNER_TEMP/migr-comment.err" >&2
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Comment on the pull request
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        MIGR_ARGS: ${{ inputs.args }}
+        MIGR_KEY: ${{ inputs.key }}
+        MIGR_EXIT_CODE: ${{ steps.run.outputs.exit-code }}
+        MIGR_OUTPUT: ${{ runner.temp }}/migr-comment.md
+        MIGR_ERRORS: ${{ runner.temp }}/migr-comment.err
+      run: node "$GITHUB_ACTION_PATH/comment.mjs"
+
+    - name: Exit as migr did
+      if: inputs.fail-on-error == 'true' && steps.run.outputs.exit-code != '0'
+      shell: bash
+      env:
+        CODE: ${{ steps.run.outputs.exit-code }}
+      run: |
+        echo "migr exited $CODE"
+        exit "$CODE"

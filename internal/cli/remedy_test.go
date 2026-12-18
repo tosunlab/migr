@@ -12,8 +12,8 @@ import (
 	"github.com/tosunlab/migr/internal/remedy"
 )
 
-// update rewrites testdata/failures.txt from what every failure now renders, for make golden-update.
-var update = flag.Bool("update", false, "rewrite testdata/failures.txt from the failures as rendered")
+// update rewrites the golden files in testdata from what this build renders, for make golden-update.
+var update = flag.Bool("update", false, "rewrite testdata's failures and Markdown renderings as rendered")
 
 // said is a failure as an operator reads it: the message, then what to do next.
 func said(err error) string {

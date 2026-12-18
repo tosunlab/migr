@@ -1,5 +1,5 @@
-# Validates every migration and runs them up and back down against a throwaway SQLite file.
-# Copy this file into .github/workflows/ of your own repository.
+# Validates every migration, comments the plan on the pull request, and runs them up and back down
+# against a throwaway SQLite file. Copy this file into .github/workflows/ of your own repository.
 name: Migrations
 
 on:
@@ -10,6 +10,9 @@ on:
 jobs:
   migrations:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -22,6 +25,12 @@ jobs:
         run: npm ci && npm install --global @migr/cli
       - name: Validate
         run: migr validate
+      - name: Comment the plan and its lock costs on the pull request
+        uses: tosunlab/migr/actions/plan-comment@main   # pin a release tag
+        env:
+          DATABASE_URL: ${{ runner.temp }}/plan.db
+        with:
+          args: plan --safety
       - name: Round trip
         env:
           DATABASE_URL: ${{ runner.temp }}/ci.db

@@ -54,3 +54,4 @@ node_modules/
 !docs/**/*.md
 !examples/**/*.md
 !sdk/**/*.md
+!internal/**/testdata/*.md
