@@ -177,7 +177,7 @@ func runGroup(cmd *cobra.Command, opts *options, targets []config.Named, args []
 
 // runOne runs one invocation as a command of its own, writing only to its own buffers.
 func runOne(ctx context.Context, opts *options, args []string, stdout, stderr io.Writer) error {
-	alone := &options{drivers: opts.drivers, runtimes: opts.runtimes, clock: opts.clock}
+	alone := &options{drivers: opts.drivers, runtimes: opts.runtimes, clock: opts.clock, observe: opts.observe}
 	root := rootCmd(alone)
 	root.SetArgs(args)
 	root.SetOut(stdout)

@@ -95,6 +95,9 @@ func resolve(opts *options) (*target, error) {
 		return nil, NewExitError(ExitValidation, err)
 	}
 
+	opts.observe.start(cfg, opts.log, opts.serving)
+	opts.resolved = name
+
 	root, err := filepath.Abs(filepath.Dir(path))
 	if err != nil {
 		return nil, fmt.Errorf("resolving the directory holding %s: %w", path, err)
@@ -591,8 +594,9 @@ func (t *target) connect(ctx context.Context, opts *options) (*session, error) {
 	}, conn, opts.log)
 	options = t.shadowing(options, d, conn, opts)
 	options.Repairer = repairerOf(conn)
+	options = opts.observe.attach(t.retrying(options, opts.log), t.name, opts.unattended, opts.clock)
 
-	return &session{conn: conn, database: t.name, options: t.retrying(options, opts.log),
+	return &session{conn: conn, database: t.name, options: options,
 		ceiling: t.cfg.Safety.MaxLockImpact, logger: opts.log}, nil
 }
 

@@ -521,6 +521,45 @@ $ migr cutover --confirm 20261020T140100
 the holder reads, and the holder then cuts over. It exits **2** for a version nothing carries, and
 **1** for one that is not waiting.
 
+### Being told, rather than watching
+
+A hold can wait hours, and a chunked backfill runs long. `migr.yaml` can post the moments that need
+someone to a webhook, and serve what a run is doing to Prometheus:
+
+```yaml
+notifications:
+  webhooks:
+    - url: ${SLACK_WEBHOOK_URL}       # printed by migr config as https://hooks.slack.com/***
+      events: [hold, cutover, failure] # the default: all three
+      format: slack                    # the default; json posts the event as fields
+metrics:
+  listen: 127.0.0.1:9187               # /metrics, served while a command runs
+```
+
+| Event | Posted when |
+|---|---|
+| `hold` | A shadow-table migration's copy has caught up and waits for `migr cutover --confirm`. The message names the command, with the version and the database. An `--unattended` run posts none, since nobody is asked. |
+| `cutover` | The copy replaced the original table. |
+| `failure` | `up`, `down`, `cutover`, `seed` or `seed down` failed. Exit 6 is not a failure: the hold was posted. |
+
+`format: slack` posts `{"text": "..."}`, which Slack, Mattermost and Rocket.Chat incoming webhooks
+read. `format: json` posts the event as fields: `event`, `database`, `command`, `migration`,
+`version`, `table`, `behind_ms`, `code`, `error`, `next` and `at`. A webhook never fails a run.
+A delivery that fails, or takes longer than 5 seconds, is logged and the run goes on. As migr exits,
+it waits up to 10 seconds for what is still queued.
+
+| Metric | Type | Labels |
+|---|---|---|
+| `migr_shadow_holding` | gauge, 1 while waiting for a confirmation | `database`, `migration`, `table` |
+| `migr_shadow_lag_seconds` | gauge, how far the change stream trailed at its last read | `database`, `migration`, `table` |
+| `migr_shadow_rows_copied`, `migr_shadow_changes_applied` | gauge | `database`, `migration`, `table` |
+| `migr_chunks_committed_total`, `migr_chunk_rows_written_total` | counter | `database`, `migration`, `table` |
+| `migr_lock_retries_total`, `migr_lock_backoff_seconds_total` | counter | `database`, `migration` |
+
+The endpoint exists only while a command runs, which is what a long hold or backfill needs. A
+resumed chunked run counts from its checkpoint. Over a group of databases (`--database tenants`),
+every database reports to the same endpoint and webhooks, each under its own name.
+
 ### The ways out
 
 | You | migr |
