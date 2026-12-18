@@ -72,6 +72,13 @@ jobs:
         run: npm ci
         working-directory: sdk/typescript
 
+      # The Python SDK's floor, so a newer-only construct fails here rather than for a user.
+      # `make test` runs its unit tests and `make test-conformance` its runtime conformance.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Cache GNU Make ${{ matrix.make }}
         if: matrix.make == '3.81'
         id: cache-make
@@ -93,6 +100,7 @@ jobs:
           make --version | head -1
           go version
           node --version
+          python3 --version
 
       # Read the pinned version out of the Makefile rather than restating it.
       # Hard-coding it here would recreate the two-places-to-update drift that
@@ -290,6 +298,19 @@ jobs:
 
       - name: migr up and down against SQLite
         run: go test ./cmd/migr/ -run "TestTheWholeStackAppliesAndRollsBackAgainstSQLite|TestARebuildAppliesAndRollsBackWithoutLosingWhatItDidNotTouch"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # The one place .venv\Scripts\python.exe and a PATH holding python rather than python3 are
+      # exercised. These tests skip on a machine without Python, so a skip here is a failure.
+      - name: Python migrations against SQLite
+        shell: bash
+        run: |
+          go test ./cmd/migr/ -v -run "Python" | tee python-e2e.log
+          if grep -q -- "--- SKIP" python-e2e.log; then echo "a Python e2e test skipped on a runner that has Python"; exit 1; fi
 
   # The example projects (M14-T6), each run as its README says against its own compose.yaml, with
   # this commit's migr and SDKs. Ubuntu only, like every job that starts a database.

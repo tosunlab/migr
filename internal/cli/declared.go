@@ -113,9 +113,11 @@ func runFromSchema(cmd *cobra.Command, opts *options, name string, check bool) (
 func checkDeclarable(t *target) error {
 	lang := t.cfg.Migrations.Language
 	if !needsRuntime(lang) {
+		declarable := declarableLanguages()
+
 		return NewExitError(ExitValidation, remedy.With(fmt.Errorf("%w: migrations.language is %s, and a "+
-			"schema is declared in Go or TypeScript", errNoSchemaDir, lang),
-			"declare the schema in a Go or TypeScript project"))
+			"schema is declared in "+proseLanguages(declarable, "or"), errNoSchemaDir, lang),
+			"declare the schema in a "+proseLanguages(declarable, "or")+" project"))
 	}
 
 	dir := t.cfg.Schema.Dir

@@ -11,6 +11,7 @@ import (
 	"github.com/tosunlab/migr/internal/schema"
 	"github.com/tosunlab/migr/internal/source"
 	"github.com/tosunlab/migr/internal/source/golang"
+	"github.com/tosunlab/migr/internal/source/python"
 	"github.com/tosunlab/migr/internal/source/typescript"
 )
 
@@ -33,6 +34,7 @@ func writers() []writer {
 	return []writer{
 		{name: "go", render: unsquashed(golang.Render)},
 		{name: "typescript", render: unsquashed(typescript.Render)},
+		{name: "python", render: unsquashed(python.Render)},
 	}
 }
 

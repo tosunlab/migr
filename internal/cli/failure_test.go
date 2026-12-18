@@ -1084,7 +1084,7 @@ func stagedUnroutable(t *testing.T) (string, *fake, *driver.Registry) {
 	t.Helper()
 
 	dir, f, drivers := staged(t)
-	write(t, filepath.Join(dir, scaffoldDir, versionAt(2)+"_add_other.py"), "def up(s):\n    pass\n")
+	write(t, filepath.Join(dir, scaffoldDir, versionAt(2)+"_add_other.rb"), "puts 'not a migr runtime'\n")
 
 	return dir, f, drivers
 }

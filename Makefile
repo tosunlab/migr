@@ -12,6 +12,9 @@
 MODULES          := . sdk/go
 BIN              := bin/migr
 TSDIR            := sdk/typescript
+# The Python SDK needs nothing but an interpreter at its floor or newer; CI pins 3.11 to hold that floor.
+PYDIR            := sdk/python
+PYTHON           ?= python3
 # The npm wrapper (M14-T3): plain Node with no dependencies, so it needs no install to test.
 NPMCLI           := npm/cli
 COMPOSE          := test/docker-compose.yml
@@ -174,6 +177,11 @@ test:
 	@cd $(NPMCLI) && node --test
 	@echo "==> node --test  (actions/plan-comment)"
 	@cd actions/plan-comment && node --test
+	@echo "==> $(PYTHON) -m unittest  ($(PYDIR))"
+	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info < (3, 11))' || \
+		{ echo "the Python SDK needs Python 3.11 or newer; point PYTHON at one (make test PYTHON=python3.11)"; exit 1; }
+	@$(PYTHON) -m unittest discover -s $(PYDIR)/tests -t $(PYDIR) -q
+	@$(PYTHON) -m unittest discover -s $(PYDIR)/lint -p "test_*.py" -q
 	$(call go_each,go test ./...)
 
 # `go test -fuzz` drives exactly ONE target per run -- a pattern matching two is an
@@ -274,6 +282,8 @@ lint:
 	$(call go_each,GOOS=windows GOARCH=amd64 go vet ./...)
 	$(call golangci_each,run ./...)
 	$(call ts_run,npm run lint)
+	@echo "==> $(PYTHON) commentlint ($(PYDIR))"
+	@$(PYTHON) $(PYDIR)/lint/comments.py $(PYDIR)/src $(PYDIR)/tests $(PYDIR)/lint test/conformance/runtime/testdata/sources/python test/conformance/runtime/testdata/declared/python
 
 # Packages come BEFORE -update. `go test -update ./...` stops parsing at the
 # unknown flag and falls back to package ".", which is not a package, so the

@@ -1,0 +1,8 @@
+version: 1
+migrations:
+  dir: ./migrations
+  language: python         # what `migr create --lang` writes; every .py file runs through the Python runtime
+databases:
+  default:
+    driver: sqlite
+    dsn: ${DATABASE_URL:-./app.db}

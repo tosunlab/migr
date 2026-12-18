@@ -187,6 +187,7 @@ const (
 	LanguageSQL        Language = "sql"
 	LanguageGo         Language = "go"
 	LanguageTypeScript Language = "typescript"
+	LanguagePython     Language = "python"
 )
 
 // LockStrategy selects how the migration lock is acquired.
@@ -200,7 +201,7 @@ const (
 )
 
 // languages lists every accepted Language, for validation and error text.
-var languages = []Language{LanguageSQL, LanguageGo, LanguageTypeScript}
+var languages = []Language{LanguageSQL, LanguageGo, LanguageTypeScript, LanguagePython}
 
 // Languages returns every accepted Language, so a caller listing them cannot list a different set.
 func Languages() []Language {

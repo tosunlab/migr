@@ -82,9 +82,10 @@
 // 20260727T153000-add-users.ts — hyphens where the grammar wants underscores — is a migration
 // someone wrote, committed, and expects to run. Skipped quietly, `migr up` reports nothing to do
 // and the schema change is found missing in production. So the only entries this package passes
-// over are dotfiles: a .gitkeep or a .DS_Store was never meant to be a migration, and everything
-// else in the directory has to parse or the command fails naming the file. A README.md that fails
-// loudly is by a wide margin the cheaper mistake.
+// over are dotfiles and Python's __pycache__ directory: a .gitkeep or a .DS_Store was never meant to
+// be a migration, and neither was the bytecode Python writes beside a module that a project's own
+// test imports. Everything else in the directory has to parse or the command fails naming the
+// file. A README.md that fails loudly is by a wide margin the cheaper mistake.
 //
 // A subdirectory is refused for the same reason rather than skipped. Discovery is flat, so
 // migrations/2026/ would otherwise be a whole tree of migrations that silently does not exist.

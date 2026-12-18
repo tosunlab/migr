@@ -179,6 +179,26 @@ func TestTheCollisionIsReportedInAStableOrder(t *testing.T) {
 	}
 }
 
+func TestPythonsBytecodeCacheIsPassedOverAndNothingNamedLikeIt(t *testing.T) {
+	fsys := fstest.MapFS{
+		"20260727T153000_add_users.py":                          &fstest.MapFile{},
+		"__pycache__/20260727T153000_add_users.cpython-311.pyc": &fstest.MapFile{},
+	}
+
+	if found := discover(t, fsys); len(found) != 1 {
+		t.Fatalf("Discover returned %v, want only the one migration", filenames(found))
+	}
+
+	stray := dir("20260727T153000_add_users.py", "__pycache__")
+
+	if _, err := Discover(stray); !errors.Is(err, ErrMalformed) {
+		t.Errorf("a file named __pycache__ was passed over too, want it refused like any stray file: %v", err)
+	}
+
+	t.Log("Python writes __pycache__ beside any module it imports, so a project's own test of a")
+	t.Log("migration leaves one in the directory. It is a directory Python owns, and only that.")
+}
+
 func TestOnlyDotfilesArePassedOver(t *testing.T) {
 	fsys := dir(
 		".gitkeep",

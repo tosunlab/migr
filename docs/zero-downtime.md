@@ -434,8 +434,8 @@ What to do instead, in order of preference:
 
 ## 4. Shadow-table migrations
 
-A migration that declares `online: shadow_table` (`migr.Online` in Go, `online` in TypeScript) does
-not alter its table in place. migr:
+A migration that declares `online: shadow_table` (`migr.Online` in Go, `online` in TypeScript and
+Python) does not alter its table in place. migr:
 
 1. creates an empty copy with the change applied;
 2. opens a change stream on the server's replication log — PostgreSQL logical decoding, the MySQL or

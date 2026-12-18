@@ -137,7 +137,7 @@ database, and what it refuses: [PostgreSQL](drivers/postgres.md),
 
 If the database already has tables that migr didn't create, start the project with `migr baseline`
 instead of a first migration. It reads the live schema, writes one migration that creates it, in a
-Go or TypeScript project, and records that migration as applied without running it:
+Go, TypeScript or Python project, and records that migration as applied without running it:
 
 ```
 $ migr baseline
@@ -261,6 +261,15 @@ export default defineSchema(async (s) => {
 });
 ```
 :::
+:::tab Python
+```python
+from migr import t
+
+
+def declare(s):
+    s.create_table("teams").column("id", t.int64()).column("name", t.string(64)).primary_key("id").apply()
+```
+:::
 ::::
 
 `migr diff --from-schema` compares the schema your migrations build with the declared one and writes
@@ -283,12 +292,13 @@ the declaration leaves out, the generated migration drops.
 ## Choose a language
 
 SQL is the quickest start, but a `.sql` migration is raw engine SQL. migr can't read it, so it can't
-derive its down, judge its lock cost, or run it on another engine. A **Go** or **TypeScript**
-migration describes the change instead, so it runs on every driver, its down can be derived, and
-every operation's cost is known before it runs.
+derive its down, judge its lock cost, or run it on another engine. A **Go**, **TypeScript** or
+**Python** migration describes the change instead, so it runs on every driver, its down can be
+derived, and every operation's cost is known before it runs.
 
 - [Go](guides/go.md)
 - [TypeScript](guides/typescript.md)
+- [Python](guides/python.md)
 - [SQL](guides/sql.md)
 
 One directory can hold more than one language: each file runs in the language its extension names.

@@ -15,6 +15,7 @@ import (
 	"github.com/tosunlab/migr/internal/migration"
 	"github.com/tosunlab/migr/internal/remedy"
 	"github.com/tosunlab/migr/internal/source/golang"
+	"github.com/tosunlab/migr/internal/source/python"
 	"github.com/tosunlab/migr/internal/source/sql"
 	"github.com/tosunlab/migr/internal/source/typescript"
 )
@@ -32,6 +33,7 @@ var templates = map[config.Language]template{
 	config.LanguageSQL:        {ext: sql.Ext, body: sql.Template},
 	config.LanguageGo:         {ext: golang.Ext, body: golang.Template},
 	config.LanguageTypeScript: {ext: typescript.Ext, body: typescript.Template},
+	config.LanguagePython:     {ext: python.Ext, body: python.Template},
 }
 
 // extensions holds every extension each language's runtime loads, the first being what create writes.
@@ -39,6 +41,7 @@ var extensions = map[config.Language][]string{
 	config.LanguageSQL:        sql.Exts,
 	config.LanguageGo:         golang.Exts,
 	config.LanguageTypeScript: typescript.Exts,
+	config.LanguagePython:     python.Exts,
 }
 
 // languageOf names the language whose runtime loads an extension, and is empty when none does.
@@ -66,7 +69,10 @@ func routable() string {
 }
 
 // aliases are the short spellings --lang accepts, which migr.yaml itself does not.
-var aliases = map[string]config.Language{"ts": config.LanguageTypeScript}
+var aliases = map[string]config.Language{
+	"ts": config.LanguageTypeScript,
+	"py": config.LanguagePython,
+}
 
 // newCreateCmd builds the `migr create` subcommand.
 func newCreateCmd(opts *options) *cobra.Command {
@@ -175,6 +181,31 @@ func joinLanguages(langs []config.Language) string {
 	}
 
 	return strings.Join(parts, ", ")
+}
+
+// languageNames are the human spellings of each language, for the prose a remedy reads.
+var languageNames = map[config.Language]string{
+	config.LanguageSQL:        "SQL",
+	config.LanguageGo:         "Go",
+	config.LanguageTypeScript: "TypeScript",
+	config.LanguagePython:     "Python",
+}
+
+// proseLanguages renders a set of languages as "A, B <conjunction> C", for a sentence a person reads.
+func proseLanguages(langs []config.Language, conjunction string) string {
+	names := make([]string, len(langs))
+	for i, lang := range langs {
+		names[i] = languageNames[lang]
+	}
+
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	default:
+		return strings.Join(names[:len(names)-1], ", ") + " " + conjunction + " " + names[len(names)-1]
+	}
 }
 
 // checkUnclaimed refuses a version another file already carries, which nothing downstream resolves.

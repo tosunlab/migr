@@ -111,7 +111,7 @@ read:
 - **A raw operation** is engine SQL. migr can't read what it does to the schema, so a `.sql` project
   stops at its first migration.
 - **A migration that reaches the database** can't be read, because `migr graph` opens no database.
-  A Go or TypeScript migration that queries the server before it decides what to do stops the
+  A Go, TypeScript or Python migration that queries the server before it decides what to do stops the
   schema here. In the Go example above that is `add_accounts_tier`, which is why the example stops
   at `--to 20261101T100100`.
 - **An operation the schema can't carry**, such as adding a column to a table no migration creates.
