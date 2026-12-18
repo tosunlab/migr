@@ -20,11 +20,10 @@ profile.cov
 # Dependency directories (remove the comment below to include it)
 # vendor/
 
-# The Go workspace is committed on purpose (issue #50): it wires the in-repo modules --
-# sdk/driver and plugins/sqlite depend on each other and on the root before any of them is
-# tagged, and the workspace resolves that locally so builds need no replace directives. A
-# released module carries no replace and so installs from its tag. go.work.sum stays ignored:
-# every workspace member is local, so none is checksummed into it.
+# plugins/go.work is committed on purpose (issue #50): plugins/sqlite depends on sdk/driver and the
+# root before either is tagged, and the workspace resolves them locally without replace directives,
+# so a released plugin installs from its tag. It lives under plugins/ so it governs nothing else:
+# the examples are standalone modules. go.work.sum stays ignored: every member is local.
 go.work.sum
 
 # env file

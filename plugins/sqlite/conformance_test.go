@@ -3,6 +3,7 @@ package sqlite
 import (
 	"os/exec"
 	"path/filepath"
+	stdruntime "runtime"
 	"testing"
 
 	"github.com/tosunlab/migr/test/conformance/plugin"
@@ -26,16 +27,25 @@ func TestTheDriverConformanceSuitePassesOverTheSubprocess(t *testing.T) {
 	t.Log("here and nowhere else.")
 }
 
-// buildBinary compiles cmd/migr-driver-sqlite into a temp dir and returns the binary's path.
+// buildBinary compiles cmd/migr-driver-sqlite into a temp dir and returns its path as a migr.yaml writes it, without .exe.
 func buildBinary(t *testing.T) string {
 	t.Helper()
 
 	bin := filepath.Join(t.TempDir(), "migr-driver-sqlite")
 
-	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./cmd/migr-driver-sqlite")
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", bin+exeSuffix(), "./cmd/migr-driver-sqlite")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building the SQLite plugin:\n%s\n%v", out, err)
 	}
 
 	return bin
+}
+
+// exeSuffix is the suffix a binary needs for the host to run it, which only Windows requires.
+func exeSuffix() string {
+	if stdruntime.GOOS == "windows" {
+		return ".exe"
+	}
+
+	return ""
 }

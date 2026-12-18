@@ -8,6 +8,9 @@ import (
 	"testing"
 )
 
+// exeSuffix is the suffix a runnable stand-in plugin's file name carries, which Unix does not need.
+const exeSuffix = ""
+
 // On Unix a plugin without an execute bit is a configuration error; Windows has no such bit (bug 7).
 func TestResolvePluginRefusesANonExecutableFile(t *testing.T) {
 	dir := t.TempDir()

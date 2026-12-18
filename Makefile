@@ -341,7 +341,7 @@ vet:
 # go mod tidy crosses every module EXCEPT plugins/sqlite. That module depends on sibling modules
 # (sdk/driver, and the root module for its tests) that are unpublished until release, and `go mod tidy`
 # ignores the workspace, so it cannot resolve them -- it would try the proxy and fail. The workspace
-# (go.work) keeps that module's imports resolvable for build and test; its go.mod lists only the
+# (plugins/go.work) keeps that module's imports resolvable for build and test; its go.mod lists only the
 # external dependencies it compiles against, which do not drift. At release those sibling requires are
 # added against real tags (docs/releasing.md), and the module tidies like any other.
 tidy:

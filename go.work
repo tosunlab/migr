@@ -1,8 +1,0 @@
-go 1.26
-
-use (
-	.
-	./plugins/sqlite
-	./sdk/driver
-	./sdk/go
-)

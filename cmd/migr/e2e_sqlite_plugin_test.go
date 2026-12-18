@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	stdruntime "runtime"
 	"testing"
 
 	"github.com/tosunlab/migr/internal/schema"
@@ -110,7 +111,7 @@ validation:
 	return config, database
 }
 
-// buildSQLitePluginBinary compiles plugins/sqlite/cmd/migr-driver-sqlite and returns the binary path.
+// buildSQLitePluginBinary compiles plugins/sqlite/cmd/migr-driver-sqlite and returns its path as a migr.yaml writes it, without .exe.
 func buildSQLitePluginBinary(t *testing.T) string {
 	t.Helper()
 
@@ -121,7 +122,12 @@ func buildSQLitePluginBinary(t *testing.T) string {
 		t.Fatalf("resolving the plugin module: %v", err)
 	}
 
-	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./cmd/migr-driver-sqlite")
+	suffix := ""
+	if stdruntime.GOOS == "windows" {
+		suffix = ".exe"
+	}
+
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", bin+suffix, "./cmd/migr-driver-sqlite")
 	cmd.Dir = module
 
 	if out, err := cmd.CombinedOutput(); err != nil {

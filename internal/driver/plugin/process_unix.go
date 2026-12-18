@@ -8,12 +8,15 @@ import (
 	"syscall"
 )
 
+// notExecutableHint is what to do about a plugin file Unix will not run.
+const notExecutableHint = "build the plugin and make it executable (chmod +x)"
+
 // isExecutable reports whether a file's mode carries an execute bit, which Unix requires to run it.
 func isExecutable(info os.FileInfo) bool {
 	return info.Mode().Perm()&0o111 != 0
 }
 
-// driverCandidates names the file a bare plugin name can be, which on Unix is the name itself.
+// driverCandidates names the file a plugin name can be, which on Unix is the name itself.
 func driverCandidates(name string) []string {
 	return []string{name}
 }

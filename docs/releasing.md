@@ -115,8 +115,9 @@ runs them against compose's postgres17. The CI job `docker images` runs that on 
 the sync test passes, and tag it whenever `docs/driver-protocol.md`'s protocol version changes: a
 plugin built against one protocol version speaks only that one.
 
-In the repository these modules build against each other and the root through the committed `go.work`
-file, so none carries a `replace` directive, and `plugins/sqlite/go.mod` names no
+In the repository `plugins/sqlite` builds against `sdk/driver` and the root through the committed
+`plugins/go.work` file (under `plugins/` so it governs no other module), so none carries a `replace`
+directive, and `plugins/sqlite/go.mod` names no
 `github.com/tosunlab/migr...` require at all — the workspace resolves `sdk/driver` and the root module
 locally (`go mod tidy` cannot: it ignores the workspace and the siblings are unpublished, which is why
 the `tidy` target skips that module). A tagged module must stand on its own, so release

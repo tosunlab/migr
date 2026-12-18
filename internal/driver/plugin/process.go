@@ -47,7 +47,7 @@ func locatePlugin(name, dir string) (string, error) {
 	}
 
 	if isPath(name) {
-		return validateExecutable(anchored(name, dir))
+		return firstExecutable(anchored(name, dir))
 	}
 
 	if found := searchDriverPath(name); found != "" {
@@ -84,19 +84,34 @@ func searchDriverPath(name string) string {
 			continue
 		}
 
-		for _, candidate := range driverCandidates(name) {
-			if path, err := validateExecutable(filepath.Join(dir, candidate)); err == nil {
-				return path
-			}
+		if path, err := firstExecutable(filepath.Join(dir, name)); err == nil {
+			return path
 		}
 	}
 
 	return ""
 }
 
+// firstExecutable returns the first runnable file a plugin path can name, or the error the path as written gives.
+func firstExecutable(path string) (string, error) {
+	var first error
+
+	for _, candidate := range driverCandidates(path) {
+		found, err := validateExecutable(candidate)
+		if err == nil {
+			return found, nil
+		}
+
+		if first == nil {
+			first = err
+		}
+	}
+
+	return "", first
+}
+
 // validateExecutable reports a plugin path that is a runnable file, or a config error naming what is wrong.
 func validateExecutable(path string) (string, error) {
-	//nolint:gosec // G703: the plugin path is operator-configured, which is the point of a plugin driver.
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", remedy.With(fmt.Errorf("the driver plugin %s cannot be read: %w", path, err),
@@ -104,8 +119,7 @@ func validateExecutable(path string) (string, error) {
 	}
 
 	if info.IsDir() || !isExecutable(info) {
-		return "", remedy.With(fmt.Errorf("the driver plugin %s is not an executable file", path),
-			"build the plugin and make it executable (chmod +x)")
+		return "", remedy.With(fmt.Errorf("the driver plugin %s is not an executable file", path), notExecutableHint)
 	}
 
 	return path, nil

@@ -25,6 +25,9 @@ databases:
 - A path is read against the directory holding `migr.yaml`, as `dsn` is for SQLite.
 - A bare name (no path separator), such as `migr-driver-cockroach`, is searched for in the
   directories `$MIGR_DRIVER_PATH` lists (separated as `PATH` is), then on `PATH`.
+- On Windows a name or path written without an extension also finds the `.exe` beside it, so one
+  `migr.yaml` works on every platform. A file counts as runnable there only if `PATHEXT` lists its
+  extension.
 - migr starts the plugin in the project directory, with its own environment, and stops it when the
   command ends. What the plugin writes to stderr appears in migr's log.
 

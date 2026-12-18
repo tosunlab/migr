@@ -9,11 +9,11 @@ import (
 	"github.com/tosunlab/migr/internal/remedy"
 )
 
-// executableFile writes an executable file in dir and returns its path.
+// executableFile writes a file this platform runs in dir, named name plus its executable suffix, and returns its path.
 func executableFile(t *testing.T, dir, name string) string {
 	t.Helper()
 
-	path := filepath.Join(dir, name)
+	path := filepath.Join(dir, name+exeSuffix)
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatalf("writing a stand-in plugin: %v", err)
 	}
@@ -46,9 +46,7 @@ func TestResolvePluginMakesARelativeResultAbsolute(t *testing.T) {
 	rel := filepath.Base(dir)
 	t.Chdir(filepath.Dir(dir))
 
-	if err := os.WriteFile(filepath.Join(rel, "migr-driver-x"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("writing a stand-in plugin: %v", err)
-	}
+	executableFile(t, rel, "migr-driver-x")
 
 	got, err := resolvePlugin("./migr-driver-x", rel)
 	if err != nil {
@@ -62,21 +60,21 @@ func TestResolvePluginMakesARelativeResultAbsolute(t *testing.T) {
 
 func TestResolvePluginAnchorsARelativePathAgainstTheProjectDir(t *testing.T) {
 	dir := t.TempDir()
-	executableFile(t, dir, "migr-driver-x")
+	want := executableFile(t, dir, "migr-driver-x")
 
 	got, err := resolvePlugin("./migr-driver-x", dir)
 	if err != nil {
 		t.Fatalf("resolving a relative plugin path: %v", err)
 	}
 
-	if got != filepath.Join(dir, "migr-driver-x") {
+	if got != want {
 		t.Errorf("resolved to %q, want the path under the project dir", got)
 	}
 }
 
 func TestResolvePluginSearchesTheDriverPathForABareName(t *testing.T) {
 	dir := t.TempDir()
-	executableFile(t, dir, "migr-driver-bare")
+	want := executableFile(t, dir, "migr-driver-bare")
 	t.Setenv(driverPathVar, dir)
 
 	got, err := resolvePlugin("migr-driver-bare", "")
@@ -84,7 +82,7 @@ func TestResolvePluginSearchesTheDriverPathForABareName(t *testing.T) {
 		t.Fatalf("resolving a bare plugin name on %s: %v", driverPathVar, err)
 	}
 
-	if got != filepath.Join(dir, "migr-driver-bare") {
+	if got != want {
 		t.Errorf("resolved to %q, want the path found on the driver search path", got)
 	}
 }
