@@ -80,9 +80,12 @@ func parseAll(entries []fs.DirEntry, beside []string) ([]Migration, error) {
 	return found, nil
 }
 
+// bytecodeCache is the directory Python writes beside every module it imports, a migration a test imports included.
+const bytecodeCache = "__pycache__"
+
 // hidden reports the entries a working tree leaves behind, which were never meant to be migrations.
 func hidden(entry fs.DirEntry) bool {
-	return strings.HasPrefix(entry.Name(), ".")
+	return strings.HasPrefix(entry.Name(), ".") || entry.IsDir() && entry.Name() == bytecodeCache
 }
 
 // byVersion orders migrations chronologically, which their fixed-width version does lexically.

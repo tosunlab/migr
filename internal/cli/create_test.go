@@ -15,6 +15,7 @@ import (
 	"github.com/tosunlab/migr/internal/config"
 	"github.com/tosunlab/migr/internal/migration"
 	"github.com/tosunlab/migr/internal/source/golang"
+	"github.com/tosunlab/migr/internal/source/python"
 	"github.com/tosunlab/migr/internal/source/sql"
 	"github.com/tosunlab/migr/internal/source/typescript"
 )
@@ -178,8 +179,8 @@ func TestEveryLanguageOwnsItsExtensionsAndTheFirstIsWhatCreateWrites(t *testing.
 		}
 	}
 
-	if languageOf(".py") != "" {
-		t.Errorf("languageOf(.py) = %q, and nothing here reads one", languageOf(".py"))
+	if languageOf(".rb") != "" {
+		t.Errorf("languageOf(.rb) = %q, and nothing here reads one", languageOf(".rb"))
 	}
 }
 
@@ -429,6 +430,45 @@ func TestCreateWritesATypeScriptMigrationDiscoveryAccepts(t *testing.T) {
 
 	t.Log("`--lang ts` is the spelling CLAUDE.md documents, and it resolves to typescript before")
 	t.Log("the template is looked up -- otherwise the alias would report an unknown language.")
+}
+
+func TestCreateWritesAPythonMigrationDiscoveryAccepts(t *testing.T) {
+	for _, flag := range []string{"python", "py"} {
+		t.Run(flag, func(t *testing.T) {
+			dir := initialized(t)
+
+			stdout, _, err := runIn(t, dir, noon, "create", "add_users", "--lang", flag)
+			if err != nil {
+				t.Fatalf("create --lang %s: %v", flag, err)
+			}
+
+			written := strings.TrimSpace(strings.TrimPrefix(stdout, "created "))
+
+			parsed, err := migration.Parse(filepath.Base(written))
+			if err != nil {
+				t.Fatalf("create wrote %q, which discovery refuses: %v", written, err)
+			}
+
+			if parsed.Ext != ".py" {
+				t.Errorf("create wrote a %q file, want a .py one (source/python says %q)",
+					parsed.Ext, python.Ext)
+			}
+
+			body, err := os.ReadFile(written)
+			if err != nil {
+				t.Fatalf("reading what create wrote: %v", err)
+			}
+
+			for _, want := range []string{"from " + python.SDK, "def up(s)", "def down(s)", "t."} {
+				if !strings.Contains(string(body), want) {
+					t.Errorf("the template carries no %q:\n%s", want, body)
+				}
+			}
+		})
+	}
+
+	t.Log("`--lang py` is the alias, and it resolves to python before the template is looked up --")
+	t.Log("otherwise the alias would report an unknown language.")
 }
 
 func TestTheTypeScriptTemplateCarriesBothStylesAndTheChoiceOfUndo(t *testing.T) {

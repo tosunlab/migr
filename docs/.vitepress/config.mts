@@ -83,6 +83,7 @@ export default defineConfig({
           { text: "Getting started", link: "/getting-started" },
           { text: "Go", link: "/guides/go" },
           { text: "TypeScript", link: "/guides/typescript" },
+          { text: "Python", link: "/guides/python" },
           { text: "SQL", link: "/guides/sql" },
           { text: "Visualizing migrations", link: "/visualizing" },
         ],

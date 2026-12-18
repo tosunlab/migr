@@ -55,3 +55,8 @@ node_modules/
 !examples/**/*.md
 !sdk/**/*.md
 !internal/**/testdata/*.md
+
+# Python bytecode and the virtual environments a Python project or test creates.
+__pycache__/
+*.pyc
+.venv/

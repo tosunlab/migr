@@ -8,7 +8,7 @@ design section of the docs site, starting at [docs/design/index.md](docs/design/
 ## 1. What migr is
 
 A polyglot, database-agnostic migration framework. A migration says **what** changes
-(`CreateTable("users")`) in Go, TypeScript or SQL; a driver decides **how** for PostgreSQL 16/17,
+(`CreateTable("users")`) in Go, TypeScript, Python or SQL; a driver decides **how** for PostgreSQL 16/17,
 MySQL 8.0, MariaDB 11.4 or SQLite. Three properties are the product, and every change must keep them:
 
 - **Database independence**: migrations emit a neutral Operation IR; drivers compile it.
@@ -30,6 +30,7 @@ rely on it or edit it.
 | Config | `migr.yaml` via `goccy/go-yaml`, `${VAR}` / `${VAR:-default}` expansion |
 | Go SDK | separate module `sdk/go` (`github.com/tosunlab/migr/sdk/go`) |
 | TS SDK | `sdk/typescript`, npm `@migr/sdk`, Node 24, esbuild load hook; major version = protocol version |
+| Python SDK | separate module `sdk/python`, PyPI `migr`, Python ≥ 3.11, stdlib only, synchronous API |
 | Docs site | VitePress over `docs/` in place |
 | Release | goreleaser + cosign keyless; Homebrew cask, `@migr/cli` on npm, `ghcr.io/tosunlab/migr` images |
 
@@ -57,9 +58,9 @@ internal/
   lint/              go/ast check for the comment rules
   driver/            Driver/Conn contracts, registry, drivertest (golden harness)
     postgres/ mysql/ sqlite/
-  runtime/           session/process/protocol/host + adapters golang/ and node/
-  source/            .sql parser, Go and TS templates/writers
-sdk/go/  sdk/typescript/   the SDKs, each with its own copy of the IR and wire types
+  runtime/           session/process/protocol/host + adapters golang/, node/ and python/
+  source/            .sql parser, Go, TS and Python templates/writers
+sdk/go/  sdk/typescript/  sdk/python/   the SDKs, each with its own copy of the IR and wire types
 test/                golden/, conformance/{driver,runtime,zerodowntime}, docker-compose.yml
 docs/                user docs + normative specs: ir.md, protocol.md
 examples/            four runnable projects, run in CI by make test-examples
@@ -152,7 +153,8 @@ make docs                # build the docs site; dead links fail
 make tools fmt vet tidy clean release-check release-snapshot
 ```
 
-SDK checks: `cd sdk/go && go test ./...`, `cd sdk/typescript && npm test`.
+SDK checks: `cd sdk/go && go test ./...`, `cd sdk/typescript && npm test`,
+`python3 -m unittest discover -s sdk/python/tests -t sdk/python`.
 Fixtures: `docker compose -f test/docker-compose.yml up -d` / `down -v`.
 
 CLI: `init`, `create`, `up`, `down`, `status`, `plan`, `validate`, `diff`, `baseline`, `squash`,

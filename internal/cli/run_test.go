@@ -497,7 +497,8 @@ func TestEveryCommandRefusesAMigrationNothingHereReads(t *testing.T) {
 
 	for _, command := range []string{"up", "down", "plan", "validate", "status"} {
 		dir, _, drivers := goProject(t, "add_scripted")
-		write(t, filepath.Join(dir, scaffoldDir, versionAt(1)+"_add_other.py"), "def up(s):\n    pass\n")
+		write(t, filepath.Join(dir, scaffoldDir, versionAt(1)+"_add_other.rb"),
+			"puts 'not a migr runtime'\n")
 
 		_, _, err := runScripted(t, dir, actEmits, drivers, command)
 		if got := ExitCode(err); got != ExitValidation {
@@ -505,7 +506,7 @@ func TestEveryCommandRefusesAMigrationNothingHereReads(t *testing.T) {
 				ExitValidation, err)
 		}
 
-		for _, want := range []string{"_add_other.py", ".py", ".go", ".sql", ".ts"} {
+		for _, want := range []string{"_add_other.rb", ".py", ".go", ".sql", ".ts"} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("migr %s: the refusal does not name %q: %v", command, want, err)
 			}

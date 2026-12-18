@@ -7,6 +7,7 @@ import (
 	"github.com/tosunlab/migr/internal/config"
 	"github.com/tosunlab/migr/internal/runtime/golang"
 	"github.com/tosunlab/migr/internal/runtime/node"
+	"github.com/tosunlab/migr/internal/runtime/python"
 )
 
 func TestEveryRegisteredRuntimeIsALanguageMigrYamlAccepts(t *testing.T) {
@@ -66,6 +67,27 @@ func TestTheNodeAdapterIsRegisteredUnderTheLanguageMigrYamlSpells(t *testing.T) 
 	}
 
 	if adapter.Name() != node.Name {
+		t.Errorf("the registry built an adapter naming itself %q", adapter.Name())
+	}
+}
+
+func TestThePythonAdapterIsRegisteredUnderTheLanguageMigrYamlSpells(t *testing.T) {
+	registry, err := runtimes()
+	if err != nil {
+		t.Fatalf("building the runtime registry: %v", err)
+	}
+
+	if python.Name != string(config.LanguagePython) {
+		t.Errorf("the adapter names itself %q and migr.yaml spells it %q",
+			python.Name, config.LanguagePython)
+	}
+
+	adapter, err := registry.New(string(config.LanguagePython))
+	if err != nil {
+		t.Fatalf("the registry has nothing under %q: %v", config.LanguagePython, err)
+	}
+
+	if adapter.Name() != python.Name {
 		t.Errorf("the registry built an adapter naming itself %q", adapter.Name())
 	}
 }

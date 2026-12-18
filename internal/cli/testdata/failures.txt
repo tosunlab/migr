@@ -63,7 +63,7 @@ migr: starting the go runtime: preparing the go runtime: this fake adapter start
   next: check that the go toolchain is installed and on PATH and that the project builds, then run the command again; -v shows everything the runtime printed
 
 == migr up: a migration nothing here reads (exit 2)
-migr: 20260727T153002_add_other.py: nothing here reads .py files, and a migrations directory holds migrations one of them runs (.go, .js, .mjs, .sql, .ts)
+migr: 20260727T153002_add_other.rb: nothing here reads .rb files, and a migrations directory holds migrations one of them runs (.go, .js, .mjs, .py, .sql, .ts)
   next: rename the file to one of those extensions, or move it out of the directory
 
 == migr up: a filename the grammar refuses (exit 2)
@@ -320,8 +320,8 @@ migr: this run reaches a step of a change carried out across deploys, and names 
   next: name the deploy this run belongs to: --release <build id>, or MIGR_RELEASE set
 
 == migr diff: a language nothing writes a generated migration in (exit 2)
-migr: migrations.language: sql: nothing here writes a generated migration in that language (expected one of: go, typescript). Nor would there be anything to write about: every statement in a .sql migration reaches the database as a raw operation, whose effect on the schema migr cannot read, so the schema those migrations describe cannot be read off them at all
-  next: write the migration by hand: migr generates migrations in Go and TypeScript projects only
+migr: migrations.language: sql: nothing here writes a generated migration in that language (expected one of: go, typescript, python). Nor would there be anything to write about: every statement in a .sql migration reaches the database as a raw operation, whose effect on the schema migr cannot read, so the schema those migrations describe cannot be read off them at all
+  next: write the migration by hand: migr generates migrations in Go, TypeScript and Python projects only
 
 == migr diff: a diff over a database with migrations still to run (exit 1)
 migr: this database is not the one the migrations describe -- nothing says which of them it already holds, and a diff folds every migration forward: this database has no migration history table
@@ -357,7 +357,7 @@ migr: 20260727T153000_add_users.sql: what the migrations describe cannot be read
   operation 2 (raw on "fake"): it is engine SQL, whose effect on the schema nothing here can read -- so the schema from this point on is not knowable by folding the operations at all
 
 A migration whose effect migr cannot read leaves every schema after it unknowable, and diffing against a partial reading would propose dropping whatever it built. Every .sql migration is one of these
-  next: write the change in Go or TypeScript, whose operations migr can read, if this project is to be diffed
+  next: write the change in Go, TypeScript or Python, whose operations migr can read, if this project is to be diffed
 
 == migr diff --from-schema --check: a check against a declared schema the migrations do not describe yet (exit 4)
 migr: the migrations do not describe the declared schema
@@ -384,16 +384,16 @@ migr: asking the declared schema: asking the go runtime for its declared schema:
   next: upgrade the migr SDK the project uses: this one predates declared schemas
 
 == migr diff --from-schema --check: a declared schema in a language that declares none (exit 2)
-migr: there is no declared schema to diff against: migrations.language is sql, and a schema is declared in Go or TypeScript
-  next: declare the schema in a Go or TypeScript project
+migr: there is no declared schema to diff against: migrations.language is sql, and a schema is declared in Go, TypeScript or Python
+  next: declare the schema in a Go, TypeScript or Python project
 
 == migr baseline: a baseline of a project that already has migrations (exit 2)
 migr: a baseline starts a project, and this one already has migrations (migrations holds 1)
   next: use migr diff to write the migration that brings this database in line
 
 == migr baseline: a language nothing writes a baseline in (exit 2)
-migr: migrations.language: sql: nothing here writes a generated migration in that language (expected one of: go, typescript). Nor would there be anything to write about: every statement in a .sql migration reaches the database as a raw operation, whose effect on the schema migr cannot read, so the schema those migrations describe cannot be read off them at all
-  next: write the migration by hand: migr generates migrations in Go and TypeScript projects only
+migr: migrations.language: sql: nothing here writes a generated migration in that language (expected one of: go, typescript, python). Nor would there be anything to write about: every statement in a .sql migration reaches the database as a raw operation, whose effect on the schema migr cannot read, so the schema those migrations describe cannot be read off them at all
+  next: write the migration by hand: migr generates migrations in Go, TypeScript and Python projects only
 
 == migr baseline: a baseline of a database migr already records (exit 1)
 migr: this database already has a migration history
@@ -438,8 +438,8 @@ migr: 20260727T153000_first.go: a squash rebuilds the schema its migrations desc
   next: squash only migrations whose operations migr can read: every .sql migration, and every raw operation, is one it cannot
 
 == migr squash --to 20260727T153001: a language nothing writes a squash in (exit 2)
-migr: migrations.language: sql: nothing here writes a generated migration in that language (expected one of: go, typescript). Nor would there be anything to write about: every statement in a .sql migration reaches the database as a raw operation, whose effect on the schema migr cannot read, so the schema those migrations describe cannot be read off them at all
-  next: write the migration by hand: migr generates migrations in Go and TypeScript projects only
+migr: migrations.language: sql: nothing here writes a generated migration in that language (expected one of: go, typescript, python). Nor would there be anything to write about: every statement in a .sql migration reaches the database as a raw operation, whose effect on the schema migr cannot read, so the schema those migrations describe cannot be read off them at all
+  next: write the migration by hand: migr generates migrations in Go, TypeScript and Python projects only
 
 == migr squash --to 20260727T153002: a squash that does not rebuild what it folds in (exit 1)
 migr: the squash migr wrote does not rebuild what it folded in: what it builds would still need create_table t20260727t153001; create_table t20260727t153002

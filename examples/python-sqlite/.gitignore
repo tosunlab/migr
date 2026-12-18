@@ -1,0 +1,5 @@
+.venv/
+.migr/
+__pycache__/
+app.db
+*.db-migr.lock

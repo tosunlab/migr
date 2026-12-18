@@ -22,6 +22,7 @@ import (
 	"github.com/tosunlab/migr/internal/remedy"
 	"github.com/tosunlab/migr/internal/schema"
 	"github.com/tosunlab/migr/internal/source/golang"
+	"github.com/tosunlab/migr/internal/source/python"
 	"github.com/tosunlab/migr/internal/source/typescript"
 )
 
@@ -551,7 +552,8 @@ func unfoldableError(m migration.Migration, refused []fold.Refusal) error {
 		"whose effect migr cannot read leaves every schema after it unknowable, and diffing "+
 		"against a partial reading would propose dropping whatever it built. Every .sql "+
 		"migration is one of these", m.Filename(), strings.Join(lines, "\n")),
-		"write the change in Go or TypeScript, whose operations migr can read, if this project is to be diffed"))
+		"write the change in "+proseLanguages(renderable(), "or")+", whose operations migr can read, "+
+			"if this project is to be diffed"))
 }
 
 // writeDiff asks about the renames, closes the gap, and writes the migration that does it.
@@ -684,7 +686,8 @@ func unwritableLanguage(lang config.Language) error {
 	return remedy.With(errors.New(reason+". Nor would there be anything to write about: every "+
 		"statement in a .sql migration reaches the database as a raw operation, whose effect on the "+
 		"schema migr cannot read, so the schema those migrations describe cannot be read off them at "+
-		"all"), "write the migration by hand: migr generates migrations in Go and TypeScript projects only")
+		"all"), "write the migration by hand: migr generates migrations in "+
+		proseLanguages(renderable(), "and")+" projects only")
 }
 
 // renderWith writes the operations as the source of one language, refusing one that writes none.
@@ -815,4 +818,5 @@ func joinKinds(kinds []ir.Kind) string {
 var renderers = map[config.Language]func(migration.Migration, ir.Operations, []string) (string, error){
 	config.LanguageGo:         golang.Render,
 	config.LanguageTypeScript: typescript.Render,
+	config.LanguagePython:     python.Render,
 }

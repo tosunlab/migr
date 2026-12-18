@@ -317,6 +317,19 @@ func needsRuntime(lang config.Language) bool {
 	return lang != config.LanguageSQL
 }
 
+// declarableLanguages names every language a schema can be declared in, which is every one but sql.
+func declarableLanguages() []config.Language {
+	var langs []config.Language
+
+	for _, lang := range config.Languages() {
+		if needsRuntime(lang) {
+			langs = append(langs, lang)
+		}
+	}
+
+	return langs
+}
+
 // routedByLanguage groups the discovered migrations by the language each one's extension names.
 func routedByLanguage(found []migration.Migration) map[config.Language][]migration.Migration {
 	routed := make(map[config.Language][]migration.Migration, len(config.Languages()))

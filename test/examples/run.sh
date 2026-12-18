@@ -3,7 +3,7 @@
 # with this commit's migr first on PATH, every exit code checked. `make test-examples` builds migr and
 # the TypeScript SDK first.
 #
-#   EXAMPLES   the examples to run, default all four
+#   EXAMPLES   the examples to run, default all of them
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -43,6 +43,20 @@ database() {
 release() {
   docker compose down -v >/dev/null 2>&1
   running=${running/" $PWD"/}
+}
+
+python_sqlite() {
+  export DATABASE_URL="$work/python.db"
+  expect 0 "python-sqlite: venv" python3 -m venv .venv
+  expect 0 "python-sqlite: pip install" .venv/bin/pip install --quiet ../../sdk/python
+  expect 0 "python-sqlite: plan" migr plan
+  says "python-sqlite: the foreign key is a table rebuild" "emulated: table rebuild"
+  expect 0 "python-sqlite: validate" migr validate
+  expect 0 "python-sqlite: up" migr up
+  says "python-sqlite: all three migrations ran" "applied 3 migrations"
+  expect 0 "python-sqlite: down" migr down --step 3
+  says "python-sqlite: all three rolled back" "rolled back 3 migrations"
+  unset DATABASE_URL
 }
 
 mixed_sqlite() {
@@ -97,7 +111,7 @@ zero_downtime() {
   release
 }
 
-for example in ${EXAMPLES:-mixed-sqlite go-postgres ts-mysql zero-downtime}; do
+for example in ${EXAMPLES:-mixed-sqlite python-sqlite go-postgres ts-mysql zero-downtime}; do
   echo "== $example"
   cd "$root/examples/$example"
   "${example//-/_}"
