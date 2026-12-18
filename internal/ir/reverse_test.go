@@ -150,6 +150,16 @@ func TestAddOperationsPairWithTheirDrops(t *testing.T) {
 			want: AlterSequence{Sequence: "s", Set: SequenceDef{},
 				From: &SequenceDef{Cache: new(int64(50))}},
 		},
+		{
+			name: "create_extension",
+			op:   CreateExtension{Extension: "hstore", ExtensionDef: ExtensionDef{Version: new("1.4")}},
+			want: DropExtension{Extension: "hstore", From: &ExtensionDef{Version: new("1.4")}},
+		},
+		{
+			name: "drop_extension",
+			op:   DropExtension{Extension: "pgcrypto", From: &ExtensionDef{}},
+			want: CreateExtension{Extension: "pgcrypto"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -224,6 +234,7 @@ func TestDropsAreIrreversibleWithoutPriorState(t *testing.T) {
 		{name: "drop_view", op: DropView{View: "v"}, want: "view query"},
 		{name: "set_comment", op: SetComment{Table: "users", Comment: new("people")}, want: "prior comment"},
 		{name: "drop_sequence", op: DropSequence{Sequence: "s"}, want: "sequence definition"},
+		{name: "drop_extension", op: DropExtension{Extension: "pgcrypto"}, want: "extension version"},
 		{
 			name: "alter_sequence",
 			op:   AlterSequence{Sequence: "s", Set: SequenceDef{Cycle: true}},

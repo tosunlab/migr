@@ -74,15 +74,16 @@ An integer: `1`, `2`, `3` or `4`. Each is a **superset** of the one before it. V
 [`data_copy`](#data_copy), [`data_backfill`](#data_backfill) and
 [`data_transform`](#data_transform); version 3 added [`raw`](#raw)'s `no_transaction`; version 4
 added [`set_comment`](#set_comment), the `comment` a table or column carries, a column's
-`generated`, [`add_index`](#add_index)'s `keys`, `where` and `unique`, and the stand-alone sequence
+`generated`, [`add_index`](#add_index)'s `keys`, `where` and `unique`, the stand-alone sequence
 operations [`create_sequence`](#create_sequence), [`drop_sequence`](#drop_sequence) and
-[`alter_sequence`](#alter_sequence). So a consumer that reads 4 reads every document 1, 2 or 3 can
-hold.
+[`alter_sequence`](#alter_sequence), and the extension operations
+[`create_extension`](#create_extension) and [`drop_extension`](#drop_extension). So a consumer that
+reads 4 reads every document 1, 2 or 3 can hold.
 
 **A producer states the oldest version that carries every operation in the document**: `1` for a
 document of schema operations alone, `2` for one holding a data operation, `3` for one holding a
-`raw` that sets `no_transaction`, `4` for one holding `set_comment`, a sequence operation, a comment,
-a generated column, or an index using `keys`, `where` or `unique`. A version is therefore a
+`raw` that sets `no_transaction`, `4` for one holding `set_comment`, a sequence or extension
+operation, a comment, a generated column, or an index using `keys`, `where` or `unique`. A version is therefore a
 property of an operation's *fields* as well as of its kind. A version-1 document keeps its exact
 bytes, and an engine that reads only 1 keeps reading it. A document stating a version that does
 not carry one of its operations — `irVersion` 1 holding `data_copy`, or `2` holding
@@ -385,6 +386,7 @@ reason. See [§8](#8-reversal).
 | **ColumnState** | `type`, `nullable`, `default`, `no_default` — all optional | `alter_column` |
 | **CommentDef** | `comment` (string, omitted where there was none) | `set_comment` |
 | **SequenceDef** | as [§6.7](#67-sequencedef) | `drop_sequence`, `alter_sequence` |
+| **ExtensionDef** | as [§6.8](#68-extensiondef) | `drop_extension` |
 
 `ColumnsDef` is shared by unique and primary key because both are literally a list of columns. That
 is type reuse, not two spellings of one fact. An index is more than its columns since `irVersion` 4,
@@ -441,6 +443,21 @@ the engine's own extreme and so the same as leaving it out. An engine whose extr
 Every sequence is created as a 64-bit one. One an engine holds of a narrower type is read as
 unrepresentable, and no operation is proposed for it.
 
+### 6.8 ExtensionDef
+
+What an extension is installed at.
+
+| Member | Type | Absent means |
+|---|---|---|
+| `version` | string | whichever version the server installs by default. Never empty or padded |
+
+A snapshot a driver reads always states the installed version. An absent version **agrees with
+every version** when two definitions are compared: an extension created without one is the same
+extension at whichever version the server installed then, or holds after an upgrade made on the
+server since. Two stated versions agree only where they are equal. So leaving the version out is
+how a migration accepts the server's choice, and stating one pins it.
+
+
 ## 7. The operation set
 
 ### 7.1 Summary
@@ -470,6 +487,8 @@ unrepresentable, and no operation is proposed for it.
 | [`create_sequence`](#create_sequence) | no | `drop_sequence` | — |
 | [`drop_sequence`](#drop_sequence) | yes | `create_sequence` | SequenceDef |
 | [`alter_sequence`](#alter_sequence) | no | itself, restoring `from` | SequenceDef |
+| [`create_extension`](#create_extension) | no | `drop_extension` | — |
+| [`drop_extension`](#drop_extension) | yes | `create_extension` | ExtensionDef |
 | [`raw`](#raw) | yes | *none* | — |
 | [`data_copy`](#data_copy) | no | *none* | — |
 | [`data_backfill`](#data_backfill) | no | *none* | — |
@@ -477,17 +496,18 @@ unrepresentable, and no operation is proposed for it.
 
 Note that most drops are **not** destructive. Dropping an index, a unique constraint, a check, a
 foreign key, or a primary key removes a rule, not a row. Only `drop_table`, `drop_column`,
-`drop_view`, `drop_sequence`, `raw` and `data_transform` can lose data — plus `alter_column` when it
-retypes, which makes seven kinds an operator may permit by name. A dropped sequence loses the value
-it had reached, which no recorded definition brings back. `data_copy` only inserts and `data_backfill` only
+`drop_view`, `drop_sequence`, `drop_extension`, `raw` and `data_transform` can lose data — plus
+`alter_column` when it retypes, which makes eight kinds an operator may permit by name. A dropped
+sequence loses the value it had reached, which no recorded definition brings back, and a dropped
+extension the rows any table it installed held. `data_copy` only inserts and `data_backfill` only
 fills NULLs, so neither overwrites a value. `ir.DestructiveKinds()` is that list, and a test holds it to
 `Destructive()` over the whole fixture set so the two cannot disagree.
 
 > The set began at seventeen. `drop_unique`, `drop_check` and `drop_primary_key` were added because
 > without them adding one of those constraints could never be rolled back. `irVersion` 1's set is
 > twenty; version 2 added the three data operations, making twenty-three, version 3 added a
-> field to `raw` and no operation, and version 4 added `set_comment` and the three sequence
-> operations, making twenty-seven.
+> field to `raw` and no operation, and version 4 added `set_comment`, the three sequence
+> operations and the two extension operations, making twenty-nine.
 
 ### 7.2 Conventions the format does not enforce
 
@@ -1237,6 +1257,67 @@ a restart would go back to, and changing it does not move the value already reac
 
 ---
 
+### `create_extension`
+
+Installs an extension into the namespace: a package of types, functions and operators the engine
+ships, such as PostgreSQL's `pgcrypto`. Carried from `irVersion` 4.
+
+- **Destructive:** no
+- **Inverse:** `drop_extension`, recording this version as its `from`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `extension` | string | yes | The name the server's catalog of available extensions gives it. |
+| `version` | string | no | Inline, not nested. Absent for the server's default version. |
+
+Extension names are a namespace of their own, apart from tables, views and sequences. An extension
+belongs to the namespace it is installed into; one the engine pins to another namespace is refused
+when it runs, since no snapshot of this one would hold it. Nothing is installed alongside it: an
+extension requiring another fails until that one is created first, and a diff creates extensions in
+name order. Where an engine has no extensions (MySQL, MariaDB, SQLite), both extension operations
+are `Unsupported` there with a reason.
+
+A diff never changes the version of an installed extension, since an upgrade is reversible only
+where the extension ships a way back. Where two schemas state different versions of one, it refuses
+and says to leave the version out where the extension is created, which accepts an upgrade made on
+the server itself.
+
+```json
+{
+  "op": "create_extension",
+  "extension": "hstore",
+  "version": "1.4"
+}
+```
+
+---
+
+### `drop_extension`
+
+Removes an extension, and with it everything it installed.
+
+- **Destructive:** yes
+- **Inverse:** `create_extension` at the version `from` records. Irreversible without it.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `extension` | string | yes | |
+| `from` | [ExtensionDef](#68-extensiondef) | no | The installed version, or `{}` to reinstall at the server's default. Required for reversal. |
+
+A drop never cascades: an engine refuses to drop an extension a column, index or default still
+uses. A table the extension installed goes with it, and the reversal installs it again empty, as
+reversing a `drop_table` restores the table and not its rows.
+
+```json
+{
+  "op": "drop_extension",
+  "extension": "pgcrypto",
+  "from": {}
+}
+```
+
+---
+
 ### `raw`
 
 The driver-scoped escape hatch: SQL run verbatim against the engine it names.
@@ -1258,7 +1339,7 @@ into a validation failure. It does not make the statement portable; nothing can.
 {
   "op": "raw",
   "driver": "postgres",
-  "sql": "CREATE EXTENSION IF NOT EXISTS pgcrypto"
+  "sql": "CREATE PUBLICATION orders_feed FOR TABLE orders"
 }
 ```
 

@@ -282,6 +282,14 @@ const chains: Record<Kind, Built> = {
       from: { start: 1000n, cache: 20n },
     },
   },
+  create_extension: {
+    chain: (s) => s.extension("hstore").createVersion("1.4").apply(),
+    want: { op: "create_extension", extension: "hstore", version: "1.4" },
+  },
+  drop_extension: {
+    chain: (s) => s.extension("pgcrypto").drop().was("1.3").apply(),
+    want: { op: "drop_extension", extension: "pgcrypto", from: { version: "1.3" } },
+  },
   raw: {
     chain: (s) => s.raw("postgres", "CREATE EXTENSION pgcrypto").apply(),
     want: { op: "raw", driver: "postgres", sql: "CREATE EXTENSION pgcrypto" },

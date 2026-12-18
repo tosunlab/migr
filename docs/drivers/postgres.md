@@ -135,6 +135,40 @@ unrepresentable.
   `drop_sequence` are `brief_exclusive` — each takes a lock on the sequence that a concurrent
   `nextval` waits on for a metadata moment and no table is touched.
 
+## Extensions
+
+migr tracks extensions installed into the current schema — `CREATE EXTENSION` and `DROP EXTENSION`,
+versions included. It does not alter one in place: to move between versions, migr refuses the change
+and names the `ALTER EXTENSION … UPDATE` you run yourself, so a version jump is never silent.
+
+- **A version in a migration is pinned only when stated; a version read from a server is always
+  reported.** `CREATE EXTENSION "hstore" VERSION '1.4'` pins a version; `CREATE EXTENSION "pgcrypto"`
+  takes the server's default. Read back, every extension states the version it is actually installed
+  at — even one installed at the default. An absent version in a migration means "the server's
+  default" when installing and agrees with whatever version is installed when compared, so installing
+  at the default never reads back as drift and never flips when a server package moves its default.
+- **An extension that would install outside the current schema fails the migration.** Some
+  extensions (`adminpack`, the procedural languages) are pinned to another schema by their control
+  file and install there however the create is written — where migr, which reads only the current
+  schema, would never see them. The create runs a second statement in its own transaction that
+  raises when the extension did not land in the current schema, rolling the create back and naming
+  why. It compares schema names rather than casting one back to a type, so a mixed-case or dotted
+  schema is handled. Install such an extension with raw SQL if you need it.
+- **`DROP EXTENSION` is `RESTRICT`, never `CASCADE`.** If something outside the extension still
+  depends on it, PostgreSQL's error surfaces rather than the dependent being dropped with it.
+- **Every object an extension owns is left out of the schema.** An extension such as
+  `pg_stat_statements` installs views (and sometimes tables or sequences) into the current schema;
+  migr reads none of them as the operator's own, so a diff never proposes dropping them. A column
+  whose type an extension provides (`citext`, `hstore`) still reads back as unrepresentable, as it
+  did before.
+- **Lock impact (measured on 16 and 17):** `create_extension` is `lock_free` — a create's install
+  script builds only the extension's own new objects, with no pre-existing user table to lock.
+  `drop_extension` is `long_exclusive`, like `drop_table`: a drop must lock every dependent before it
+  can remove the extension, so `DROP EXTENSION … RESTRICT` queues an `AccessExclusiveLock` on a user
+  table that holds a column of the extension's type (and on any extension-owned relation a client
+  reads), behind readers and ahead of writers, until it reports the dependency or its lock wait times
+  out and the engine retries.
+
 ## What it costs: capabilities and lock impact
 
 *Declared cost* is the driver's verdict for the operation. *Cost as migr runs it* is what a session
@@ -185,6 +219,9 @@ files are unlinked before the lock is released.
 | create_sequence, descending | native | `lock_free` | `lock_free` | yes |
 | drop_sequence | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_sequence | native | `brief_exclusive` | `brief_exclusive` | yes |
+| create_extension | native | `lock_free` | `lock_free` | yes |
+| create_extension, default version | native | `lock_free` | `lock_free` | yes |
+| drop_extension | native | `long_exclusive` | `long_exclusive` | **no** |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |

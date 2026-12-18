@@ -25,6 +25,8 @@ export type Kind =
   | "create_sequence"
   | "drop_sequence"
   | "alter_sequence"
+  | "create_extension"
+  | "drop_extension"
   | "raw"
   | "data_copy"
   | "data_backfill"
@@ -55,6 +57,8 @@ const KINDS = [
   "create_sequence",
   "drop_sequence",
   "alter_sequence",
+  "create_extension",
+  "drop_extension",
   "raw",
   "data_copy",
   "data_backfill",
@@ -70,6 +74,8 @@ const VERSION4_KINDS: readonly Kind[] = [
   "create_sequence",
   "drop_sequence",
   "alter_sequence",
+  "create_extension",
+  "drop_extension",
 ];
 
 /** since returns the irVersion that first carries a kind, which an engine must state to read it. */

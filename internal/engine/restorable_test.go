@@ -204,6 +204,8 @@ func TestAnOperationNamingSomethingThatIsNotThereIsStated(t *testing.T) {
 			"holds no sequence"},
 		{"a restated sequence this schema does not hold", ir.AlterSequence{Sequence: "ledger",
 			Set: ir.SequenceDef{Cycle: true}}, "holds no sequence"},
+		{"an extension this schema does not hold", ir.DropExtension{Extension: "hstore"},
+			"holds no extension"},
 	}
 
 	for _, one := range cases {
@@ -422,8 +424,9 @@ func occupiedSchema(t *testing.T) *schema.Snapshot {
 			},
 			{Name: "u", Columns: []schema.Column{{Name: "c", Type: typed}}},
 		},
-		Views:     []schema.View{{Name: "v", Query: "SELECT 1"}},
-		Sequences: []schema.Sequence{{Name: "s"}},
+		Views:      []schema.View{{Name: "v", Query: "SELECT 1"}},
+		Sequences:  []schema.Sequence{{Name: "s"}},
+		Extensions: []schema.Extension{{Name: "e"}},
 	}
 }
 
@@ -458,6 +461,8 @@ func representativeOperations(t *testing.T) ir.Operations {
 		ir.CreateSequence{Sequence: "s"},
 		ir.DropSequence{Sequence: "s"},
 		ir.AlterSequence{Sequence: "s", Set: ir.SequenceDef{Cycle: true}},
+		ir.CreateExtension{Extension: "e"},
+		ir.DropExtension{Extension: "e"},
 		ir.Raw{Driver: "postgres", SQL: "SELECT 1"},
 		ir.DataCopy{From: "t", To: "u", Columns: []ir.CopyColumn{{From: "c", To: "c"}}},
 		ir.DataBackfill{Table: "t", Column: "c", Type: mustType(t, "int64"), Value: ir.Literal("1")},

@@ -45,10 +45,12 @@ var needsRebuild = map[ir.Kind]bool{
 
 // unsupported are the kinds SQLite has nothing to perform with, which both the compiler and the declaration refuse.
 var unsupported = map[ir.Kind]bool{
-	ir.KindSetComment:     true,
-	ir.KindCreateSequence: true,
-	ir.KindDropSequence:   true,
-	ir.KindAlterSequence:  true,
+	ir.KindSetComment:      true,
+	ir.KindCreateSequence:  true,
+	ir.KindDropSequence:    true,
+	ir.KindAlterSequence:   true,
+	ir.KindCreateExtension: true,
+	ir.KindDropExtension:   true,
 }
 
 func TestEveryOperationIsCompiledOrRefusedByBothTheCompilerAndTheDeclaration(t *testing.T) {

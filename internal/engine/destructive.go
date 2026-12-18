@@ -121,6 +121,10 @@ func Subject(op ir.Operation) string {
 		return o.Sequence
 	case ir.AlterSequence:
 		return o.Sequence
+	case ir.CreateExtension:
+		return o.Extension
+	case ir.DropExtension:
+		return o.Extension
 	case ir.Raw:
 		return firstLine(o.SQL)
 	case ir.DataCopy:
@@ -146,6 +150,9 @@ func detailOf(op ir.Operation) string {
 	case ir.DropSequence:
 		return fmt.Sprintf("drops the sequence %q and the value it has reached, which a recreate "+
 			"starts over", o.Sequence)
+	case ir.DropExtension:
+		return fmt.Sprintf("drops the extension %q and everything it installed, with the rows any "+
+			"table of it held, which a reinstall starts over", o.Extension)
 	case ir.AlterColumn:
 		return describeRetype(o)
 	case ir.Raw:

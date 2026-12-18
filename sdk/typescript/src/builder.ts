@@ -20,6 +20,7 @@ import type {
   CheckDef,
   ColumnState,
   ColumnsDef,
+  ExtensionDef,
   ForeignKeyDef,
   IndexDef,
   IndexKey,
@@ -33,11 +34,13 @@ import type {
   AlterColumn,
   AlterSequence,
   CopyColumn,
+  CreateExtension,
   CreateSequence,
   CreateTable,
   CreateView,
   DropCheck,
   DropColumn,
+  DropExtension,
   DropForeignKey,
   DropIndex,
   DropPrimaryKey,
@@ -286,6 +289,28 @@ export interface SequenceChain {
 export interface SequenceRecord extends SequenceChain {
   /** Records how the sequence counted before this change; without it the change cannot be undone. */
   was(prior: SequenceDef): SequenceChain;
+}
+
+/** ExtensionChain is a change to a database extension, built up and then applied in one call. */
+export interface ExtensionChain {
+  /** The extension these changes act on. */
+  readonly name: string;
+  /** Emits everything built against this extension. */
+  apply(): Promise<void>;
+  /** Installs the extension at the version the server installs by default. */
+  create(): ExtensionChain;
+  /** Installs the extension at the version named, rather than the server's default. */
+  createVersion(version: string): ExtensionChain;
+  /** Removes the extension, and with it everything it installed, which was makes reversible. */
+  drop(): ExtensionRecord;
+}
+
+/** ExtensionRecord is an extension change that may record the version it was installed at before it. */
+export interface ExtensionRecord extends ExtensionChain {
+  /** Records the version the extension was installed at; without it the drop cannot be undone. */
+  was(version: string): ExtensionChain;
+  /** Records that the extension was installed at the server's default version, which the drop can undo. */
+  wasDefault(): ExtensionChain;
 }
 
 /** Statements are raw statements addressed to one engine by name, the IR's escape hatch. */
@@ -807,6 +832,59 @@ function sequenceRecord(
   const change: SequenceRecord = extend(chain, {
     was: (prior: SequenceDef): SequenceChain => {
       record(prior);
+
+      return chain;
+    },
+  });
+
+  return change;
+}
+
+/** extensionChain opens a chain over a database extension. */
+export function extensionChain(build: Builder): ExtensionChain {
+  const chain: ExtensionChain = {
+    get name(): string {
+      return build.name;
+    },
+    apply: () => build.apply(),
+    create: () => {
+      const op: CreateExtension = { op: "create_extension", extension: build.name };
+      build.add(op);
+
+      return chain;
+    },
+    createVersion: (version: string) => {
+      const op: CreateExtension = { op: "create_extension", extension: build.name, version };
+      build.add(op);
+
+      return chain;
+    },
+    drop: () => {
+      const op: DropExtension = { op: "drop_extension", extension: build.name };
+      build.add(op);
+
+      return extensionRecord(chain, (prior) => {
+        op.from = prior;
+      });
+    },
+  };
+
+  return chain;
+}
+
+/** extensionRecord returns an extension change that may record the version it was installed at before. */
+function extensionRecord(
+  chain: ExtensionChain,
+  record: (prior: ExtensionDef) => void,
+): ExtensionRecord {
+  const change: ExtensionRecord = extend(chain, {
+    was: (version: string): ExtensionChain => {
+      record({ version });
+
+      return chain;
+    },
+    wasDefault: (): ExtensionChain => {
+      record({});
 
       return chain;
     },

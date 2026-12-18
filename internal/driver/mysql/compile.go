@@ -75,6 +75,8 @@ func compile(op ir.Operation) ([]driver.Statement, error) {
 		return compileSequence(o, o.Sequence)
 	case ir.DropSequence:
 		return compileDropSequence(o)
+	case ir.CreateExtension, ir.DropExtension:
+		return nil, refuse(o, noExtensions)
 	default:
 		return nil, fmt.Errorf("%s has no compiler for %s: adding an operation is the five-part "+
 			"change in CLAUDE.md invariant #4, and this driver is one of the five", Name, op.Kind())

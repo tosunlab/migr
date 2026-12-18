@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,6 +30,8 @@ type Snapshot struct {
 	Conn driver.Conn
 	// Prefix makes the fixture's names unique on a server several runs share, and is required.
 	Prefix string
+	// Extensions names what this engine can install, which only the diff suite installs.
+	Extensions []schema.Extension
 }
 
 // Run applies the fixture, reads it back, and reports every way this driver's answer differs.
@@ -144,6 +147,12 @@ func (s Snapshot) own(read *schema.Snapshot) schema.Snapshot {
 	for _, sequence := range read.Sequences {
 		if strings.HasPrefix(sequence.Name, s.Prefix) {
 			mine.Sequences = append(mine.Sequences, sequence)
+		}
+	}
+
+	for _, extension := range read.Extensions {
+		if slices.ContainsFunc(s.Extensions, func(named schema.Extension) bool { return named.Name == extension.Name }) {
+			mine.Extensions = append(mine.Extensions, extension)
 		}
 	}
 

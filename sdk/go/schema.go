@@ -109,6 +109,11 @@ func (s *Schema) Sequence(name string) *Sequence {
 	return &Sequence{build: s.builder(fmt.Sprintf("sequence %q", name)), name: name}
 }
 
+// Extension opens a change to a database extension, which its own Apply emits.
+func (s *Schema) Extension(name string) *Extension {
+	return &Extension{build: s.builder(fmt.Sprintf("extension %q", name)), name: name}
+}
+
 // Raw opens raw statements addressed to one engine by name, which no other engine will run.
 func (s *Schema) Raw(driver, sql string) *Statements {
 	statements := &Statements{build: s.builder("raw statements")}

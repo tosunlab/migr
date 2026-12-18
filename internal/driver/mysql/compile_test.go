@@ -211,8 +211,13 @@ func TestAnIndexIsBuiltOverTheColumnsTheOperationNames(t *testing.T) {
 	}
 }
 
+// refusedEverywhere reports a kind neither MySQL nor MariaDB has anything to perform with, which runs nowhere and so costs nothing.
+func refusedEverywhere(kind ir.Kind) bool {
+	return kind == ir.KindCreateExtension || kind == ir.KindDropExtension
+}
+
 func TestEveryOperationCompilesAndOnlyTheColumnChangeNeedsADatabase(t *testing.T) {
-	var compiled, emulated int
+	var compiled, emulated, refused int
 
 	for _, op := range drivertest.Operations(Name) {
 		kind := op.Kind()
@@ -228,6 +233,12 @@ func TestEveryOperationCompilesAndOnlyTheColumnChangeNeedsADatabase(t *testing.T
 			}
 
 			emulated++
+		case err != nil && refusedEverywhere(kind):
+			if !errors.Is(err, driver.ErrUnsupported) {
+				t.Errorf("%s failed with %v, want an honest refusal", kind, err)
+			}
+
+			refused++
 		case err != nil:
 			t.Errorf("%s refused: %v", kind, err)
 		case len(stmts) == 0:
@@ -238,9 +249,9 @@ func TestEveryOperationCompilesAndOnlyTheColumnChangeNeedsADatabase(t *testing.T
 		}
 	}
 
-	if compiled != len(ir.Kinds())-4 || emulated != 4 {
-		t.Errorf("%d compiled and %d need a database, want %d and 4", compiled, emulated,
-			len(ir.Kinds())-4)
+	if compiled != len(ir.Kinds())-6 || emulated != 4 || refused != 2 {
+		t.Errorf("%d compiled, %d need a database and %d are refused, want %d, 4 and 2", compiled,
+			emulated, refused, len(ir.Kinds())-6)
 	}
 
 	t.Log("Coverage is derived from ir.Kinds(), so a twenty-first operation fails this the day it is")

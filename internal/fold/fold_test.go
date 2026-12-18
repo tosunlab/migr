@@ -284,6 +284,10 @@ func TestAnOperationNamingWhatIsNotThereIsRefusedRatherThanGuessedAt(t *testing.
 			ir.DropSequence{Sequence: "ghosts"}, "holds no such sequence"},
 		{"a restated sequence nothing created",
 			ir.AlterSequence{Sequence: "ghosts", Set: ir.SequenceDef{Cycle: true}}, "holds no such sequence"},
+		{"an extension that is already there",
+			ir.CreateExtension{Extension: "pgcrypto"}, "already holds an extension of that name"},
+		{"an extension nothing installed",
+			ir.DropExtension{Extension: "ghosts"}, "holds no such extension"},
 	}
 
 	for _, one := range cases {
@@ -405,7 +409,10 @@ func representative(t *testing.T, kind ir.Kind) (ir.Operation, bool) {
 		ir.KindDropSequence:   ir.DropSequence{Sequence: "counted"},
 		ir.KindAlterSequence: ir.AlterSequence{Sequence: "counted",
 			Set: ir.SequenceDef{Increment: new(int64(2))}},
-		ir.KindRaw: ir.Raw{Driver: "sqlite", SQL: "ANALYZE"},
+		ir.KindCreateExtension: ir.CreateExtension{Extension: "hstore",
+			ExtensionDef: ir.ExtensionDef{Version: new("1.4")}},
+		ir.KindDropExtension: ir.DropExtension{Extension: "pgcrypto"},
+		ir.KindRaw:           ir.Raw{Driver: "sqlite", SQL: "ANALYZE"},
 		ir.KindDataCopy: ir.DataCopy{From: "things", To: "loose_things", Columns: []ir.CopyColumn{
 			{From: "id", To: "id"}, {From: "code", To: "tag"}}},
 		ir.KindDataBackfill: ir.DataBackfill{Table: "things", Column: "loose",
@@ -457,8 +464,9 @@ func foldable(t *testing.T) schema.Snapshot {
 				},
 			},
 		},
-		Views:     []schema.View{{Name: "seen", Query: "SELECT 1"}},
-		Sequences: []schema.Sequence{{Name: "counted"}},
+		Views:      []schema.View{{Name: "seen", Query: "SELECT 1"}},
+		Sequences:  []schema.Sequence{{Name: "counted"}},
+		Extensions: []schema.Extension{{Name: "pgcrypto"}},
 	}
 }
 

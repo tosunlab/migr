@@ -210,6 +210,16 @@ var refusals = map[Kind][]refused{
 			Set: SequenceDef{Start: Count(5)}, From: &SequenceDef{Start: Count(5)}},
 			says: "nothing to alter"},
 	},
+	KindCreateExtension: {
+		{why: "a required field is empty", op: CreateExtension{}, says: "extension is required"},
+		{why: "the version is padded", op: CreateExtension{Extension: "hstore",
+			ExtensionDef: ExtensionDef{Version: Release(" 1.4")}}, says: "empty or padded"},
+	},
+	KindDropExtension: {
+		{why: "a required field is empty", op: DropExtension{}, says: "extension is required"},
+		{why: "the recorded version is empty", op: DropExtension{Extension: "pgcrypto",
+			From: &ExtensionDef{Version: Release("")}}, says: "empty or padded"},
+	},
 	KindDataCopy: {
 		{why: "a table is copied into itself", op: DataCopy{From: "a", To: "a",
 			Columns: []CopyColumn{{From: "id", To: "id"}}}, says: "into itself"},

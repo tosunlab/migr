@@ -55,6 +55,8 @@ var coverage = map[ir.Kind]covered{
 	ir.KindDropSequence:   {schema.ElementSequence, "a Sequence is gone", withSequence, plain},
 	ir.KindAlterSequence: {schema.ElementSequence, "Sequence.SequenceDef changes", withSequence,
 		recountedSequence},
+	ir.KindCreateExtension: {schema.ElementExtension, "an Extension appears", plain, withExtension},
+	ir.KindDropExtension:   {schema.ElementExtension, "an Extension is gone", withExtension, plain},
 	ir.KindRaw: {"", "nothing: its effect is opaque to the framework, which is also why it has " +
 		"no inverse", nil, nil},
 	ir.KindDataCopy:      {schema.ElementColumn, rowsOnly, nil, nil},
@@ -198,6 +200,13 @@ func recountedSequence(t *testing.T) schema.Snapshot {
 	return changed(t, func(s *schema.Snapshot) {
 		s.Sequences = []schema.Sequence{{Name: "invoice_numbers",
 			SequenceDef: schema.SequenceDef{Increment: new(int64(10))}}}
+	})
+}
+
+// withExtension is the plain schema with an extension installed beside its table.
+func withExtension(t *testing.T) schema.Snapshot {
+	return changed(t, func(s *schema.Snapshot) {
+		s.Extensions = []schema.Extension{{Name: "pgcrypto"}}
 	})
 }
 

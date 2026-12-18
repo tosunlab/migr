@@ -181,6 +181,9 @@ As compose runs it, with the binary log on.
 | create_sequence, descending | unsupported | — | — | — |
 | drop_sequence | unsupported | — | — | — |
 | alter_sequence | unsupported | — | — | — |
+| create_extension | unsupported | — | — | — |
+| create_extension, default version | unsupported | — | — | — |
+| drop_extension | unsupported | — | — | — |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -196,6 +199,9 @@ Refused on this server:
 - **create_sequence, descending**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
 - **drop_sequence**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
 - **alter_sequence**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
+- **create_extension**: MySQL and MariaDB have no extension a schema installs: what they load is a server plugin (INSTALL PLUGIN, or plugin-load in the server's configuration), which belongs to the whole server rather than to a database and needs privileges a migration should not hold. Install it with the server's configuration
+- **create_extension, default version**: MySQL and MariaDB have no extension a schema installs: what they load is a server plugin (INSTALL PLUGIN, or plugin-load in the server's configuration), which belongs to the whole server rather than to a database and needs privileges a migration should not hold. Install it with the server's configuration
+- **drop_extension**: MySQL and MariaDB have no extension a schema installs: what they load is a server plugin (INSTALL PLUGIN, or plugin-load in the server's configuration), which belongs to the whole server rather than to a database and needs privileges a migration should not hold. Install it with the server's configuration
 <!-- /migr:lock-table -->
 
 ### MariaDB 11.4
@@ -246,6 +252,9 @@ As compose runs it, with the binary log off.
 | create_sequence, descending | emulated (MariaDB sequence) | `lock_free` | `lock_free` | yes |
 | drop_sequence | native | `brief_exclusive` | `brief_exclusive` | yes |
 | alter_sequence | emulated (MariaDB sequence) | `brief_exclusive` | `brief_exclusive` | yes |
+| create_extension | unsupported | — | — | — |
+| create_extension, default version | unsupported | — | — | — |
+| drop_extension | unsupported | — | — | — |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -257,4 +266,7 @@ Refused on this server:
 - **add_index, expression**: index "idx_users_id_email" keys on an expression, which MySQL builds as a functional key part and MariaDB has no form of: it indexes an expression only through a generated column, a different shape the operation set has no field for
 - **add_index, unique partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
 - **add_index, unique expression**: index "uq_users_email_lower" keys on an expression, which MySQL builds as a functional key part and MariaDB has no form of: it indexes an expression only through a generated column, a different shape the operation set has no field for
+- **create_extension**: MySQL and MariaDB have no extension a schema installs: what they load is a server plugin (INSTALL PLUGIN, or plugin-load in the server's configuration), which belongs to the whole server rather than to a database and needs privileges a migration should not hold. Install it with the server's configuration
+- **create_extension, default version**: MySQL and MariaDB have no extension a schema installs: what they load is a server plugin (INSTALL PLUGIN, or plugin-load in the server's configuration), which belongs to the whole server rather than to a database and needs privileges a migration should not hold. Install it with the server's configuration
+- **drop_extension**: MySQL and MariaDB have no extension a schema installs: what they load is a server plugin (INSTALL PLUGIN, or plugin-load in the server's configuration), which belongs to the whole server rather than to a database and needs privileges a migration should not hold. Install it with the server's configuration
 <!-- /migr:lock-table -->

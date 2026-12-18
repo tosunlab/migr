@@ -76,6 +76,12 @@ export interface CommentDef {
   comment?: string;
 }
 
+/** ExtensionDef is what an extension is installed at, an absent version meaning the server's default one. */
+export interface ExtensionDef {
+  /** The installed version, absent when it is the one the server installs by default, never empty or padded. */
+  version?: string;
+}
+
 /** SequenceDef is how a sequence counts, every absent attribute taking its neutral default. */
 export interface SequenceDef {
   /** The first value it hands out, absent for min ascending and max descending. */

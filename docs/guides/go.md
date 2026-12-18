@@ -155,6 +155,32 @@ reached. `Drop().Was(...)` records the definition so the drop can be undone, whi
 counter over. PostgreSQL and MariaDB hold sequences; MySQL and SQLite have none and refuse all three
 operations with the reason.
 
+## Extensions
+
+An extension is a package of types and functions the database ships, such as PostgreSQL's
+`pgcrypto` or `hstore`:
+
+```go
+func (InstallCrypto) Up(ctx context.Context, s *migr.Schema) error {
+	if err := s.Extension("pgcrypto").Create().Apply(ctx); err != nil {
+		return err
+	}
+
+	return s.Extension("hstore").CreateVersion("1.4").Apply(ctx)
+}
+
+func (RetireHstore) Up(ctx context.Context, s *migr.Schema) error {
+	return s.Extension("hstore").Drop().Was("1.4").Apply(ctx)
+}
+```
+
+`Create()` installs the server's default version and accepts whichever version is installed later,
+so an upgrade made on the server reads as no change; `CreateVersion` pins one. `Drop().Was(version)`
+records the installed version so the drop can be undone at exactly that version, or `WasDefault()`
+reinstalls the server's default; a table the extension installed comes back empty. `migr diff` never
+changes an installed extension's version. Only PostgreSQL has extensions; MySQL, MariaDB and SQLite
+refuse both operations with the reason.
+
 ## The down
 
 There are three ways a migration can be undone, and it uses exactly one of them:

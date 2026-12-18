@@ -67,6 +67,10 @@ func compile(op ir.Operation) ([]driver.Statement, error) {
 		return compileDropSequence(o)
 	case ir.AlterSequence:
 		return compileAlterSequence(o)
+	case ir.CreateExtension:
+		return compileCreateExtension(o)
+	case ir.DropExtension:
+		return compileDropExtension(o)
 	case ir.Raw:
 		return compileRaw(o)
 	case ir.DataCopy:

@@ -107,8 +107,12 @@ func buildScript(t *testing.T) ir.Operations {
 		ir.CreateSequence{Sequence: probeSequence, SequenceDef: initialSequence()},
 		ir.AlterSequence{Sequence: probeSequence, Set: alteredSequence(),
 			From: probePointer(initialSequence())},
+		ir.CreateExtension{Extension: probeExtension},
 	}
 }
+
+// probeExtension is the extension the fixture installs at its default version and drops, which pgcrypto has only one of.
+const probeExtension = "pgcrypto"
 
 // probeSequence is the stand-alone sequence the fixture creates, alters and drops.
 const probeSequence = "migr_probe_seq"
@@ -129,6 +133,7 @@ func teardownScript(t *testing.T) ir.Operations {
 	t.Helper()
 
 	return ir.Operations{
+		ir.DropExtension{Extension: probeExtension, From: &ir.ExtensionDef{}},
 		ir.DropSequence{Sequence: probeSequence, From: probePointer(alteredSequence())},
 		ir.DropView{View: probeView, From: &ir.ViewDef{Query: secondViewQuery}},
 		ir.DropForeignKey{

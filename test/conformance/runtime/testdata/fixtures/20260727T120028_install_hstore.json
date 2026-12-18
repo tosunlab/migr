@@ -1,0 +1,10 @@
+{
+  "up": [
+    {"op":"create_extension","extension":"hstore","version":"1.4"},
+    {"op":"create_extension","extension":"pgcrypto"}
+  ],
+  "down": [
+    {"op":"drop_extension","extension":"pgcrypto","from":{}},
+    {"op":"drop_extension","extension":"hstore","from":{"version":"1.4"}}
+  ]
+}

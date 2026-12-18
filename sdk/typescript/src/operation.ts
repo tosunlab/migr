@@ -21,6 +21,7 @@ import type {
   ColumnState,
   ColumnsDef,
   CommentDef,
+  ExtensionDef,
   ForeignKeyDef,
   IndexDef,
   IndexKey,
@@ -300,6 +301,22 @@ export interface AlterSequence {
   from?: SequenceDef;
 }
 
+/** CreateExtension installs an extension into the namespace, at the server's default version unless one is stated. */
+export interface CreateExtension extends ExtensionDef {
+  op: "create_extension";
+  /** The extension's own name, as the server's catalog of available extensions spells it. */
+  extension: string;
+}
+
+/** DropExtension removes an extension, and with it everything it installed. */
+export interface DropExtension {
+  op: "drop_extension";
+  /** The extension's own name. */
+  extension: string;
+  /** The version it was installed at, without which the drop cannot be undone. */
+  from?: ExtensionDef;
+}
+
 /** Raw is the driver-scoped escape hatch: SQL run verbatim against the engine it names. */
 export interface Raw {
   op: "raw";
@@ -394,6 +411,8 @@ export type Operation =
   | CreateSequence
   | DropSequence
   | AlterSequence
+  | CreateExtension
+  | DropExtension
   | Raw
   | DataCopy
   | DataBackfill
@@ -499,6 +518,9 @@ const COPY_COLUMN: Shape = [req("from"), req("to")];
 /** COMMENT_DEF is the comment a set_comment replaced, as {} where there was none. */
 const COMMENT_DEF: Shape = [opt("comment")];
 
+/** EXTENSION_DEF is what an extension is installed at: a version, absent for the server's default. */
+const EXTENSION_DEF: Shape = [opt("version")];
+
 /** SEQUENCE_DEF is how a sequence counts, each bound an int64 that travels as a decimal string. */
 const SEQUENCE_DEF: Shape = [
   opt("start", undefined, { int64: true }),
@@ -572,6 +594,8 @@ export const SHAPES: Readonly<Record<Kind, Shape>> = {
   create_sequence: [req("sequence"), ...SEQUENCE_DEF],
   drop_sequence: [req("sequence"), opt("from", SEQUENCE_DEF)],
   alter_sequence: [req("sequence"), req("set", SEQUENCE_DEF), opt("from", SEQUENCE_DEF)],
+  create_extension: [req("extension"), opt("version")],
+  drop_extension: [req("extension"), opt("from", EXTENSION_DEF)],
   raw: [req("driver"), req("sql"), opt("no_transaction", undefined, EMPTY)],
   data_copy: [req("from"), req("to"), req("columns", COPY_COLUMN, { list: true })],
   data_backfill: [req("table"), req("column"), req("type"), req("value", DEFAULT)],

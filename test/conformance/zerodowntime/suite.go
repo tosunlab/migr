@@ -54,6 +54,8 @@ type Suite struct {
 	Capture func(ctx context.Context, req capture.Request) (capture.Stream, error)
 	// ShadowOnly runs the shadow-table cases alone, on a server there for its change stream whose sibling runs the rest.
 	ShadowOnly bool
+	// Extension is one the engine installs at its default version, for the extension cases; empty where it has none.
+	Extension string
 }
 
 // run is one Suite's run: what it was given, and every kind it has judged or seen honestly refused.
@@ -92,7 +94,7 @@ func (s Suite) Run(t *testing.T) {
 
 	r := &run{s: s, budget: budget, ty: ty, reached: map[ir.Kind]bool{},
 		n: names{main: s.Prefix + "_m", side: s.Prefix + "_s", other: s.Prefix + "_o",
-			counter: s.Prefix + "_c"}}
+			counter: s.Prefix + "_c", extension: extensionOf(s)}}
 
 	r.prepare(t)
 
@@ -238,7 +240,7 @@ func (r *run) create(t *testing.T, conn driver.Conn, op ir.Operation) {
 
 // leftovers are every table or sequence a case can leave, which it drops before it starts and after it ends.
 func (r *run) leftovers(historyTable string, change migration.Migration) []string {
-	return []string{r.n.side, r.n.other, r.n.counter, historyTable, history.ShadowTable(historyTable),
+	return []string{r.n.side, r.n.other, r.n.counter, r.n.extension, historyTable, history.ShadowTable(historyTable),
 		history.ProgressTable(historyTable), history.ReleaseTable(historyTable),
 		engine.ShadowName(r.n.side, change.Version), engine.RetiredName(r.n.side, change.Version)}
 }

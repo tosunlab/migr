@@ -64,6 +64,10 @@ func statedBy(op ir.Operation, live *schema.Snapshot) []string {
 		return statedDropSequence(o, live)
 	case ir.AlterSequence:
 		return statedAlterSequence(o, live)
+	case ir.CreateExtension:
+		return statedCreateExtension(o, live)
+	case ir.DropExtension:
+		return statedDropExtension(o, live)
 	case ir.DataCopy:
 		return statedDataCopy(o, live)
 	case ir.DataBackfill:

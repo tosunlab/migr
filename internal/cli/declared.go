@@ -54,7 +54,7 @@ var errSchemaNotDescribed = errors.New("the migrations do not describe the decla
 
 // declaringKinds are the kinds a declaration may emit: each adds something, and none changes or removes it.
 var declaringKinds = []ir.Kind{ir.KindCreateTable, ir.KindAddColumn, ir.KindAddIndex, ir.KindAddUnique,
-	ir.KindAddCheck, ir.KindAddForeignKey, ir.KindAddPrimaryKey, ir.KindCreateView, ir.KindCreateSequence}
+	ir.KindAddCheck, ir.KindAddForeignKey, ir.KindAddPrimaryKey, ir.KindCreateView, ir.KindCreateSequence, ir.KindCreateExtension}
 
 // runFromSchema diffs every migration folded forward against the declared schema, opening no database.
 func runFromSchema(cmd *cobra.Command, opts *options, name string, check bool) (err error) {
@@ -203,7 +203,7 @@ func foldDeclared(dir string, ops ir.Operations) (schema.Snapshot, error) {
 		if !slices.Contains(declaringKinds, op.Kind()) {
 			return schema.Snapshot{}, NewExitError(ExitValidation, remedy.With(fmt.Errorf("%w: operation %d "+
 				"is %s", errNotDeclaring, i+1, op.Kind()), "declare tables, columns, indexes, constraints, "+
-				"views and sequences as they are to be; migr diff --from-schema writes the change"))
+				"views, sequences and extensions as they are to be; migr diff --from-schema writes the change"))
 		}
 	}
 

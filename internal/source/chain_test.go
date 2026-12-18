@@ -109,6 +109,10 @@ func representative(t *testing.T, kind ir.Kind) (ir.Operation, bool) {
 		ir.KindAlterSequence: ir.AlterSequence{Sequence: "s",
 			Set:  schema.SequenceDef{Max: pointerTo(int64(9000))},
 			From: &schema.SequenceDef{Max: pointerTo(int64(5000))}},
+		ir.KindCreateExtension: ir.CreateExtension{Extension: "hstore",
+			ExtensionDef: schema.ExtensionDef{Version: pointerTo("1.4")}},
+		ir.KindDropExtension: ir.DropExtension{Extension: "hstore",
+			From: &schema.ExtensionDef{Version: pointerTo("1.4")}},
 		ir.KindRaw: ir.Raw{Driver: "sqlite", SQL: "ANALYZE"},
 		ir.KindDataCopy: ir.DataCopy{From: "t", To: "u", Columns: []ir.CopyColumn{
 			{From: "id", To: "id"}}},
