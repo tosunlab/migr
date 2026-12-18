@@ -64,6 +64,8 @@ func everyOperation(t *testing.T) ir.Operations {
 		ir.CreateSequence{Sequence: "invoice_numbers"},
 		ir.DropSequence{Sequence: "invoice_numbers"},
 		ir.AlterSequence{Sequence: "invoice_numbers", Set: ir.SequenceDef{Cycle: true}},
+		ir.CreateExtension{Extension: "pgcrypto"},
+		ir.DropExtension{Extension: "pgcrypto"},
 		ir.Raw{Driver: "postgres", SQL: "CREATE EXTENSION IF NOT EXISTS pgcrypto"},
 		ir.DataCopy{From: "users", To: "users_new", Columns: []ir.CopyColumn{
 			{From: "id", To: "id"}}},

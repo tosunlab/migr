@@ -123,14 +123,16 @@ func TestItProposesTheSameThingTwice(t *testing.T) {
 // reordered returns a schema holding exactly what it was given, in the opposite order throughout.
 func reordered(snapshot schema.Snapshot) schema.Snapshot {
 	flipped := schema.Snapshot{
-		Tables:    slices.Clone(snapshot.Tables),
-		Views:     slices.Clone(snapshot.Views),
-		Sequences: slices.Clone(snapshot.Sequences),
+		Tables:     slices.Clone(snapshot.Tables),
+		Views:      slices.Clone(snapshot.Views),
+		Sequences:  slices.Clone(snapshot.Sequences),
+		Extensions: slices.Clone(snapshot.Extensions),
 	}
 
 	slices.Reverse(flipped.Tables)
 	slices.Reverse(flipped.Views)
 	slices.Reverse(flipped.Sequences)
+	slices.Reverse(flipped.Extensions)
 
 	for i := range flipped.Tables {
 		flipped.Tables[i] = reorderedTable(flipped.Tables[i])

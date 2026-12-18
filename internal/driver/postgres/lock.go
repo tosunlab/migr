@@ -24,6 +24,16 @@ const rawImpact = capability.LockUnknown
 // a concurrent nextval blocked on and resumed the instant the statement ended; neither touched any table.
 const sequenceWriteImpact = capability.BriefExclusive
 
+// createExtensionImpact is lock_free: a create's install script builds only the extension's own new objects, with no pre-existing user table to lock.
+//
+// Measured on 16 and 17: inside an open transaction, CREATE EXTENSION hstore held no lock on any
+// user relation and a concurrent UPDATE on an unrelated table committed without waiting. A drop is
+// different and declared long_exclusive (storageImpact): it must lock every dependent before it can
+// remove the extension, so DROP EXTENSION RESTRICT queues AccessExclusiveLock on a user table that
+// holds a column of the extension's type (and on any extension-owned relation a client reads),
+// behind readers and ahead of writers, until it reports the dependency or the lock wait times out.
+const createExtensionImpact = capability.LockFree
+
 // commentImpact is lock_free: COMMENT ON takes ShareUpdateExclusiveLock, which conflicts with no
 // reader (AccessShareLock) or writer (RowExclusiveLock), so clients doing DML never wait on it.
 //
@@ -41,6 +51,10 @@ func (f serverFacts) lockImpact(op ir.Operation) capability.LockImpact {
 		return capability.LockFree
 	case ir.AlterSequence, ir.DropSequence:
 		return sequenceWriteImpact
+	case ir.CreateExtension:
+		return createExtensionImpact
+	case ir.DropExtension:
+		return storageImpact
 	case ir.SetComment:
 		return commentImpact
 	case ir.CreateView:

@@ -121,6 +121,9 @@ because it opens no database. A migration holding one can't be resumed part way.
 | create_sequence, descending | unsupported | — | — | — |
 | drop_sequence | unsupported | — | — | — |
 | alter_sequence | unsupported | — | — | — |
+| create_extension | unsupported | — | — | — |
+| create_extension, default version | unsupported | — | — | — |
+| drop_extension | unsupported | — | — | — |
 | raw | native | `unknown` | `unknown` | **no** |
 | data_copy | native | `long_exclusive` | `long_exclusive` | **no** |
 | data_backfill | native | `table_rewrite` | `table_rewrite` | **no** |
@@ -135,4 +138,7 @@ Refused on this server:
 - **create_sequence, descending**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from
 - **drop_sequence**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from
 - **alter_sequence**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from
+- **create_extension**: SQLite has no installed extension: a loadable extension is a shared library each connection loads for itself, which the database file does not record and no schema could read back. Load it where the application opens its connections
+- **create_extension, default version**: SQLite has no installed extension: a loadable extension is a shared library each connection loads for itself, which the database file does not record and no schema could read back. Load it where the application opens its connections
+- **drop_extension**: SQLite has no installed extension: a loadable extension is a shared library each connection loads for itself, which the database file does not record and no schema could read back. Load it where the application opens its connections
 <!-- /migr:lock-table -->

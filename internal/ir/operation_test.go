@@ -190,6 +190,16 @@ func fixtures(t *testing.T) []fixture {
 			json: `{"op":"alter_sequence","sequence":"invoice_numbers","set":{"increment":"10"},"from":{}}`,
 		},
 		{
+			kind: KindCreateExtension,
+			op:   CreateExtension{Extension: "hstore", ExtensionDef: ExtensionDef{Version: new("1.4")}},
+			json: `{"op":"create_extension","extension":"hstore","version":"1.4"}`,
+		},
+		{
+			kind: KindDropExtension,
+			op:   DropExtension{Extension: "pgcrypto", From: &ExtensionDef{}},
+			json: `{"op":"drop_extension","extension":"pgcrypto","from":{}}`,
+		},
+		{
 			kind: KindRaw,
 			op:   Raw{Driver: "postgres", SQL: "CREATE EXTENSION IF NOT EXISTS pgcrypto"},
 			json: `{"op":"raw","driver":"postgres","sql":"CREATE EXTENSION IF NOT EXISTS pgcrypto"}`,
@@ -259,7 +269,7 @@ func TestEveryKindHasAFixture(t *testing.T) {
 		covered[f.kind] = true
 	}
 
-	const declared = 27
+	const declared = 29
 
 	if len(Kinds()) != declared {
 		t.Fatalf("the operation set has %d operations, Kinds() has %d", declared, len(Kinds()))

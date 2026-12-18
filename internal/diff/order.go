@@ -70,8 +70,14 @@ func slotOf(op ir.Operation) ir.Kind {
 // view claims it, and a name a dropped or renamed table or view held is free before a sequence does.
 // The two sit at opposite ends, so the mirror survives.
 
+// An extension installs what tables may use -- a type, a function a default calls, an operator class
+// an index names -- so create_extension opens the core before anything that could use it, and
+// drop_extension closes it after everything that stopped using it is gone. It names no table, view
+// or column, so it can precede the renames.
+
 // core is every operation this differ emits that is not a rename, in the order it emits them.
 var core = []ir.Kind{
+	ir.KindCreateExtension,
 	ir.KindDropSequence,
 	ir.KindDropView,
 	ir.KindDropCheck,
@@ -93,6 +99,7 @@ var core = []ir.Kind{
 	ir.KindAddCheck,
 	ir.KindCreateView,
 	ir.KindCreateSequence,
+	ir.KindDropExtension,
 }
 
 // The two renames are the one asymmetry in that mirror, and the asymmetry is the point rather than a
@@ -120,11 +127,11 @@ var core = []ir.Kind{
 
 // order is every operation this differ emits, in the order it emits them.
 var order = slices.Concat(
-	core[:2],
+	core[:3],
 	[]ir.Kind{ir.KindRenameTable},
-	core[2:4],
+	core[3:5],
 	[]ir.Kind{ir.KindRenameColumn},
-	core[4:],
+	core[5:],
 	[]ir.Kind{ir.KindAlterSequence, ir.KindSetComment},
 )
 

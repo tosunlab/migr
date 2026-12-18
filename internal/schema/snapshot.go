@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Snapshot is one namespace's schema, as a driver read it: every table, view and sequence.
+// Snapshot is one namespace's schema, as a driver read it: every table, view, sequence and extension.
 type Snapshot struct {
 	// Tables is every table the namespace holds.
 	Tables []Table `json:"tables,omitempty"`
@@ -15,6 +15,8 @@ type Snapshot struct {
 	Views []View `json:"views,omitempty"`
 	// Sequences is every stand-alone sequence it holds, which share that namespace too.
 	Sequences []Sequence `json:"sequences,omitempty"`
+	// Extensions is every extension installed into it, whose names are a namespace of their own.
+	Extensions []Extension `json:"extensions,omitempty"`
 }
 
 // Table is one table: its columns, its key, and everything constraining it.
@@ -84,12 +86,16 @@ func (t Table) Column(name string) (Column, bool) {
 
 // Empty reports whether the namespace holds nothing at all, which an unmigrated database does not.
 func (s Snapshot) Empty() bool {
-	return len(s.Tables) == 0 && len(s.Views) == 0 && len(s.Sequences) == 0
+	return len(s.Tables) == 0 && len(s.Views) == 0 && len(s.Sequences) == 0 && len(s.Extensions) == 0
 }
 
 // Validate reports the first thing wrong with a snapshot, a zero one being an empty database.
 func (s Snapshot) Validate() error {
 	if err := s.validateNames(); err != nil {
+		return err
+	}
+
+	if err := s.validateExtensionNames(); err != nil {
 		return err
 	}
 
@@ -107,6 +113,12 @@ func (s Snapshot) Validate() error {
 
 	for _, sequence := range s.Sequences {
 		if err := sequence.Validate(); err != nil {
+			return err
+		}
+	}
+
+	for _, extension := range s.Extensions {
+		if err := extension.Validate(); err != nil {
 			return err
 		}
 	}
@@ -340,6 +352,8 @@ func (s Snapshot) Canonical() Snapshot {
 		})
 	}
 
+	canonical.Extensions = sortedByName(s.Extensions, func(e Extension) string { return e.Name })
+
 	return canonical
 }
 
@@ -390,7 +404,8 @@ func (s Snapshot) Equal(other Snapshot) bool {
 	left, right := s.Canonical(), other.Canonical()
 
 	if len(left.Tables) != len(right.Tables) || len(left.Views) != len(right.Views) ||
-		!sameElements(left.Sequences, right.Sequences, Sequence.Equal) {
+		!sameElements(left.Sequences, right.Sequences, Sequence.Equal) ||
+		!sameElements(left.Extensions, right.Extensions, Extension.Equal) {
 		return false
 	}
 

@@ -1,0 +1,1 @@
+-- migr:unsupported create_extension: MySQL and MariaDB have no extension a schema installs: what they load is a server plugin (INSTALL PLUGIN, or plugin-load in the server's configuration), which belongs to the whole server rather than to a database and needs privileges a migration should not hold. Install it with the server's configuration

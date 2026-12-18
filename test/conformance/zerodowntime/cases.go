@@ -23,6 +23,25 @@ type names struct {
 	other string
 	// counter is the stand-alone sequence a case creates, restates or drops.
 	counter string
+	// extension is the extension a case installs or drops, named by the driver's test.
+	extension string
+}
+
+// absentExtension names the extension cases on an engine that has none, which refuses them before anything runs.
+const absentExtension = "migr_no_extension"
+
+// extensionOf is the extension the suite's cases install, standing in a name for an engine that has none.
+func extensionOf(s Suite) string {
+	if s.Extension == "" {
+		return absentExtension
+	}
+
+	return s.Extension
+}
+
+// installed is the setup of a case that drops the extension: the extension, at its default version.
+func installed(n names, _ types) ir.Operations {
+	return one(ir.CreateExtension{Extension: n.extension})
 }
 
 // types are the logical types the cases' columns are declared as.
@@ -218,6 +237,12 @@ func schemaScenarios() []scenario {
 		}},
 		{name: "drop_sequence", drawn: true, setup: counted, change: func(n names, _ types, _ Load, _ string) ir.Operations {
 			return one(ir.DropSequence{Sequence: n.counter, From: &ir.SequenceDef{}})
+		}},
+		{name: "create_extension", change: func(n names, _ types, _ Load, _ string) ir.Operations {
+			return one(ir.CreateExtension{Extension: n.extension})
+		}},
+		{name: "drop_extension", setup: installed, change: func(n names, _ types, _ Load, _ string) ir.Operations {
+			return one(ir.DropExtension{Extension: n.extension, From: &ir.ExtensionDef{}})
 		}},
 		{name: "raw", authored: true, change: func(_ names, _ types, l Load, driverName string) ir.Operations {
 			return one(ir.Raw{Driver: driverName, SQL: l.Raw()})

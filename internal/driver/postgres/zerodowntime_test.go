@@ -118,10 +118,10 @@ func (l zdLoad) Draw(ctx context.Context, sequence string) error {
 	return l.pool.exec(ctx, "SELECT nextval($1)", sequence)
 }
 
-// Drop drops each named view, table or stand-alone sequence where it exists, and the enum types migr owned.
+// Drop drops each named view, table, stand-alone sequence or extension where it exists, and the enum types migr owned.
 func (l zdLoad) Drop(ctx context.Context, tables ...string) error {
 	for _, name := range tables {
-		for _, kind := range []string{"VIEW", "SEQUENCE", "TABLE"} {
+		for _, kind := range []string{"VIEW", "SEQUENCE", "TABLE", "EXTENSION"} {
 			if err := l.pool.exec(ctx, "DROP "+kind+" IF EXISTS "+quote(name)+" CASCADE"); err != nil &&
 				!zdHasCode(err, "42809") {
 				return err
@@ -202,7 +202,7 @@ func zdSuite(t *testing.T, dsn string) zerodowntime.Suite {
 		t.Fatal(err)
 	}
 
-	s := zerodowntime.Suite{Driver: d, Load: zdLoad{pool: pool}, Prefix: "zd",
+	s := zerodowntime.Suite{Driver: d, Load: zdLoad{pool: pool}, Prefix: "zd", Extension: "pgcrypto",
 		Open: func(t *testing.T, historyTable string) driver.Conn { return zdOpen(t, dsn, historyTable) }}
 
 	if zdOpen(t, dsn, "zd_probe").Capabilities().Capture().Permitted {

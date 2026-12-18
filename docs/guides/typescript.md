@@ -143,6 +143,33 @@ reached. `.drop().was(...)` records the definition so the drop can be undone, wh
 counter over. PostgreSQL and MariaDB hold sequences; MySQL and SQLite have none and refuse all three
 operations with the reason.
 
+## Extensions
+
+An extension is a package of types and functions the database ships, such as PostgreSQL's
+`pgcrypto` or `hstore`:
+
+```ts
+export const installCrypto = defineMigration({
+  async up(s) {
+    await s.extension("pgcrypto").create().apply();
+    await s.extension("hstore").createVersion("1.4").apply();
+  },
+});
+
+export const retireHstore = defineMigration({
+  async up(s) {
+    await s.extension("hstore").drop().was("1.4").apply();
+  },
+});
+```
+
+`.create()` installs the server's default version and accepts whichever version is installed later,
+so an upgrade made on the server reads as no change; `.createVersion()` pins one.
+`.drop().was(version)` records the installed version so the drop can be undone at exactly that
+version, or `.wasDefault()` reinstalls the server's default; a table the extension installed comes
+back empty. `migr diff` never changes an installed extension's version. Only PostgreSQL has
+extensions; MySQL, MariaDB and SQLite refuse both operations with the reason.
+
 ## The down
 
 There are three ways a migration can be undone, and it uses exactly one of them:

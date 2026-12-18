@@ -172,6 +172,9 @@ func sampleOperation(t *testing.T, kind ir.Kind) (ir.Operation, bool) {
 		ir.KindDropSequence: ir.DropSequence{Sequence: "s", From: &ir.SequenceDef{Start: new(int64(9))}},
 		ir.KindAlterSequence: ir.AlterSequence{Sequence: "s", Set: ir.SequenceDef{Cache: new(int64(8))},
 			From: &ir.SequenceDef{}},
+		ir.KindCreateExtension: ir.CreateExtension{Extension: "hstore",
+			ExtensionDef: ir.ExtensionDef{Version: new("1.4")}},
+		ir.KindDropExtension: ir.DropExtension{Extension: "pgcrypto", From: &ir.ExtensionDef{}},
 	}
 
 	op, ok := held[kind]

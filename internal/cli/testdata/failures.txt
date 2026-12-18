@@ -321,7 +321,7 @@ migr: there is no declared schema to diff against: schema.dir schema is not a di
 
 == migr diff --from-schema: a declared schema that drops something (exit 2)
 migr: a declared schema states what exists, and changes nothing: operation 1 is drop_table
-  next: declare tables, columns, indexes, constraints, views and sequences as they are to be; migr diff --from-schema writes the change
+  next: declare tables, columns, indexes, constraints, views, sequences and extensions as they are to be; migr diff --from-schema writes the change
 
 == migr diff --from-schema: a schema directory that declares nothing (exit 2)
 migr: the schema directory declares nothing: schema

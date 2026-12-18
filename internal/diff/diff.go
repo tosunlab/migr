@@ -20,6 +20,7 @@ func Diff(from, to schema.Snapshot, confirmed Renames) (ir.Operations, []Refusal
 	d.planConstraints()
 	d.planViews()
 	d.planSequences()
+	d.planExtensions()
 	d.planComments()
 
 	return d.operations(), d.refusals

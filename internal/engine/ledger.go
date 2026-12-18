@@ -96,6 +96,10 @@ func identities(op ir.Operation) []string {
 		return []string{o.Sequence}
 	case ir.AlterSequence:
 		return []string{o.Sequence}
+	case ir.CreateExtension:
+		return []string{extensionIdentity(o.Extension)}
+	case ir.DropExtension:
+		return []string{extensionIdentity(o.Extension)}
 	case ir.DataCopy:
 		return copyIdentities(o)
 	case ir.DataBackfill:

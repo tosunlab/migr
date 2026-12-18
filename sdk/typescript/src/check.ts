@@ -11,7 +11,14 @@
 
 import type { Action, Column, Default, Generated } from "./column.ts";
 import { ACTIONS, FUNCTIONS, STORAGES } from "./column.ts";
-import type { ColumnState, IndexDef, IndexKey, SequenceDef, TableDef } from "./define.ts";
+import type {
+  ColumnState,
+  ExtensionDef,
+  IndexDef,
+  IndexKey,
+  SequenceDef,
+  TableDef,
+} from "./define.ts";
 import { OperationError } from "./error.ts";
 import type { Operation } from "./operation.ts";
 import { TRANSFORMS } from "./operation.ts";
@@ -97,6 +104,14 @@ export function check(op: Operation): void {
       return checkSequenceDef(op.from);
     case "alter_sequence":
       return checkAlterSequence(op);
+    case "create_extension":
+      requireName("extension", op.extension);
+
+      return checkExtensionDef(op);
+    case "drop_extension":
+      requireName("extension", op.extension);
+
+      return checkExtensionDef(op.from);
     case "raw":
       requireName("driver", op.driver);
 
@@ -290,6 +305,19 @@ function sequencesEqual(a: SequenceDef, b: SequenceDef): boolean {
     left.max === right.max &&
     left.cache === right.cache
   );
+}
+
+/** checkExtensionDef reports a stated version no server could name, which an empty or padded one is. */
+function checkExtensionDef(def: ExtensionDef | undefined): void {
+  if (def?.version === undefined) {
+    return;
+  }
+
+  if (def.version.trim() === "" || def.version.trim() !== def.version) {
+    throw new OperationError(
+      `version ${JSON.stringify(def.version)} is empty or padded; omit it for the server's default`,
+    );
+  }
 }
 
 /** checkComment refuses an empty comment, wherever one is carried, since no engine stores one. */

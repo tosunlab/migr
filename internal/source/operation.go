@@ -53,6 +53,10 @@ func chainOf(op ir.Operation) (Chain, error) {
 		return dropSequence(o), nil
 	case ir.AlterSequence:
 		return alterSequence(o), nil
+	case ir.CreateExtension:
+		return createExtension(o), nil
+	case ir.DropExtension:
+		return dropExtension(o), nil
 	case ir.Raw:
 		return Chain{}, ErrNotRenderable
 	case ir.DataCopy, ir.DataBackfill, ir.DataTransform:
@@ -454,6 +458,42 @@ func sequenceDefFields(held *ir.SequenceDef) []Field {
 	}
 
 	return fields
+}
+
+// An extension is created at the server's default or at a stated version, and the version a drop
+// records is a bare string, the server's default stated by WasDefault, or nothing -- the shape both
+// SDKs give it.
+
+// createExtension writes an extension being installed, stating its version only when one is stated.
+func createExtension(op ir.CreateExtension) Chain {
+	if op.Version == nil {
+		return extension(op.Extension, call("Create"))
+	}
+
+	return extension(op.Extension, call("CreateVersion", Name(*op.Version)))
+}
+
+// dropExtension writes an extension's removal, recording the version so its inverse reinstalls it.
+func dropExtension(op ir.DropExtension) Chain {
+	return extension(op.Extension, append([]Call{call("Drop")}, priorVersion(op.From)...)...)
+}
+
+// extension starts a chain from a database extension, which belongs to no table.
+func extension(name string, links ...Call) Chain {
+	return Chain{Root: Call{Method: "Extension", Args: []Arg{Name(name)}}, Links: links}
+}
+
+// priorVersion writes the version a drop_extension recorded: a string, the server's default, or nothing.
+func priorVersion(held *ir.ExtensionDef) []Call {
+	if held == nil {
+		return nil
+	}
+
+	if held.Version == nil {
+		return []Call{call("WasDefault")}
+	}
+
+	return []Call{call("Was", Name(*held.Version))}
 }
 
 // attributeFields writes the five int64 attributes a sequence states, each omitted where it has none.

@@ -99,6 +99,10 @@ func (f *folder) fold(at int32, op ir.Operation) {
 		f.dropSequence(at, o)
 	case ir.AlterSequence:
 		f.alterSequence(at, o)
+	case ir.CreateExtension:
+		f.createExtension(at, o)
+	case ir.DropExtension:
+		f.dropExtension(at, o)
 	case ir.Raw:
 		f.refuse(at, o.Kind(), o.Driver, unfoldable)
 	case ir.DataCopy:

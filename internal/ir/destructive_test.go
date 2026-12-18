@@ -16,8 +16,8 @@ func TestTheDestructiveKindsAreTheOnesThatReportThemselves(t *testing.T) {
 		}
 	}
 
-	if len(DestructiveKinds()) != 7 {
-		t.Errorf("%d kinds can destroy, and docs/ir.md names 7", len(DestructiveKinds()))
+	if len(DestructiveKinds()) != 8 {
+		t.Errorf("%d kinds can destroy, and docs/ir.md names 8", len(DestructiveKinds()))
 	}
 }
 

@@ -34,6 +34,8 @@ export type {
   AlterChange,
   ColumnChange,
   CommentChange,
+  ExtensionChain,
+  ExtensionRecord,
   ForeignKeyChange,
   IndexChange,
   NewColumn,
@@ -59,6 +61,7 @@ export type {
   ColumnState,
   ColumnsDef,
   CommentDef,
+  ExtensionDef,
   ForeignKeyDef,
   IndexDef,
   IndexKey,
@@ -102,6 +105,8 @@ export type {
   CreateSequence,
   DropSequence,
   AlterSequence,
+  CreateExtension,
+  DropExtension,
 } from "./operation.ts";
 
 export { check, checkAll } from "./check.ts";

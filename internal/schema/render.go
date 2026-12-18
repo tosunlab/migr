@@ -43,6 +43,11 @@ func Render(s Snapshot) string {
 			sequence.Beyond))
 	}
 
+	for _, extension := range held.Extensions {
+		lines = append(lines, line("extension", extension.Name, installed(extension.ExtensionDef),
+			extension.Beyond))
+	}
+
 	slices.Sort(lines)
 
 	return strings.Join(lines, "\n")

@@ -598,7 +598,7 @@ func uncovered(ops ir.Operations, sequences bool) []ir.Kind {
 	var missing []ir.Kind
 
 	for _, kind := range ir.Kinds() {
-		if covered[kind] || inverseless(kind) || (!sequences && isSequenceKind(kind)) {
+		if covered[kind] || inverseless(kind) || refusedEverywhere(kind) || (!sequences && isSequenceKind(kind)) {
 			continue
 		}
 
@@ -653,7 +653,14 @@ func checkEveryOmissionHasNoInverse(t *testing.T, covered map[ir.Kind]bool) {
 func TestTheCoverageCheckWouldNoticeAMissingOperation(t *testing.T) {
 	missing := uncovered(ir.Operations{}, true)
 
-	if want := len(ir.Kinds()) - 1 - len(ir.DataKinds()); len(missing) != want {
+	refused := 0
+	for _, kind := range ir.Kinds() {
+		if refusedEverywhere(kind) {
+			refused++
+		}
+	}
+
+	if want := len(ir.Kinds()) - 1 - len(ir.DataKinds()) - refused; len(missing) != want {
 		t.Errorf("an empty fixture leaves %d operations untested, want %d", len(missing), want)
 		t.Log("The check reads ir.Kinds() rather than what the fixture offers, so a twenty-first")
 		t.Log("operation fails it on the day it is added. Read the other way round it can never")

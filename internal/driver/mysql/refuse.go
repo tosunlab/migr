@@ -18,6 +18,12 @@ import (
 // the reason a driver refuses a name itself rather than forwarding the server's answer.
 const identifierLimit = 64
 
+// noExtensions is why MySQL and MariaDB refuse an extension: what each loads is a server plugin, not a schema object.
+const noExtensions = "MySQL and MariaDB have no extension a schema installs: what they load is a " +
+	"server plugin (INSTALL PLUGIN, or plugin-load in the server's configuration), which belongs " +
+	"to the whole server rather than to a database and needs privileges a migration should not " +
+	"hold. Install it with the server's configuration"
+
 // refuse builds this driver's refusal to compile an operation, for a reason found in its payload.
 func refuse(op ir.Operation, reason string) error {
 	return driver.Unsupported(Name, op.Kind(), reason)

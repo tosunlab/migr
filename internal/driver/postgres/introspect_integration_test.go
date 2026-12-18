@@ -814,6 +814,10 @@ func TestTheDiffConformanceSuitePasses(t *testing.T) {
 			Driver: newDriver(t, driver.Options{}),
 			Conn:   session,
 			Prefix: "migr_diff",
+			Extensions: []schema.Extension{
+				{Name: "pgcrypto"},
+				{Name: "hstore", ExtensionDef: schema.ExtensionDef{Version: ptr("1.4")}},
+			},
 		}.Run(t)
 	})
 

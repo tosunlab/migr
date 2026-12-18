@@ -144,7 +144,7 @@ func checkReversedOrder(t *testing.T, reversed ir.Operations) {
 
 // renamesAfter reports a reversed list speaking a name after the rename that was to restore it.
 func renamesAfter(rename, kind ir.Kind) bool {
-	if kind == ir.KindCreateSequence {
+	if kind == ir.KindCreateSequence || kind == ir.KindCreateExtension || kind == ir.KindDropExtension {
 		return false
 	}
 
@@ -229,9 +229,9 @@ func TestARenameComesBeforeEveryOperationThatSpeaksItsNewName(t *testing.T) {
 		rename ir.Kind
 		after  []ir.Kind
 	}{
-		{ir.KindRenameTable, []ir.Kind{ir.KindDropSequence, ir.KindDropView}},
-		{ir.KindRenameColumn, []ir.Kind{ir.KindDropSequence, ir.KindDropView, ir.KindRenameTable,
-			ir.KindDropCheck, slotDropIndexText}},
+		{ir.KindRenameTable, []ir.Kind{ir.KindCreateExtension, ir.KindDropSequence, ir.KindDropView}},
+		{ir.KindRenameColumn, []ir.Kind{ir.KindCreateExtension, ir.KindDropSequence, ir.KindDropView,
+			ir.KindRenameTable, ir.KindDropCheck, slotDropIndexText}},
 	}
 
 	for _, one := range cases {
@@ -269,6 +269,10 @@ func representative(t *testing.T, kind ir.Kind) (ir.Operation, bool) {
 		return ir.CreateSequence{Sequence: "s"}, true
 	case ir.KindDropSequence:
 		return ir.DropSequence{Sequence: "s", From: &ir.SequenceDef{}}, true
+	case ir.KindCreateExtension:
+		return ir.CreateExtension{Extension: "e"}, true
+	case ir.KindDropExtension:
+		return ir.DropExtension{Extension: "e", From: &ir.ExtensionDef{}}, true
 	case ir.KindCreateTable:
 		return ir.CreateTable{Table: "t", Columns: []ir.Column{column}}, true
 	case ir.KindDropTable:

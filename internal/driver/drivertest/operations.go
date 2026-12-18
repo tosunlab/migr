@@ -45,6 +45,7 @@ func Variants() []Variant {
 		{Label: "defaults", Op: ir.CreateSequence{Sequence: "ticket_numbers"}},
 		{Label: "descending", Op: ir.CreateSequence{Sequence: "countdown",
 			SequenceDef: ir.SequenceDef{Increment: new(int64(-1))}}},
+		{Label: "default_version", Op: ir.CreateExtension{Extension: "pgcrypto"}},
 	}
 }
 
@@ -109,6 +110,8 @@ func Operations(driver string) ir.Operations {
 		ir.DropSequence{Sequence: "invoice_numbers"},
 		ir.AlterSequence{Sequence: "invoice_numbers", Set: ir.SequenceDef{Increment: new(int64(10)),
 			Min: new(int64(100))}, From: &ir.SequenceDef{}},
+		ir.CreateExtension{Extension: "hstore", ExtensionDef: ir.ExtensionDef{Version: new("1.4")}},
+		ir.DropExtension{Extension: "hstore", From: &ir.ExtensionDef{Version: new("1.4")}},
 		ir.Raw{Driver: driver, SQL: rawFixture},
 		ir.DataCopy{From: "users", To: "users_archive", Columns: []ir.CopyColumn{
 			{From: "id", To: "id"}, {From: "email", To: "email_address"},

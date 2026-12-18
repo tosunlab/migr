@@ -34,6 +34,8 @@ type Diff struct {
 	Conn driver.Conn
 	// Prefix makes the fixture's names unique on a server several runs share, and is required.
 	Prefix string
+	// Extensions names what this engine can install, required where it allows create_extension.
+	Extensions []schema.Extension
 }
 
 // Run applies the fixture, diffs it against a mutation of itself, and runs the result both ways.
@@ -73,6 +75,7 @@ func (s Diff) Run(t *testing.T) {
 	s.checkGeneratedColumns(t)
 	s.checkEnumColumns(t)
 	s.checkSequences(t)
+	s.checkExtensions(t)
 }
 
 // M11-T5's own done-when is that the command compares the live database to the desired schema, and

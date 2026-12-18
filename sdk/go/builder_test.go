@@ -240,6 +240,18 @@ var chains = map[Kind]built{
 			Set:  SequenceDef{Start: Count(1000), Increment: Count(10), Cache: Count(20)},
 			From: &SequenceDef{Start: Count(1000), Cache: Count(20)}},
 	},
+	KindCreateExtension: {
+		chain: func(s *Schema) *builder {
+			return s.Extension("hstore").CreateVersion("1.4").build
+		},
+		want: CreateExtension{Extension: "hstore", ExtensionDef: ExtensionDef{Version: Release("1.4")}},
+	},
+	KindDropExtension: {
+		chain: func(s *Schema) *builder {
+			return s.Extension("pgcrypto").Drop().Was("1.3").build
+		},
+		want: DropExtension{Extension: "pgcrypto", From: &ExtensionDef{Version: Release("1.3")}},
+	},
 	KindDataCopy: {
 		chain: func(s *Schema) *builder {
 			return s.Table("users").CopyInto("users_new",

@@ -258,6 +258,16 @@ func numberedUsers(t *testing.T, def schema.SequenceDef) schema.Snapshot {
 	return held
 }
 
+// extendedUsers is users with the given extensions installed beside it.
+func extendedUsers(t *testing.T, extensions ...schema.Extension) schema.Snapshot {
+	t.Helper()
+
+	held := users(t)
+	held.Extensions = extensions
+
+	return held
+}
+
 // archivedUsers is users with a table called archive, the name numberedArchive gives a sequence.
 func archivedUsers(t *testing.T) schema.Snapshot {
 	t.Helper()
@@ -329,6 +339,13 @@ func comparisons(t *testing.T) []comparison {
 		{"a sequence counts differently", numberedUsers(t, schema.SequenceDef{}),
 			numberedUsers(t, schema.SequenceDef{Increment: new(int64(-1))}), Renames{}},
 		{"a table takes a dropped sequence's name", numberedArchive(t), archivedUsers(t), Renames{}},
+		{"extensions arrive", users(t), extendedUsers(t, schema.Extension{Name: "earthdistance"},
+			schema.Extension{Name: "cube", ExtensionDef: schema.ExtensionDef{Version: new("1.4")}}),
+			Renames{}},
+		{"extensions go", extendedUsers(t, schema.Extension{Name: "cube"},
+			schema.Extension{Name: "earthdistance"}), users(t), Renames{}},
+		{"extensions arrive with the tables", empty(), extendedUsers(t,
+			schema.Extension{Name: "pgcrypto"}), Renames{}},
 		{"a sequence takes a dropped table's name", archivedUsers(t), numberedArchive(t), Renames{}},
 		{"a generated column arrives", users(t), computedUsers(t, "lower(email)", true), Renames{}},
 		{"a generated column goes", computedUsers(t, "lower(email)", false), users(t), Renames{}},

@@ -27,6 +27,7 @@ func destroying(t *testing.T) ir.Operations {
 		ir.AlterColumn{Table: "users", Column: "note", Type: &narrowed},
 		ir.DropView{View: "listing"},
 		ir.DropSequence{Sequence: "invoice_numbers"},
+		ir.DropExtension{Extension: "hstore"},
 		ir.Raw{Driver: "fake", SQL: "DELETE FROM users"},
 		ir.DataTransform{Table: "users", Column: "handle", Type: narrowed, From: "email",
 			Function: ir.TransformLower},
@@ -41,8 +42,8 @@ func TestEveryDestructiveOperationIsFoundAndNamed(t *testing.T) {
 	}
 
 	subjects := []string{
-		"legacy", "users.email", "users.note", "listing", "invoice_numbers", "DELETE FROM users",
-		"users.handle",
+		"legacy", "users.email", "users.note", "listing", "invoice_numbers", "hstore",
+		"DELETE FROM users", "users.handle",
 	}
 
 	for i, d := range found {
@@ -79,7 +80,7 @@ func TestAnAllowanceCoversTheKindsItNamesAndNothingElse(t *testing.T) {
 	}
 
 	want := []ir.Kind{ir.KindDropColumn, ir.KindAlterColumn, ir.KindDropView, ir.KindDropSequence,
-		ir.KindDataTransform}
+		ir.KindDropExtension, ir.KindDataTransform}
 	if !slices.Equal(left, want) {
 		t.Errorf("permitting drop_table and raw left %v, want %v", left, want)
 	}

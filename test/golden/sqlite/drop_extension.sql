@@ -1,0 +1,1 @@
+-- migr:unsupported drop_extension: SQLite has no installed extension: a loadable extension is a shared library each connection loads for itself, which the database file does not record and no schema could read back. Load it where the application opens its connections

@@ -20,6 +20,7 @@
 
 import type {
   Builder,
+  ExtensionChain,
   NewTable,
   SequenceChain,
   Statements,
@@ -27,6 +28,7 @@ import type {
   ViewChain,
 } from "./builder.ts";
 import {
+  extensionChain,
   newBuilder,
   newTableChain,
   sequenceChain,
@@ -102,6 +104,8 @@ export interface Schema {
   view(name: string): ViewChain;
   /** Opens a change to a stand-alone sequence, which its own apply emits. */
   sequence(name: string): SequenceChain;
+  /** Opens a change to a database extension, which its own apply emits. */
+  extension(name: string): ExtensionChain;
   /** Opens raw statements addressed to one engine by name, which no other engine will run. */
   raw(driver: string, sql: string): Statements;
   /** Emits operations, which the engine records in both modes and compiles for its own driver. */
@@ -298,6 +302,8 @@ export function newSchema(call: Call, host: Host): Window {
     },
     view: (name: string) => viewChain(opened(`view ${JSON.stringify(name)}`, name)),
     sequence: (name: string) => sequenceChain(opened(`sequence ${JSON.stringify(name)}`, name)),
+    extension: (name: string) =>
+      extensionChain(opened(`extension ${JSON.stringify(name)}`, name)),
     raw: (driver: string, sql: string) =>
       statementsChain(opened("raw statements", "")).raw(driver, sql),
     seal: async (): Promise<number> => {

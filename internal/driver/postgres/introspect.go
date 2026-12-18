@@ -13,7 +13,7 @@ import (
 	"github.com/tosunlab/migr/internal/schema"
 )
 
-// sequenceQuery reads every stand-alone sequence of the namespace, less the ones a column owns and migr's own.
+// sequenceQuery reads every stand-alone sequence of the namespace, less the ones a column or an extension owns and migr's own.
 const sequenceQuery = `
 SELECT c.relname, s.seqstart, s.seqincrement, s.seqmin, s.seqmax, s.seqcache, s.seqcycle,
        format_type(s.seqtypid, NULL)
@@ -23,8 +23,16 @@ SELECT c.relname, s.seqstart, s.seqincrement, s.seqmin, s.seqmax, s.seqcache, s.
  WHERE n.nspname = current_schema() AND c.relname NOT IN ($1, $2, $3, $4, $5, $6, $7, $8)
    AND NOT EXISTS (SELECT 1 FROM pg_depend d
                     WHERE d.objid = c.oid AND d.classid = 'pg_class'::regclass
-                      AND d.deptype IN ('a', 'i'))
+                      AND d.deptype IN ('a', 'i', 'e'))
  ORDER BY c.relname`
+
+// extensionQuery reads every extension installed into the namespace, each at the version it is installed at.
+const extensionQuery = `
+SELECT e.extname, e.extversion
+  FROM pg_extension e
+  JOIN pg_namespace n ON n.oid = e.extnamespace
+ WHERE n.nspname = current_schema()
+ ORDER BY e.extname`
 
 // The four probes one snapshot is built from, each over the namespace the session is pointed at.
 //
@@ -39,6 +47,8 @@ SELECT c.relkind::text, c.relname, coalesce(pg_get_viewdef(c.oid), ''), c.relisp
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
  WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p', 'v', 'm') AND c.relname NOT IN ($1, $2, $3, $4, $5, $6, $7, $8)
+   AND NOT EXISTS (SELECT 1 FROM pg_depend de
+                    WHERE de.objid = c.oid AND de.classid = 'pg_class'::regclass AND de.deptype = 'e')
  ORDER BY c.relname`
 
 	columnQuery = `
@@ -139,6 +149,10 @@ func (c *pgConn) Introspect(ctx context.Context) (*schema.Snapshot, error) {
 		return nil, err
 	}
 
+	if snapshot.Extensions, err = c.readExtensions(ctx); err != nil {
+		return nil, err
+	}
+
 	if err := snapshot.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: this driver read a snapshot it cannot stand behind: %w",
 			ErrIntrospect, err)
@@ -199,6 +213,32 @@ func sequenceBeyond(typ string) *schema.Unrepresented {
 
 	return &schema.Unrepresented{Detail: "PostgreSQL counts it in " + typ + ", narrower than the " +
 		"int64 every sequence this operation set creates"}
+}
+
+// readExtensions reads every extension installed into the namespace back as the model holds it.
+func (c *pgConn) readExtensions(ctx context.Context) ([]schema.Extension, error) {
+	rows, err := c.runner().Query(ctx, extensionQuery)
+	if err != nil {
+		return nil, c.failedProbe("the extensions", err)
+	}
+
+	var extensions []schema.Extension
+
+	for rows.Next() {
+		var name, version string
+		if err := rows.Scan(&name, &version); err != nil {
+			return nil, c.failedProbe("the extensions", err)
+		}
+
+		extensions = append(extensions, extensionOf(name, version))
+	}
+
+	return extensions, c.finished(rows, "the extensions")
+}
+
+// extensionOf reads one catalog row back as an extension, always stating the version it is installed at.
+func extensionOf(name, version string) schema.Extension {
+	return schema.Extension{Name: name, ExtensionDef: schema.ExtensionDef{Version: &version}}
 }
 
 // relation is one named thing in the namespace, which is a table, a view, or something marked.

@@ -37,7 +37,7 @@ func (u *Unrepresented) Equal(other *Unrepresented) bool {
 // Element names the kind of thing a snapshot holds, which is what a finding reports about.
 type Element string
 
-// The nine kinds of thing a snapshot can hold, each of which can be beyond the operation set.
+// The ten kinds of thing a snapshot can hold, each of which can be beyond the operation set.
 const (
 	ElementTable      Element = "table"
 	ElementColumn     Element = "column"
@@ -48,6 +48,7 @@ const (
 	ElementForeignKey Element = "foreign_key"
 	ElementView       Element = "view"
 	ElementSequence   Element = "sequence"
+	ElementExtension  Element = "extension"
 )
 
 // Finding is one thing in a snapshot that migr can see and must not act on.
@@ -97,6 +98,11 @@ func Unrepresentable(s Snapshot) []Finding {
 	for _, sequence := range canonical.Sequences {
 		found = append(found, marked(Finding{Element: ElementSequence, Object: sequence.Name},
 			sequence.Beyond)...)
+	}
+
+	for _, extension := range canonical.Extensions {
+		found = append(found, marked(Finding{Element: ElementExtension, Object: extension.Name},
+			extension.Beyond)...)
 	}
 
 	return found

@@ -28,6 +28,11 @@ const noSequences = "SQLite has no stand-alone sequence: the only counter it kee
 	"AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and " +
 	"no statement can draw a value from"
 
+// noExtensions is why SQLite refuses an extension: what it loads is a library per connection, not a schema object.
+const noExtensions = "SQLite has no installed extension: a loadable extension is a shared library " +
+	"each connection loads for itself, which the database file does not record and no schema could " +
+	"read back. Load it where the application opens its connections"
+
 // noComments is why SQLite refuses a comment: it has nowhere to keep one that a schema could read back.
 const noComments = "SQLite stores no comment on a table or a column: its catalog keeps a table's " +
 	"CREATE statement and nothing beside it, so a comment written into that text would be read " +
