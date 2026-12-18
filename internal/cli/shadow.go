@@ -25,8 +25,8 @@ func (t *target) shadowing(options engine.Options, d driver.Driver, conn driver.
 		return d.Capture(ctx, dsn, req)
 	}
 	options.CaptureLag = t.cfg.Safety.ReplicaLagThreshold.Duration()
-	options.Shadowed = logShadow(opts.log, opts.unattended)
-	options.Unattended = opts.unattended
+	options.Shadowed = logShadow(opts.log, opts.unattended || t.scratch)
+	options.Unattended = opts.unattended || t.scratch
 	options.CutoverLag = t.cfg.Safety.CutoverLag.Duration()
 	options.Released = logReleased(opts.log)
 

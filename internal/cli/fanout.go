@@ -34,7 +34,7 @@ var grouped = map[string]func(cmd *cobra.Command) bool{
 	"migr status":       always,
 	"migr history":      always,
 	"migr plan":         always,
-	"migr validate":     always,
+	"migr validate":     unlessReplaying,
 	"migr graph":        always,
 	"migr cutover":      always,
 	"migr retire":       always,

@@ -370,6 +370,11 @@ func (v validation) Markdown() string {
 	writeFaultTable(&b, "Warnings", v.Warnings)
 	v.writeMarkdownUnchecked(&b)
 
+	if v.Replay != nil {
+		fmt.Fprintf(&b, "\n%s\n\n", v.Replay.describe())
+		v.Replay.writeStopped(&b, "- ")
+	}
+
 	if remedy := v.describeRemedy(); remedy != "" {
 		fmt.Fprintf(&b, "\n%s\n", remedy)
 	}

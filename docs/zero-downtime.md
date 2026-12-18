@@ -730,6 +730,49 @@ driver declares no such cost is charged its whole verdict.
 
 A `.sql` project passes only at `table_rewrite`, because every `raw` statement is `unknown`.
 
+### Running every migration for real
+
+```bash
+migr validate --dev-url "$DEV_DATABASE_URL"   # an empty database on the engine you deploy to
+migr validate --dev-url temp                  # SQLite: a temporary file, deleted afterwards
+```
+
+Compiling can't catch everything. A down that drops the wrong index, a backfill that reads a column
+the up never added, and a statement the server refuses all compile cleanly. `--dev-url` replays
+the project into a disposable database with the target's driver and settings:
+
+1. It applies the migrations one at a time, each under a release of its own, so every step of a
+   change across deploys runs. A shadow-table migration cuts over unattended, and the original it
+   kept is dropped, as `migr retire` would.
+2. It rolls them back one at a time, newest first. Each rollback must return the schema to exactly
+   what its migration found, compared object by object.
+
+A migration that fails either direction, or a rollback that leaves something different, is a
+`replay` problem naming the migration, and validation exits **2**:
+
+```text
+  20261101T090100_add_e2e_motto.sql
+    replay  rolling it back did not return the schema to what it was before it ran; it left column e2e_teams.motto text? (TEXT) null
+```
+
+The replay stops at the first rollback that fails or leaves something different, since every
+comparison after it would only repeat it. A migration declared irreversible stops it too, without
+failing: what came before it is listed as not rolled back. The replay runs only when the other
+checks found nothing. An interrupt or a lock that never comes ends it with that error and exit code,
+not as a problem with a migration.
+
+The database must be disposable. migr refuses one whose namespace holds any table, view, sequence or
+extension (PostgreSQL's configured schema, the MySQL database, the SQLite file), or that has a
+migration applied, and exits **1** before running anything. migr's own history table may stay: once
+every migration is rolled back, the same database can be replayed again. A replay that stopped part
+way says the database keeps what it did not roll back. Drop what it holds rather than recreating
+it: an interrupted shadow-table migration can leave a change stream on the server (on PostgreSQL, a
+replication slot, which stops the database being dropped), and the next replay releases it. A
+relative SQLite path is read against migr.yaml's directory, as `dsn` is. A replay never sends
+notifications or confirms a real cutover, and it never runs anything against the database
+migr.yaml names (only `--connect` reads that one).
+`--dev-url` runs against one database, so it is refused for a group (`--database tenants`).
+
 ### In the pull request itself
 
 `migr plan` and `migr validate` take `--format markdown`, which renders what they found for a

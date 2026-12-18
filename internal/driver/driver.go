@@ -67,6 +67,12 @@ type Expander interface {
 	Expand(ctx context.Context, op ir.Operation) ([]Statement, error)
 }
 
+// Scratcher is a driver that can name a throwaway database inside a directory, needing no server to create one.
+type Scratcher interface {
+	// ScratchDSN returns the connection string of a fresh, empty database held within dir.
+	ScratchDSN(dir string) string
+}
+
 // Cataloged is a session that names the database it is connected to, where server-wide resources tell databases apart by it.
 type Cataloged interface {
 	// Catalog returns the name of the database this session is connected to, as the server reports it.
