@@ -46,6 +46,8 @@ type target struct {
 	dir string
 	// fsys is that directory, which a command reads only if it needs the files.
 	fsys fs.FS
+	// scratch marks the disposable database a replay fills and empties, which cuts over unattended and tells no one.
+	scratch bool
 }
 
 // at returns this target reading another directory, which is how seeds reach the same machinery.
@@ -594,7 +596,11 @@ func (t *target) connect(ctx context.Context, opts *options) (*session, error) {
 	}, conn, opts.log)
 	options = t.shadowing(options, d, conn, opts)
 	options.Repairer = repairerOf(conn)
-	options = opts.observe.attach(t.retrying(options, opts.log), t.name, opts.unattended, opts.clock)
+	options = t.retrying(options, opts.log)
+
+	if !t.scratch {
+		options = opts.observe.attach(options, t.name, opts.unattended, opts.clock)
+	}
 
 	return &session{conn: conn, database: t.name, options: options,
 		ceiling: t.cfg.Safety.MaxLockImpact, logger: opts.log}, nil

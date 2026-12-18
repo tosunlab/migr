@@ -21,15 +21,16 @@ const (
 	CheckReverse     Check = "reverse"
 	CheckReference   Check = "reference"
 	CheckLint        Check = "lint"
+	CheckReplay      Check = "replay"
 )
 
 // reference sits here rather than beside capability, the other check that wants a database, because
 // this list is the order the checks run in: it needs both halves of a migration, and the down half
 // is what reverse has just worked out.
 
-// checks lists every check a run performs, in the order it performs them.
+// checks lists every check a problem may name, in order; replay is the one migr validate --dev-url makes beyond a run.
 var checks = []Check{CheckFormat, CheckDestructive, CheckCompile, CheckCapability, CheckLock,
-	CheckReverse, CheckReference, CheckLint}
+	CheckReverse, CheckReference, CheckLint, CheckReplay}
 
 // Checks returns every check a validation run performs, in order, as a copy.
 func Checks() []Check {

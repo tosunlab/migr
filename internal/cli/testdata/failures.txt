@@ -255,6 +255,30 @@ invalid duration "soon": a duration is a number and a unit, as "30s" or "500ms"
 migr: this project has migrations that will not do what they say
   next: fix each problem listed above, then run migr validate again
 
+== migr validate --dev-url postgres://localhost/migr_dev: a replay a statement fails (exit 2)
+migr: this project has migrations that will not do what they say
+  next: fix each problem listed above, then run migr validate again
+
+== migr validate --dev-url postgres://localhost/migr_dev: a replay waiting on a lock past every retry (exit 3)
+migr: 20260727T153001_add_teams.sql (raw): still waiting for a lock after 3 attempts and <jittered> of backoff between them, so the run stopped rather than queue behind whoever holds it: statement 1: CREATE TABLE teams (id bigint);: a statement gave up waiting for a lock: another session holds the table
+  next: find the session holding the table and let it finish, then run the command again; safety.lock_retries and safety.lock_timeout in migr.yaml set how long a run waits
+
+== migr validate --dev-url postgres://localhost/migr_dev: a replay into a dev database holding something (exit 1)
+migr: the --dev-url database is not empty, and a replay runs only into one it may fill and empty; its history has 20260727T153000, 20260727T153001 applied
+  next: point --dev-url at an empty database nothing else uses, on a server like the one you deploy to; to reuse one a replay stopped part way in, drop what it holds, and the next replay releases any change stream it left on the server
+
+== migr validate --dev-url postgres://localhost/migr_dev: a replay into a dev database that cannot be reached (exit 1)
+migr: connecting to the --dev-url database: connecting to database "default": connection refused
+  next: point --dev-url at an empty database nothing else uses, on a server like the one you deploy to; to reuse one a replay stopped part way in, drop what it holds, and the next replay releases any change stream it left on the server
+
+== migr validate --dev-url postgres://localhost/migr_dev: a replay of a group of databases (exit 2)
+migr: --dev-url replays into one database, and --database names a group
+  next: name the one database whose engine the replay runs on, with --database
+
+== migr validate --dev-url temp: a temporary replay on a driver that needs a server (exit 2)
+migr: --dev-url temp asks the driver for a throwaway database of its own, and this driver needs a server for one: fake
+  next: pass --dev-url the DSN of an empty database on a server like the one you deploy to
+
 == migr resolve --resume: a database with no migration history at all (exit 1)
 migr: this database has no migration history table, so nothing here is between states -- and a resolution creates nothing, since a command whose whole job is repair may not be the one that invents the record it repairs
   next: check that --database names the database you mean; migr up is what creates a history table

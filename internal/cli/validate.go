@@ -39,17 +39,22 @@ func newValidateCmd(opts *options) *cobra.Command {
 	var (
 		required bool
 		format   string
+		devURL   string
 	)
 
 	cmd := &cobra.Command{
 		Use:   "validate",
-		Short: "Check every migration without connecting to anything",
+		Short: "Check every migration, opening a database only when asked to",
 		Long: "Reads every migration, compiles it for the configured engine, and checks that\n" +
 			"something can undo it — reporting every problem it finds rather than stopping at\n" +
-			"the first. It opens no database, so it runs anywhere the migrations do.",
+			"the first. It opens no database, so it runs anywhere the migrations do.\n\n" +
+			"--dev-url also replays them: every migration is applied to an empty, disposable\n" +
+			"database one at a time and rolled back again, and each rollback must return the\n" +
+			"schema to what its migration found. --dev-url temp replays into a temporary\n" +
+			"database where the driver can make one by itself (SQLite).",
 		Args: argsOf(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runValidate(cmd, opts, required, format)
+			return runValidate(cmd, opts, required, format, devURL)
 		},
 	}
 
@@ -57,13 +62,19 @@ func newValidateCmd(opts *options) *cobra.Command {
 	registerAllowDestructive(cmd, opts)
 	registerConnect(cmd, opts)
 	registerRequireSafe(cmd, &required)
+	cmd.Flags().StringVar(&devURL, "dev-url", "", "replay every migration up and back down into this empty, "+
+		"disposable database (or temp)")
 
 	return cmd
 }
 
 // runValidate checks every migration and reports what is wrong with them, connecting only if asked.
-func runValidate(cmd *cobra.Command, opts *options, required bool, format string) (err error) {
+func runValidate(cmd *cobra.Command, opts *options, required bool, format, devURL string) (err error) {
 	if err := checkFormat(cmd, opts, format); err != nil {
+		return err
+	}
+
+	if err := refuseGroupReplay(opts, devURL); err != nil {
 		return err
 	}
 
@@ -128,7 +139,15 @@ func runValidate(cmd *cobra.Command, opts *options, required bool, format string
 		return err
 	}
 
-	return finish(cmd, opts, validationOf(t, answered, report), format)
+	result := validationOf(t, answered, report)
+
+	if devURL != "" {
+		if err := result.withReplay(cmd.Context(), opts, t, found, ordered, devURL); err != nil {
+			return err
+		}
+	}
+
+	return finish(cmd, opts, result, format)
 }
 
 // finish prints a validation report, and fails when the report is what a validation failure is.
@@ -246,6 +265,8 @@ type validation struct {
 	Projections []string `json:"projections,omitempty"`
 	// InvalidIndexes are the indexes a failed concurrent build or drop left INVALID, which --connect reads.
 	InvalidIndexes []invalidIndex `json:"invalid_indexes,omitempty"`
+	// Replay is what replaying every migration into the --dev-url database did, absent where none was asked for.
+	Replay *replay `json:"replay,omitempty"`
 }
 
 // validationOf renders what a validation run found against one project.
@@ -342,6 +363,7 @@ func (v validation) body() string {
 	if len(v.Problems) == 0 {
 		v.writeWarnings(&b)
 		fmt.Fprintf(&b, "\nno problems found%s. %s\n", v.describeWarned(), v.describeDatabase())
+		v.writeReplay(&b)
 		v.writeRemedy(&b)
 
 		return b.String()
@@ -353,9 +375,28 @@ func (v validation) body() string {
 	fmt.Fprintf(&b, "\n%s in %s%s. %s\n", describeProblems(len(v.Problems)),
 		describeMigrations(v.faulted()), v.describeWarned(), v.describeDatabase())
 
+	v.writeReplay(&b)
 	v.writeRemedy(&b)
 
 	return b.String()
+}
+
+// writeReplay prints what replaying into the --dev-url database did, and nothing where none was asked for.
+func (v validation) writeReplay(b *strings.Builder) {
+	if v.Replay != nil {
+		fmt.Fprintf(b, "\n%s\n", v.Replay.describe())
+		v.Replay.writeStopped(b, "  ")
+	}
+}
+
+// describeReplayRemedy says what a replay's problems ask of their author, and nothing where it found none.
+func (v validation) describeReplayRemedy() string {
+	if !v.found(validate.CheckReplay) {
+		return ""
+	}
+
+	return "A replay ran each migration for real. Fix the half each replay problem names: it must run,\n" +
+		"and a migration's down must return the schema to exactly what its up found."
 }
 
 // writeRemedy prints how this project answers what the checks found, where it can say.
@@ -394,12 +435,21 @@ func (v validation) writeWarnings(b *strings.Builder) {
 // describeDatabase says what this run asked a database, and what it asked nothing at all.
 func (v validation) describeDatabase() string {
 	if !v.Connected {
-		return fmt.Sprintf("%s%s. %s%s", noDatabase, v.describeUnmade("so"), missedCheck,
+		return fmt.Sprintf("%s%s. %s%s", v.describeUnopened(), v.describeUnmade("so"), missedCheck,
 			v.describeProjections())
 	}
 
 	return fmt.Sprintf("%s%s.%s", v.describeServer(), v.describeUnmade("and"),
 		v.describeProjections())
+}
+
+// describeUnopened says no database was opened, or only the --dev-url one where a replay ran.
+func (v validation) describeUnopened() string {
+	if v.Replay.ran() {
+		return "the database migr.yaml names was not opened"
+	}
+
+	return noDatabase
 }
 
 // A reference is reported only where every projection refused it, so naming them is what keeps "no
@@ -470,7 +520,7 @@ func (v validation) describeRemedy() string {
 	remedies := make([]string, 0, 3)
 
 	for _, remedy := range []string{v.describeReverseRemedy(), v.describeDestructiveRemedy(),
-		v.describeLintRemedy()} {
+		v.describeLintRemedy(), v.describeReplayRemedy()} {
 		if remedy != "" {
 			remedies = append(remedies, remedy)
 		}

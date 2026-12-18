@@ -89,10 +89,10 @@ states the oldest version that carries it.
 [docs/design/lock-impact.md](docs/design/lock-impact.md). `Driver` is pure (`Name`, `Compile`,
 `Open`, `Capture`); everything needing a session is on `Conn` (`Exec`, `Query` read-only,
 `Perform`, `Introspect`, `Lock`, `Transact(closure)`, `Capabilities`, `History`, `Seeds`,
-`ServerVersion`). Optional interfaces: `Expander` (emulation compiled against the DB), `Rewriter`
-(safer sequences), `Assessor` (table-aware lock cost), `Chunker`/`ChunkCompiler`, `Shadower`,
-`CaptureKeeper`, `Repairer`, `LagReader`. `driver.ErrNeedsSession` means "I do this, but not
-without the database".
+`ServerVersion`). Optional interfaces: `Expander` (emulation compiled against the DB), `Rewriter` (safer sequences), `Assessor` (table-aware
+lock cost), `Chunker`/`ChunkCompiler`, `Shadower`, `CaptureKeeper`, `Repairer`, `LagReader`,
+`Scratcher` (a throwaway database with no server, for `validate --dev-url temp`).
+`driver.ErrNeedsSession` means "I do this, but not without the database".
 
 - A `Conn` is one pinned session, never a pool (advisory locks belong to a backend).
 - Transactions are closures; the driver commits only on nil and refuses nesting.

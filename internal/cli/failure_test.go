@@ -18,6 +18,7 @@ import (
 	"github.com/tosunlab/migr/internal/ir"
 	"github.com/tosunlab/migr/internal/migration"
 	"github.com/tosunlab/migr/internal/runtime"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // coded is one way a command ends, and the exit code CLAUDE.md §5 documents for that ending.
@@ -171,6 +172,20 @@ var codes = []coded{
 		want: ExitValidation},
 	{name: "a migration nothing can undo", command: "validate", stage: stagedOneWay,
 		want: ExitValidation},
+	{name: "a replay into an empty dev database", command: "validate",
+		args: []string{"--dev-url", devDSN}, stage: stagedDev, want: ExitOK},
+	{name: "a replay a statement fails", command: "validate",
+		args: []string{"--dev-url", devDSN}, stage: stagedDevRefused, want: ExitValidation},
+	{name: "a replay waiting on a lock past every retry", command: "validate",
+		args: []string{"--dev-url", devDSN}, stage: stagedDevContended, want: ExitLock},
+	{name: "a replay into a dev database holding something", command: "validate",
+		args: []string{"--dev-url", devDSN}, stage: stagedDevApplied, want: ExitRuntime},
+	{name: "a replay into a dev database that cannot be reached", command: "validate",
+		args: []string{"--dev-url", devDSN}, stage: stagedUnreachable, want: ExitRuntime},
+	{name: "a replay of a group of databases", command: "validate",
+		args: []string{"--dev-url", devDSN}, stage: stagedTenants, want: ExitValidation},
+	{name: "a temporary replay on a driver that needs a server", command: "validate",
+		args: []string{"--dev-url", "temp"}, stage: staged, want: ExitValidation},
 	{name: "resolve over a database with nothing between states", command: "resolve",
 		args: []string{"--resume"}, stage: stagedApplied, want: ExitOK},
 	{name: "a database with no migration history at all", command: "resolve",
@@ -726,6 +741,49 @@ func stagedTenants(t *testing.T) (string, *fake, *driver.Registry) {
 	dir, f, drivers := project(t, twoTables()...)
 	write(t, filepath.Join(dir, config.DefaultFilename), strings.Replace(projectConfig,
 		"dsn: ${DATABASE_URL:-"+scaffoldDSN+"}", "dsn: "+scaffoldDSN+"_{tenant}\n    tenants: [acme, globex]", 1))
+
+	return dir, f, drivers
+}
+
+// devDSN is the disposable database replays in these tests run into, which the fake answers like any other.
+const devDSN = "postgres://localhost/migr_dev"
+
+// stagedDev is a project whose database reads as empty, which is what a replay starts from.
+func stagedDev(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	dir, f, drivers := staged(t)
+	f.live = &schema.Snapshot{}
+
+	return dir, f, drivers
+}
+
+// stagedDevApplied is a database a replay must not touch: its schema reads empty, and its history has migrations applied.
+func stagedDevApplied(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	dir, f, drivers := stagedApplied(t)
+	f.live = &schema.Snapshot{}
+
+	return dir, f, drivers
+}
+
+// stagedDevContended is an empty database whose statement outlasts every retry migr.yaml allows.
+func stagedDevContended(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	dir, f, drivers := stagedContended(t)
+	f.live = &schema.Snapshot{}
+
+	return dir, f, drivers
+}
+
+// stagedDevRefused is that project with one statement of its migrations refused by the database.
+func stagedDevRefused(t *testing.T) (string, *fake, *driver.Registry) {
+	t.Helper()
+
+	dir, f, drivers := stagedRefused(t)
+	f.live = &schema.Snapshot{}
 
 	return dir, f, drivers
 }

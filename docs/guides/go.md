@@ -335,7 +335,9 @@ by accident. `Reversal` runs `Up` too, so it needs the same stage.
 `migr validate` builds every migration, compiles both directions, and checks that each one can be
 undone. It opens no database, so a migration that reads is reported **unchecked** rather than
 failed. `migr validate --connect` also asks the target server what it refuses, and checks every
-reference a migration makes. `--require-safe` gates each up half on its lock cost.
+reference a migration makes. `--require-safe` gates each up half on its lock cost. `--dev-url`
+runs every migration up and back down in a disposable database, and fails on any error or on a
+down that leaves the schema different from what its up found.
 
 ## Example projects
 

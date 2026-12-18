@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -148,6 +149,11 @@ func (d *sqliteDriver) Lexicon() driver.Lexicon {
 // Name returns the driver's registered name.
 func (d *sqliteDriver) Name() string {
 	return Name
+}
+
+// ScratchDSN names a database file inside dir, which opening creates empty.
+func (d *sqliteDriver) ScratchDSN(dir string) string {
+	return filepath.Join(dir, "replay.db")
 }
 
 // Compile turns an IR operation into the SQLite statements that perform it.
