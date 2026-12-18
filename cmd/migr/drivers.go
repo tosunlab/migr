@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/tosunlab/migr/internal/driver"
 	"github.com/tosunlab/migr/internal/driver/mysql"
+	"github.com/tosunlab/migr/internal/driver/plugin"
 	"github.com/tosunlab/migr/internal/driver/postgres"
 	"github.com/tosunlab/migr/internal/driver/sqlite"
 )
@@ -20,6 +21,10 @@ func drivers() (*driver.Registry, error) {
 	}
 
 	if err := registry.Register(mysql.Name, mysql.New); err != nil {
+		return nil, err
+	}
+
+	if err := registry.Register(plugin.Name, plugin.New); err != nil {
 		return nil, err
 	}
 

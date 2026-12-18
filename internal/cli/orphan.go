@@ -31,7 +31,7 @@ type orphanedSlot struct {
 // orphansOf reads every change-stream resource no copying or syncing migration owns, none where the engine keeps none.
 func orphansOf(ctx context.Context, conn driver.Conn, installation string, carried []migration.Migration,
 	states []history.ShadowState) ([]orphanedSlot, error) {
-	keeper, keeps := conn.(driver.CaptureKeeper)
+	keeper, keeps := driver.As[driver.CaptureKeeper](conn)
 	if !keeps {
 		return nil, nil
 	}

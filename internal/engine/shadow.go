@@ -199,7 +199,7 @@ func (e *executor) shadowing(m migration.Migration) (driver.Shadower, history.Sh
 		return nil, nil, shadowRefusal(m, "this run was given no way to open a change stream")
 	}
 
-	store, remembers := e.store.(history.Shadows)
+	store, remembers := driver.As[history.Shadows](e.store)
 	if !remembers {
 		return nil, nil, shadowRefusal(m, "this session's history cannot record where a shadow-table "+
 			"migration stands")
@@ -336,7 +336,7 @@ func (e *executor) shadowKey(ctx context.Context, m migration.Migration, table s
 
 // shadowStates reads where every shadow-table migration stands, and none where this history keeps none.
 func (e *executor) shadowStates(ctx context.Context) ([]history.ShadowState, error) {
-	store, remembers := e.store.(history.Shadows)
+	store, remembers := driver.As[history.Shadows](e.store)
 	if !remembers {
 		return nil, nil
 	}

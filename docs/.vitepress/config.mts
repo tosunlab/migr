@@ -94,6 +94,7 @@ export default defineConfig({
           { text: "PostgreSQL", link: "/drivers/postgres" },
           { text: "MySQL and MariaDB", link: "/drivers/mysql" },
           { text: "SQLite", link: "/drivers/sqlite" },
+          { text: "Driver plugins", link: "/drivers/plugins" },
         ],
       },
       { text: "Zero-downtime", items: [{ text: "The zero-downtime guide", link: "/zero-downtime" }] },
@@ -102,6 +103,7 @@ export default defineConfig({
         items: [
           { text: "Operation IR", link: "/ir" },
           { text: "Runtime protocol", link: "/protocol" },
+          { text: "Driver plugin protocol", link: "/driver-protocol" },
         ],
       },
       {

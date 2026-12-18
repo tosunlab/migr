@@ -280,6 +280,19 @@
 // Cutover takes the engine's own brief lock and calls CatchUp under it, so the engine never learns
 // how a server locks for a swap.
 //
+// # Detecting an optional interface: As and Declarer
+//
+// The engine learns a session's optional interfaces (Shadower, Rewriter, history.Checkpointer, and
+// the rest) by type assertion. That breaks for a plugin driver loaded as a subprocess: its host-side
+// proxy is one Go type standing in for every engine, so a plain assertion would answer the same for a
+// plugin that implements the interface and one that does not. As resolves it: a value may implement
+// Declarer and name the interfaces it really has, so As[T](v) succeeds only when v both implements T
+// and, where it is a Declarer, declares T's unqualified Go name. An ordinary in-process driver
+// implements no Declarer and answers by implementation alone, unchanged. As lives here rather than in
+// internal/history because history may not import this package (invariant #1), yet history's optional
+// interfaces are asserted through it from the same callers. Every such assertion outside this package
+// goes through As; internal/lint refuses a bare one and names As in the message.
+//
 // # A note for M2-T3
 //
 // depguard denies the internal/driver/ prefix everywhere except cmd/migr, so a shared

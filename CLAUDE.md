@@ -29,6 +29,8 @@ rely on it or edit it.
 | Log capture | `go-mysql-org/go-mysql` (mysql driver only), `jackc/pglogrepl` (postgres driver only) |
 | Config | `migr.yaml` via `goccy/go-yaml`, `${VAR}` / `${VAR:-default}` expansion |
 | Go SDK | separate module `sdk/go` (`github.com/tosunlab/migr/sdk/go`) |
+| Driver SDK | separate module `sdk/driver`, **generated** from the internal tree by `tools/sdkgen`; never hand-edited |
+| Driver plugins | subprocess drivers over `docs/driver-protocol.md`; reference plugin `plugins/sqlite` (own module, generated) |
 | TS SDK | `sdk/typescript`, npm `@migr/sdk`, Node 24, esbuild load hook; major version = protocol version |
 | Python SDK | separate module `sdk/python`, PyPI `migr`, Python ≥ 3.11, stdlib only, synchronous API |
 | Docs site | VitePress over `docs/` in place |
@@ -55,14 +57,19 @@ internal/
   remedy/            the "next:" line every failure carries
   notify/ metrics/   webhooks (hold, cutover, failure) and the Prometheus endpoint a long run serves
   visual/            migr graph renderings (text, Mermaid, DOT)
-  lint/              go/ast check for the comment rules
-  driver/            Driver/Conn contracts, registry, drivertest (golden harness)
+  lint/              go/ast checks: comment rules, optional-interface assertions (use driver.As)
+  driver/            Driver/Conn contracts, registry, driver.As, drivertest (golden harness)
     postgres/ mysql/ sqlite/
+    wire/ serve/     plugin protocol codec and the plugin-side server (copied into sdk/driver)
+    plugin/          host proxy: a driver.Driver whose every call is an RPC to a plugin process
   runtime/           session/process/protocol/host + adapters golang/, node/ and python/
   source/            .sql parser, Go, TS and Python templates/writers
 sdk/go/  sdk/typescript/  sdk/python/   the SDKs, each with its own copy of the IR and wire types
-test/                golden/, conformance/{driver,runtime,zerodowntime}, docker-compose.yml
-docs/                user docs + normative specs: ir.md, protocol.md
+sdk/driver/          public driver SDK: generated copies of the driver closure (make sdk-generate)
+plugins/sqlite/      reference driver plugin, its own module, generated from internal/driver/sqlite
+tools/sdkgen/        the generator and the sync test holding sdk/driver and plugins/ to the tree
+test/                golden/, conformance/{driver,runtime,zerodowntime,plugin}, docker-compose.yml
+docs/                user docs + normative specs: ir.md, protocol.md, driver-protocol.md
 examples/            four runnable projects, run in CI by make test-examples
 npm/cli/  docker/    distribution packaging
 actions/plan-comment/  GitHub Action: migr plan/validate --format markdown as one PR comment
@@ -94,6 +101,9 @@ states the oldest version that carries it.
 lock cost), `Chunker`/`ChunkCompiler`, `Shadower`, `CaptureKeeper`, `Repairer`, `LagReader`,
 `Scratcher` (a throwaway database with no server, for `validate --dev-url temp`).
 `driver.ErrNeedsSession` means "I do this, but not without the database".
+Detect an optional interface only with `driver.As[driver.X](v)`, never a type assertion (`internal/lint`
+refuses one outside `internal/driver`): a plugin proxy implements every method and answers
+`Declares` with the interfaces its plugin really has.
 
 - A `Conn` is one pinned session, never a pool (advisory locks belong to a backend).
 - Transactions are closures; the driver commits only on nil and refuses nesting.
@@ -137,12 +147,13 @@ Rationale: [docs/design/runs.md](docs/design/runs.md) and
 
 ## 5. Commands
 
-Every target covers both Go modules and `sdk/typescript` (root `go build ./...` skips `sdk/go`).
+Every target covers every Go module (root, `sdk/go`, `sdk/driver`, `plugins/sqlite`), `sdk/typescript` and
+`sdk/python` (root `go build ./...` skips the nested modules).
 
 ```bash
-make build               # both modules, emits bin/migr
+make build               # every module, emits bin/migr
 make test                # untagged unit + golden tests, no Docker
-make lint                # comment rules (internal/lint) + golangci-lint, both modules
+make lint                # comment rules (internal/lint) + golangci-lint, every module
 make check               # lint + test: the local gate
 make test-integration    # tag integration; Docker compose: PG 16/17, MySQL 8.0, MariaDB 11.4
 make test-conformance    # tag conformance; needs Node
@@ -155,6 +166,8 @@ make tools fmt vet tidy clean release-check release-snapshot
 
 SDK checks: `cd sdk/go && go test ./...`, `cd sdk/typescript && npm test`,
 `python3 -m unittest discover -s sdk/python/tests -t sdk/python`.
+`make sdk-generate` regenerates `sdk/driver` and `plugins/sqlite` after a change to a package they
+copy; `tools/sdkgen`'s sync test fails until it is run.
 Fixtures: `docker compose -f test/docker-compose.yml up -d` / `down -v`.
 
 CLI: `init`, `create`, `up`, `down`, `status`, `plan`, `validate`, `diff`, `baseline`, `squash`,
@@ -230,6 +243,12 @@ impact; implement the history store and a lock that dies with its session (or ha
 add golden files for every operation; register it in `cmd/migr/drivers.go`; pass the driver
 conformance and zero-downtime suites unmodified; add the engine to `test/docker-compose.yml` and CI;
 add `docs/drivers/<name>.md` with its generated lock table.
+
+**A driver outside this repository:** a plugin. Its own Go module imports only `sdk/driver`, exposes
+its constructor through `serve.Main`, and is held to the same two suites from its own tests through
+`test/conformance/plugin` (see `plugins/sqlite`, and `docs/drivers/plugins.md`). Users name it with
+`driver: plugin` and `plugin: <path>`. A change to the plugin protocol bumps its version in
+`docs/driver-protocol.md`.
 
 **A language SDK:** create `sdk/<language>/` with the migration contract (up, optional down or
 irreversible reason, declared dependencies), a schema builder that mirrors the IR one to one

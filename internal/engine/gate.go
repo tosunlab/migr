@@ -115,7 +115,7 @@ func (e *executor) releases(ctx context.Context, queue []queued) ([]history.Rele
 		return nil, nil
 	}
 
-	releaser, records := e.store.(history.Releaser)
+	releaser, records := driver.As[history.Releaser](e.store)
 	if !records {
 		return nil, remedy.With(ErrNoReleases, "this driver's history store records no releases, which "+
 			"is a bug in the driver: report it at https://github.com/tosunlab/migr/issues")
@@ -161,7 +161,7 @@ func (e *executor) recordRelease(ctx context.Context) error {
 		return nil
 	}
 
-	releaser, records := e.store.(history.Releaser)
+	releaser, records := driver.As[history.Releaser](e.store)
 	if !records {
 		return nil
 	}
@@ -203,7 +203,7 @@ func (e *executor) carryRelease(ctx context.Context, stopped history.Record) err
 		return nil
 	}
 
-	releaser, records := e.store.(history.Releaser)
+	releaser, records := driver.As[history.Releaser](e.store)
 	if !records {
 		return nil
 	}

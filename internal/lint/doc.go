@@ -1,5 +1,6 @@
-// Package lint enforces the two comment rules that no off-the-shelf linter expresses:
-// no comment may appear inside a function body, and a doc comment must be one line.
+// Package lint enforces the repository rules that no off-the-shelf linter expresses:
+// no comment may appear inside a function body, a doc comment must be one line, and no
+// code outside internal/driver may type-assert to an optional driver or history interface.
 //
 // The reasoning is in CLAUDE.md §9. In short: a block that needs a comment to be
 // understood should be a named function instead, because the name is visible at every
@@ -41,4 +42,16 @@
 //
 // Package doc comments are never checked. They are exactly where multi-line context
 // belongs, and this one is an example of that.
+//
+// # The driver.As rule
+//
+// A driver loaded as a plugin is one Go proxy type standing in for many engines, so the
+// engine cannot learn an optional interface (Shadower, Checkpointer, and the rest) by a
+// plain type assertion: the proxy would answer the same for every plugin. driver.As asks
+// the value, which declares what it really implements. This rule refuses a type assertion
+// (or type-switch case) to an interface declared in internal/driver or internal/history,
+// anywhere outside internal/driver and its subpackages, and names driver.As in its
+// message. Concrete types such as *driver.LockBusyError are not interfaces and are not
+// findings; errors.As is not a type assertion. Test files are exempt: they drive concrete
+// in-tree drivers, where the proxy's ambiguity cannot arise.
 package lint

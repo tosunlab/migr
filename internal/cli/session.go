@@ -290,7 +290,9 @@ func (t *target) sourceFor(ctx context.Context, opts *options, conn driver.Conn,
 			return reading{}, err
 		}
 
-		return reading{source: sql.New(t.fsys, t.db.Driver, driver.LexiconOf(d))}, nil
+		lexicon := driver.LexiconOf(d)
+
+		return reading{source: sql.New(t.fsys, d.Name(), lexicon)}, nil
 	}
 
 	adapter, err := runnable(lang, opts.runtimes)
@@ -495,7 +497,7 @@ func (t *target) declared(ctx context.Context, opts *options) (asked, error) {
 // offlineSource returns what reads this project's migrations over sessions that open no database.
 func (t *target) offlineSource(ctx context.Context, opts *options,
 	found []migration.Migration) (reading, error) {
-	conn, err := driver.Offline(t.db.Driver)
+	conn, err := driver.Offline(t.driverName(ctx, opts))
 	if err != nil {
 		return reading{}, err
 	}
@@ -535,7 +537,7 @@ func (c checking) Emit(ctx context.Context, m migration.Migration, dir ir.Direct
 // start spawns the runtime that reads one of this project's languages and shakes hands with it.
 func (t *target) start(ctx context.Context, opts *options, conn driver.Conn, lang config.Language,
 	adapter runtime.Runtime) (*runtime.Session, closer, error) {
-	project, err := t.project(lang)
+	project, err := t.project(ctx, opts, lang)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -554,7 +556,7 @@ func (t *target) start(ctx context.Context, opts *options, conn driver.Conn, lan
 }
 
 // project describes this run to a runtime, which is told the language it is being started for.
-func (t *target) project(lang config.Language) (runtime.Project, error) {
+func (t *target) project(ctx context.Context, opts *options, lang config.Language) (runtime.Project, error) {
 	dir, err := filepath.Abs(t.dir)
 	if err != nil {
 		return runtime.Project{}, fmt.Errorf("resolving %s: %w", t.dir, err)
@@ -565,8 +567,22 @@ func (t *target) project(lang config.Language) (runtime.Project, error) {
 		Dir:      dir,
 		Language: string(lang),
 		Database: t.name,
-		Driver:   t.db.Driver,
+		Driver:   t.driverName(ctx, opts),
 	}, nil
+}
+
+// driverName is the name the driver reports, which for a plugin is its own and not the "plugin" alias.
+func (t *target) driverName(ctx context.Context, opts *options) string {
+	d, err := t.compiler(opts)
+	if err != nil {
+		return t.db.Driver
+	}
+
+	if n, ok := d.(interface{ ResolvedName(context.Context) string }); ok {
+		return n.ResolvedName(ctx)
+	}
+
+	return d.Name()
 }
 
 // timeouts renders §8.2's bounds as migr.yaml resolved them, which applyDefaults has already filled.
@@ -583,7 +599,7 @@ func (t *target) timeouts() runtime.Timeouts {
 func (t *target) installation(conn driver.Conn) string {
 	schema, table := t.cfg.DriverOptions(t.db).Namespace()
 
-	if cataloged, ok := conn.(driver.Cataloged); ok {
+	if cataloged, ok := driver.As[driver.Cataloged](conn); ok {
 		return cataloged.Catalog() + "." + schema + "." + table
 	}
 
@@ -856,12 +872,21 @@ func runnable(lang config.Language, runtimes *runtime.Registry) (runtime.Runtime
 	return adapter, nil
 }
 
-// compiler builds the driver migr.yaml names, which needs no DSN and reaches no database.
+// compiler builds the driver migr.yaml names, shared per database for the command's life; it reaches no database.
 func (t *target) compiler(opts *options) (driver.Driver, error) {
 	if opts.drivers == nil {
 		return nil, errNoDrivers
 	}
 
+	if opts.built == nil {
+		return t.build(opts)
+	}
+
+	return opts.built.get(t.name, opts.log, func() (driver.Driver, error) { return t.build(opts) })
+}
+
+// build constructs one driver from migr.yaml's settings, before any caching or binding.
+func (t *target) build(opts *options) (driver.Driver, error) {
 	options := t.cfg.DriverOptions(t.db)
 	options.Dir = t.root
 
@@ -892,7 +917,7 @@ func dial(ctx context.Context, opts *options, t *target) (driver.Driver, driver.
 
 // rewriterOf returns the session as the rewriter a planner makes operations safer through, where it is one.
 func rewriterOf(conn driver.Conn) driver.Rewriter {
-	rewriter, rewrites := conn.(driver.Rewriter)
+	rewriter, rewrites := driver.As[driver.Rewriter](conn)
 	if !rewrites {
 		return nil
 	}
@@ -902,7 +927,7 @@ func rewriterOf(conn driver.Conn) driver.Rewriter {
 
 // expanderOf returns the session as the expander a planner compiles an emulation against, where it is one.
 func expanderOf(conn driver.Conn) driver.Expander {
-	expander, emulates := conn.(driver.Expander)
+	expander, emulates := driver.As[driver.Expander](conn)
 	if !emulates {
 		return nil
 	}

@@ -20,8 +20,11 @@ profile.cov
 # Dependency directories (remove the comment below to include it)
 # vendor/
 
-# Go workspace file
-go.work
+# The Go workspace is committed on purpose (issue #50): it wires the in-repo modules --
+# sdk/driver and plugins/sqlite depend on each other and on the root before any of them is
+# tagged, and the workspace resolves that locally so builds need no replace directives. A
+# released module carries no replace and so installs from its tag. go.work.sum stays ignored:
+# every workspace member is local, so none is checksummed into it.
 go.work.sum
 
 # env file
@@ -35,6 +38,7 @@ go.work.sum
 # Anchored to the root: an unanchored bin/ also ignored npm/cli/bin/, so @migr/cli's launcher was
 # never committed and CI found no npm/cli/bin/migr.js.
 /bin/
+/migr
 dist/
 /completions/
 docs/.vitepress/cache/

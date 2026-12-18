@@ -62,6 +62,8 @@ func (c *Config) DriverOptions(db Database) driver.Options {
 		LockWait:          c.Lock.Timeout.Duration(),
 		StatementLockWait: c.Safety.LockTimeout.Duration(),
 		Replicas:          revealed(db.Replicas),
+		Plugin:            db.Plugin,
+		PluginArgs:        db.PluginArgs,
 	}
 }
 

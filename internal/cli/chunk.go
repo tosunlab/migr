@@ -10,7 +10,7 @@ import (
 
 // chunkerOf returns the session that runs a data operation a chunk at a time, where the engine has one.
 func chunkerOf(conn driver.Conn) driver.Chunker {
-	chunker, chunks := conn.(driver.Chunker)
+	chunker, chunks := driver.As[driver.Chunker](conn)
 	if !chunks {
 		return nil
 	}
@@ -32,7 +32,7 @@ func (t *target) paced(options engine.Options, conn driver.Conn, log *slog.Logge
 
 // pacerFor holds chunks back on replica lag where the session reads it, and paces steadily otherwise.
 func (t *target) pacerFor(steady engine.Steady, conn driver.Conn) engine.Pacer {
-	reader, reads := conn.(driver.LagReader)
+	reader, reads := driver.As[driver.LagReader](conn)
 	if !reads {
 		return steady
 	}

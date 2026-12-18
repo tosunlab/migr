@@ -150,6 +150,29 @@ func validateDatabases(v *validator, dbs map[string]Database) {
 		validateEnvironment(v, "databases."+name+".environment", db.Environment)
 		validateReplicas(v, "databases."+name+".replicas", db.Replicas)
 		validateTenants(v, "databases."+name, db)
+		validatePlugin(v, "databases."+name, db)
+	}
+}
+
+// validatePlugin requires a plugin binary exactly when the driver is plugin, and refuses one otherwise.
+func validatePlugin(v *validator, path string, db Database) {
+	if db.Driver == PluginDriver {
+		if strings.TrimSpace(db.Plugin) == "" {
+			v.add(path+".plugin", "is required when driver is %q, and names the plugin binary to run",
+				PluginDriver)
+		}
+
+		return
+	}
+
+	if strings.TrimSpace(db.Plugin) != "" {
+		v.add(path+".plugin", "names a plugin binary, but driver is %q rather than %q, so none is run",
+			db.Driver, PluginDriver)
+	}
+
+	if len(db.PluginArgs) > 0 {
+		v.add(path+".plugin_args", "names plugin arguments, but driver is %q rather than %q",
+			db.Driver, PluginDriver)
 	}
 }
 

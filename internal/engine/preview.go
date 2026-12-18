@@ -255,7 +255,7 @@ func (e *executor) expandExact(ctx context.Context, at int, ready *prepared) {
 
 // assessFirst lowers the first queued migration's verdicts where a session reads its tables as cheaper.
 func (e *executor) assessFirst(ctx context.Context, at int, compiled plan.Plan) error {
-	assessor, assesses := e.conn.(driver.Assessor)
+	assessor, assesses := driver.As[driver.Assessor](e.conn)
 	if at > 0 || !assesses {
 		return nil
 	}

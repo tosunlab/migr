@@ -177,13 +177,16 @@ func runGroup(cmd *cobra.Command, opts *options, targets []config.Named, args []
 
 // runOne runs one invocation as a command of its own, writing only to its own buffers.
 func runOne(ctx context.Context, opts *options, args []string, stdout, stderr io.Writer) error {
-	alone := &options{drivers: opts.drivers, runtimes: opts.runtimes, clock: opts.clock, observe: opts.observe}
+	alone := &options{drivers: opts.drivers, runtimes: opts.runtimes, clock: opts.clock, observe: opts.observe,
+		built: newBuiltDrivers(ctx)}
 	root := rootCmd(alone)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	return root.ExecuteContext(ctx)
+	err := root.ExecuteContext(ctx)
+
+	return errors.Join(err, alone.built.close(context.WithoutCancel(ctx)))
 }
 
 // invocationOf is this command as it was invoked, every flag set but --database kept, read once since reading a flag set sorts it.

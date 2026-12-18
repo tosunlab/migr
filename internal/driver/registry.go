@@ -27,6 +27,10 @@ type Options struct {
 	Replicas []string
 	// Dir is the directory a relative file in a DSN is read against, migr.yaml's own; empty is the working directory.
 	Dir string
+	// Plugin is the driver plugin binary a plugin driver runs, as a path or a bare name, and is migr.yaml's plugin.
+	Plugin string
+	// PluginArgs are the arguments a plugin driver starts its binary with, and are migr.yaml's plugin_args.
+	PluginArgs []string
 }
 
 // Namespace returns what identifies one migr installation, defaulting what migr.yaml left unset.

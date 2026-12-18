@@ -104,11 +104,35 @@ A hand-run snapshot builds every image for both platforms and pushes none. Local
 `make docker-image` builds both from the same Dockerfiles for this machine, and `make test-docker`
 runs them against compose's postgres17. The CI job `docker images` runs that on every change.
 
-## The Go SDK is released separately
+## The SDKs and the reference plugin are released separately
 
-`sdk/go` is a Go module of its own, so it is versioned by a tag of the form `sdk/go/vX.Y.Z`. Those
-tags trigger no binary release: the workflow runs on `v*`, and `.goreleaser.yaml` ignores `sdk/*`
-tags when it looks for the previous release.
+`sdk/go` and `sdk/driver` are Go modules of their own, versioned by tags of the form
+`sdk/go/vX.Y.Z` and `sdk/driver/vX.Y.Z`, and the reference plugin `plugins/sqlite` by
+`plugins/sqlite/vX.Y.Z`. Those tags trigger no binary release: the workflow runs on `v*`, and
+`.goreleaser.yaml` ignores `sdk/*` and `plugins/*` tags when it looks for the previous release.
+
+`sdk/driver` is generated from the internal tree (`make sdk-generate`), so tag it from a commit where
+the sync test passes, and tag it whenever `docs/driver-protocol.md`'s protocol version changes: a
+plugin built against one protocol version speaks only that one.
+
+In the repository these modules build against each other and the root through the committed `go.work`
+file, so none carries a `replace` directive, and `plugins/sqlite/go.mod` names no
+`github.com/tosunlab/migr...` require at all — the workspace resolves `sdk/driver` and the root module
+locally (`go mod tidy` cannot: it ignores the workspace and the siblings are unpublished, which is why
+the `tidy` target skips that module). A tagged module must stand on its own, so release
+`plugins/sqlite` like this, after `sdk/driver`:
+
+1. Tag `sdk/driver` (and the root `vX.Y.Z` its tests pin) so both resolve from the module proxy.
+2. In `plugins/sqlite`, with the workspace off, add the real requires and their sums:
+   ```
+   cd plugins/sqlite
+   GOWORK=off go get github.com/tosunlab/migr/sdk/driver@vX.Y.Z github.com/tosunlab/migr@vX.Y.Z
+   GOWORK=off go mod tidy
+   ```
+   This must leave no `replace` directive.
+3. Commit that `go.mod`/`go.sum`, then tag `plugins/sqlite/vX.Y.Z`. `go install
+   github.com/tosunlab/migr/plugins/sqlite/cmd/migr-driver-sqlite@vX.Y.Z` then works for anyone,
+   because the tagged module has no `replace` and requires only published versions.
 
 ## Changing the release
 

@@ -34,6 +34,8 @@ type options struct {
 	clock    func() time.Time
 	drivers  *driver.Registry
 	runtimes *runtime.Registry
+	// built caches one constructed driver per database, closed when the command ends so no plugin outlives it.
+	built *builtDrivers
 }
 
 // Execute builds the root command and runs it against the given arguments.
@@ -48,7 +50,10 @@ func Execute(ctx context.Context, drivers *driver.Registry, runtimes *runtime.Re
 
 // execute runs the command tree and reports whatever failed it, in the form --json promises.
 func execute(ctx context.Context, cmd *cobra.Command, opts *options) error {
+	opts.built = newBuiltDrivers(ctx)
+
 	err := cmd.ExecuteContext(ctx)
+	err = errors.Join(err, opts.built.close(context.WithoutCancel(ctx)))
 	opts.observe.close(opts.log)
 
 	if err == nil {

@@ -229,7 +229,7 @@ func (s Snapshot) statements(ctx context.Context, op ir.Operation) ([]driver.Sta
 		return stmts, err
 	}
 
-	expander, emulates := s.Conn.(driver.Expander)
+	expander, emulates := driver.As[driver.Expander](s.Conn)
 	if !emulates {
 		return nil, fmt.Errorf("this driver compiles it against the database and its session is "+
 			"not a driver.Expander: %w", err)

@@ -92,11 +92,11 @@ func optionsFor(d driver.Driver, conn driver.Conn, src staged, files []history.F
 	captured func(context.Context, capture.Request) (capture.Stream, error),
 ) engine.Options {
 	caps := conn.Capabilities()
-	expander, _ := conn.(driver.Expander)
-	rewriter, _ := conn.(driver.Rewriter)
-	chunker, _ := conn.(driver.Chunker)
-	repairer, _ := conn.(driver.Repairer)
-	shadower, _ := conn.(driver.Shadower)
+	expander, _ := driver.As[driver.Expander](conn)
+	rewriter, _ := driver.As[driver.Rewriter](conn)
+	chunker, _ := driver.As[driver.Chunker](conn)
+	repairer, _ := driver.As[driver.Repairer](conn)
+	shadower, _ := driver.As[driver.Shadower](conn)
 
 	return engine.Options{
 		Planner: plan.Planner{Compiler: d, Expander: expander, Rewriter: rewriter, Rewrites: driver.RewriteNames(),

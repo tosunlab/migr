@@ -90,7 +90,7 @@ func shadowOf(state history.ShadowState) driver.Shadow {
 
 // clearShadow removes a migration's shadow state inside the open transaction, where this history keeps any.
 func (e *executor) clearShadow(ctx context.Context, version string) error {
-	store, remembers := e.store.(history.Shadows)
+	store, remembers := driver.As[history.Shadows](e.store)
 	if !remembers {
 		return nil
 	}

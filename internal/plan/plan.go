@@ -352,7 +352,7 @@ func (p Planner) Expand(ctx context.Context, m migration.Migration, step Step) (
 
 // CompileChunk renders the statements one chunk of a step is, keyed by the given columns.
 func (p Planner) CompileChunk(step Step, key []string) ([]driver.Statement, error) {
-	chunker, chunks := p.Compiler.(driver.ChunkCompiler)
+	chunker, chunks := driver.As[driver.ChunkCompiler](p.Compiler)
 	if !chunks {
 		return nil, ErrNoChunkCompiler
 	}

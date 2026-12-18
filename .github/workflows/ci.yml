@@ -299,6 +299,18 @@ jobs:
       - name: migr up and down against SQLite
         run: go test ./cmd/migr/ -run "TestTheWholeStackAppliesAndRollsBackAgainstSQLite|TestARebuildAppliesAndRollsBackWithoutLosingWhatItDidNotTouch"
 
+      # The driver-plugin boundary on Windows (issue #50): the host proxy's in-process proof, and the
+      # SQLite plugin built and loaded as a real subprocess. Windows is where plugin path resolution
+      # and .exe handling diverge, and the only CI leg that exercises an actual plugin exec. These
+      # tests build and run the plugin, never skip, so a skip means they silently did not run: fail on
+      # it, as the Python step does.
+      - name: Driver plugin tests
+        shell: bash
+        run: |
+          go test -v ./internal/driver/plugin/ | tee plugin-host.log
+          ( cd plugins/sqlite && go test -v ./... ) | tee plugin-sqlite.log
+          if grep -q -- "--- SKIP" plugin-host.log plugin-sqlite.log; then echo "a plugin test skipped on Windows"; exit 1; fi
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -369,6 +381,12 @@ jobs:
             services: mariadb114 mariadb114binlog
           - driver: sqlite
             services: none
+          # The SQLite driver again, but built and loaded as a real subprocess plugin (issue #50):
+          # its own module, held to the same suite over the wire. Its own runner, like every leg.
+          - driver: plugin
+            module: plugins/sqlite
+            packages: ./...
+            services: none
 
     steps:
       - name: Checkout
@@ -384,9 +402,11 @@ jobs:
 
       - name: Zero-downtime suite
         run: >-
-          make test-zerodowntime ZD_PACKAGES=./internal/driver/${{ matrix.driver }}/
+          make test-zerodowntime
+          ZD_MODULE=${{ matrix.module || '.' }}
+          ZD_PACKAGES=${{ matrix.packages || format('./internal/driver/{0}/', matrix.driver) }}
           ZD_SERVERS="${{ matrix.servers }}" ZD_SERVICES="${{ matrix.services }}"
 
       - name: Report server state
-        if: failure() && matrix.driver != 'sqlite'
+        if: failure() && matrix.services != 'none'
         run: docker compose -f test/docker-compose.yml ps

@@ -10,7 +10,7 @@ import (
 
 // repairerOf returns the session as a driver.Repairer, nil where it cleans up nothing.
 func repairerOf(conn driver.Conn) driver.Repairer {
-	if r, repairs := conn.(driver.Repairer); repairs {
+	if r, repairs := driver.As[driver.Repairer](conn); repairs {
 		return r
 	}
 

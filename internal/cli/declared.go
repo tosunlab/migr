@@ -134,7 +134,7 @@ func checkDeclarable(t *target) error {
 func (t *target) declaredSchema(ctx context.Context, opts *options) (snapshot schema.Snapshot, err error) {
 	dir, lang := t.cfg.Schema.Dir, t.cfg.Migrations.Language
 
-	conn, err := driver.Offline(t.db.Driver)
+	conn, err := driver.Offline(t.driverName(ctx, opts))
 	if err != nil {
 		return schema.Snapshot{}, err
 	}
