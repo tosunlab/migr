@@ -12,8 +12,9 @@
 // The answer is judged against plan.Step.Lock() -- what the gate reads, assessed as a run assesses
 // it -- and the worst step of the direction is what the direction promised:
 //
-//   - lock_free and brief_exclusive promise that no client waits: a query past the budget fails,
-//     naming the operation, the direction, the declared cost and the query that waited;
+//   - lock_free and brief_exclusive promise that no client waits: a query that waited past the budget
+//     longer than any stall explains fails, naming the operation, the direction, the declared cost,
+//     the query, its wait and the stall;
 //   - long_exclusive, table_rewrite and unknown say a client will wait, and pass whatever was
 //     measured. A cheap operation declared at its worst is logged as an over-report and passes,
 //     because over-reporting costs a flag and under-reporting costs an outage.
@@ -25,6 +26,18 @@
 // 543ms against an earlier 500ms budget. The worst kept promise anywhere was 206ms. Before any
 // operation the load runs alone, and a server whose own noise floor reaches the budget fails, since
 // it cannot be judged at it.
+//
+// # A stall is not a lock
+//
+// A slow runner stalls every query, and a client blocked behind a lock waits out the stall too. On CI,
+// with a noise floor of 1.26s, a MariaDB write held behind a backfill chunk's row locks waited 4.2s
+// (issue #106); with the server throttled to a quarter of a CPU the same chunk held writes for 200 to
+// 310ms against a floor of 100 to 400ms, and unthrottled for 14 to 123ms. The lock was brief; the
+// stall stretched it. So while a direction runs, four witness clients read a table no case touches,
+// and a client query is held to the part of its wait that no witness query, over the same interval,
+// waited too: a lock cannot hold up a read of a table nothing locks, so whatever the witnesses waited
+// is the server's or the runner's. A wait with no witness beside it counts whole. The witnesses only
+// read, because on SQLite a write to any table queues behind a migration's write.
 //
 // # Every operation, both ways, through the engine
 //

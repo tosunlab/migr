@@ -29,7 +29,7 @@ func TestAPromiseOfNoWaitFailsPastTheBudgetAndAnHonestWorstNeverFails(t *testing
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := judge(measured{Case: "c", Direction: ir.Up, Declared: tc.declared, Worst: tc.worst,
-				Query: "a read", Queries: 10}, budget)
+				Query: "a read", Queries: 10, Held: held{waited: tc.worst, query: "a read"}}, budget)
 
 			if (v.Failed != "") != tc.fails {
 				t.Errorf("declared %s and waited %s judged %+v, want failed %v", tc.declared, tc.worst, v, tc.fails)
@@ -51,6 +51,65 @@ func TestAPromiseOfNoWaitFailsPastTheBudgetAndAnHonestWorstNeverFails(t *testing
 
 	if v := judge(measured{Declared: capability.LockFree}, budget); v.Failed == "" {
 		t.Error("a direction no client query overlapped passed, having measured nothing")
+	}
+}
+
+func TestAPromiseOfNoWaitIsHeldToTheWaitNoConcurrentStallExplains(t *testing.T) {
+	budget := 1500 * time.Millisecond
+	ms := time.Millisecond
+
+	stalled := attribute([]sample{{start: 0, end: 4200 * ms, query: "a write of zd_s by key 18880"}},
+		[]sample{{start: 10 * ms, end: 3900 * ms, query: "a witness read"}})
+	if v := judge(measured{Case: "data_backfill", Direction: ir.Up, Declared: capability.BriefExclusive,
+		Worst: 4200 * ms, Query: "a write", Queries: 10, Held: stalled}, budget); v.Failed != "" {
+		t.Errorf("a 4.2s wait a witness stalled 3.89s of judged %q, want it kept", v.Failed)
+	}
+
+	blocked := attribute([]sample{{start: 0, end: 4200 * ms, query: "a write of zd_s by key 18880"}},
+		[]sample{{start: 10 * ms, end: 15 * ms}, {start: 2000 * ms, end: 2004 * ms}})
+	v := judge(measured{Case: "data_backfill", Direction: ir.Up, Declared: capability.BriefExclusive,
+		Worst: 4200 * ms, Query: "a write", Queries: 10, Held: blocked}, budget)
+
+	for _, says := range []string{"waited 4.2s", "4.195s past", "(5ms)", "key 18880"} {
+		if !strings.Contains(v.Failed, says) {
+			t.Errorf("a 4.2s wait no witness stalled with judged %q, want a failure saying %q", v.Failed, says)
+		}
+	}
+}
+
+func TestAStallExplainsOnlyTheWaitItOverlaps(t *testing.T) {
+	ms := time.Millisecond
+
+	for name, tc := range map[string]struct {
+		witnesses []sample
+		stall     time.Duration
+	}{
+		"no witness at all":            {nil, 0},
+		"a stall before the query":     {[]sample{{start: 0, end: 900 * ms}}, 0},
+		"a stall after it":             {[]sample{{start: 2100 * ms, end: 5000 * ms}}, 0},
+		"a stall it began inside":      {[]sample{{start: 500 * ms, end: 1500 * ms}}, 500 * ms},
+		"a stall that began before it": {[]sample{{start: 0, end: 1600 * ms}}, 600 * ms},
+		"the longest of several":       {[]sample{{start: 1100 * ms, end: 1300 * ms}, {start: 1200 * ms, end: 1900 * ms}}, 700 * ms},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := attribute([]sample{{start: 1000 * ms, end: 2000 * ms, query: "q"}}, tc.witnesses)
+			if got.stall != tc.stall || got.unexplained() != time.Second-tc.stall {
+				t.Errorf("a 1s query beside %v held %+v, want a stall of %s", tc.witnesses, got, tc.stall)
+			}
+		})
+	}
+}
+
+func TestTheQueryHeldToThePromiseIsTheOneAStallExplainsLeast(t *testing.T) {
+	ms := time.Millisecond
+	clients := []sample{
+		{start: 0, end: 3000 * ms, query: "the longest, inside a stall"},
+		{start: 4000 * ms, end: 5000 * ms, query: "shorter, with no stall"},
+	}
+
+	got := attribute(clients, []sample{{start: 0, end: 2900 * ms}, {start: 4000 * ms, end: 4002 * ms}})
+	if got.query != "shorter, with no stall" || got.unexplained() != 998*ms {
+		t.Errorf("held %+v, want the 1s query no stall explains", got)
 	}
 }
 

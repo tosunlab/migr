@@ -25,6 +25,8 @@ type names struct {
 	counter string
 	// extension is the extension a case installs or drops, named by the driver's test.
 	extension string
+	// witness is the table no case touches, whose clients' waits are the server's stalls rather than any lock.
+	witness string
 }
 
 // absentExtension names the extension cases on an engine that has none, which refuses them before anything runs.
