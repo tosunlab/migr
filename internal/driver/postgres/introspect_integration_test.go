@@ -5,6 +5,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -452,6 +453,51 @@ func TestIndexAttributesNoOperationCarriesAreMarkedBeyond(t *testing.T) {
 
 		t.Log("Each of these reads back as a plain index now that the shapes are representable, so")
 		t.Log("a differ would drop and rebuild a weaker one unless the attribute keeps it beyond.")
+	})
+}
+
+func TestIncludeColumnsStayOutOfEveryKeyAndMarkTheirIndexBeyond(t *testing.T) {
+	eachMajor(t, func(t *testing.T, session *pgConn) {
+		for _, ddl := range []string{
+			`CREATE TABLE "t" ("a" text, "b" text, "c" int, "d" int, "e" int)`,
+			`CREATE INDEX "ix_inc" ON "t" ("a") INCLUDE ("b", "c")`,
+			`CREATE UNIQUE INDEX "ix_uinc" ON "t" ("d") INCLUDE ("c")`,
+			`ALTER TABLE "t" ADD CONSTRAINT "u_inc" UNIQUE ("e") INCLUDE ("b")`,
+			`CREATE TABLE "k" ("id" int, "v" text, CONSTRAINT "k_pkey" PRIMARY KEY ("id") INCLUDE ("v"))`,
+		} {
+			exec(t, session, ddl)
+		}
+
+		snapshot := introspect(t, session)
+
+		index := indexNamed(t, snapshot, "t", "ix_inc")
+		if !slices.Equal(index.Columns, []string{"a"}) || index.Beyond == nil ||
+			!strings.Contains(index.Beyond.Detail, "INCLUDE (b, c)") {
+			t.Errorf("ix_inc reads back keyed on %v and marked %v, want keyed on a and marked for INCLUDE (b, c)",
+				index.Columns, index.Beyond)
+		}
+
+		uniques := map[string]schema.Unique{}
+		for _, unique := range tableIn(t, snapshot, "t").Uniques {
+			uniques[unique.Name] = unique
+		}
+
+		for name, want := range map[string]struct{ key, include string }{
+			"ix_uinc": {"d", "INCLUDE (c)"},
+			"u_inc":   {"e", "INCLUDE (b)"},
+		} {
+			unique := uniques[name]
+			if !slices.Equal(unique.Columns, []string{want.key}) || unique.Beyond == nil ||
+				!strings.Contains(unique.Beyond.Detail, want.include) {
+				t.Errorf("%s reads back as %+v, want unique on %s and marked for %s", name, unique, want.key, want.include)
+			}
+		}
+
+		key := tableIn(t, snapshot, "k").PrimaryKey
+		if key == nil || !slices.Equal(key.Columns, []string{"id"}) || key.Beyond == nil ||
+			!strings.Contains(key.Beyond.Detail, "INCLUDE (v)") {
+			t.Errorf("k's primary key reads back as %+v, want keyed on id and marked for INCLUDE (v)", key)
+		}
 	})
 }
 

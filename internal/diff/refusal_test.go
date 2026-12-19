@@ -99,7 +99,21 @@ func markerCases(t *testing.T) []refusalCase {
 				table.Uniques[0].Beyond = marked(detail)
 
 				return table
-			}), both(t), []ir.Kind{ir.KindDropUnique}, detail},
+			}), withoutUniques(both(t)), []ir.Kind{ir.KindDropUnique}, detail},
+
+		{"a marked unique is replaced by a plain one of its name", changed(both(t), "orders",
+			func(table schema.Table) schema.Table {
+				table.Uniques[0].Beyond = marked(detail)
+
+				return table
+			}), both(t), []ir.Kind{ir.KindDropUnique, ir.KindAddUnique}, "this add is held back: " + detail},
+
+		{"a marked index is replaced by a plain one of its name", changed(both(t), "orders",
+			func(table schema.Table) schema.Table {
+				table.Indexes[0].Beyond = marked(detail)
+
+				return table
+			}), both(t), []ir.Kind{ir.KindDropIndex, ir.KindAddIndex}, "this add is held back: " + detail},
 
 		{"a marked check arrives", both(t), changed(both(t), "orders",
 			func(table schema.Table) schema.Table {
