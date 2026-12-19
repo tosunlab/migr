@@ -25,7 +25,7 @@ three dialects of SQL.
 A migration never names a native type. It says `string(255)`, `int32`, `decimal(10,2)`,
 `timestamptz`, `uuid`, `json`, `enum(...)`; each driver maps those to its own catalog. The
 type system lives in [`internal/schema`](../../internal/schema/doc.go), and its grammar and
-the eighteen kinds are specified in [`docs/ir.md` §5](../ir.md#_5-logical-types).
+the eighteen kinds are specified in [`docs/ir.md` §5](../ir.md#5-logical-types).
 
 A logical type has exactly one spelling. A `Type` marshals to the same string it parses from —
 `decimal(10,2)`, not a nested object — so a golden file stays readable and there is a single
@@ -46,7 +46,7 @@ Every SDK emits *byte-identical* IR for the same migration. This is not "semanti
 equivalent" — it is the same bytes, because the IR is hashed and a different byte is a
 different checksum. Two things make it mechanical:
 
-- **One encoder, specified.** [`docs/ir.md` §3](../ir.md#_3-encoding) fixes key order (the `op`
+- **One encoder, specified.** [`docs/ir.md` §3](../ir.md#3-encoding) fixes key order (the `op`
   discriminator first, then declaration order), whitespace, and escaping. The Go SDK does not
   use `encoding/json` directly: that escapes `<`, `>` and `&` even inside a `MarshalJSON`
   result, while JavaScript's `JSON.stringify` does not, so a check expression like
@@ -105,9 +105,9 @@ assuming a version is how a mismatch becomes a migration that reports success ha
 than it said. Unknown fields are rejected for the same reason.
 
 A breaking change — bumping the version — means updating the spec and the conformance suites
-in the same change ([`docs/ir.md` §10.2](../ir.md#_10-2-what-is-a-breaking-change)), and bumps
+in the same change ([`docs/ir.md` §10.2](../ir.md#102-what-is-a-breaking-change)), and bumps
 only happen when operations genuinely reshape. Adding an operation is the five-part change
-CLAUDE.md invariant #4 names ([`docs/ir.md` §10.3](../ir.md#_10-3-adding-an-operation)): the type
+CLAUDE.md invariant #4 names ([`docs/ir.md` §10.3](../ir.md#103-adding-an-operation)): the type
 plus a round-trip test, a `Compile` in every driver or an explicit `Unsupported` with a reason,
 a golden file per driver, a defined reverse, and a `docs/ir.md` entry.
 
@@ -127,7 +127,7 @@ a reason naming the field that would fix it, never a bare "irreversible". A hand
 migration often cannot populate `from` and then says so rather than guessing. The differ, which
 knows both sides of a change exactly, fills every one — see below.
 
-`from` is trust, not proof ([`docs/ir.md` §8.2](../ir.md#_8-2-from-is-trust-not-proof)). It
+`from` is trust, not proof ([`docs/ir.md` §8.2](../ir.md#82-from-is-trust-not-proof)). It
 records a prior state the engine never verified, so `engine.Unrestorable` checks a derived down
 against the live schema before anything runs.
 
@@ -158,7 +158,7 @@ they do not translate between engines, and the snapshot model treats them as opa
 ## Data operations
 
 Three operations move or rewrite rows rather than change shape
-([`docs/ir.md` §7](../ir.md#_7-the-operation-set)):
+([`docs/ir.md` §7](../ir.md#7-the-operation-set)):
 
 | Operation | What it does | Destructive | Inverse |
 |---|---|---|---|

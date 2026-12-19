@@ -68,7 +68,7 @@ The framing is identical to [`protocol.md` §2](protocol.md#2-transport-and-fram
   request travelling the other way on the same stream. An implementation that keeps one table of
   pending requests for both directions will mismatch responses.
 - Both sides may have a request in flight at once, and a plugin **must keep reading while a request
-  of its own is open** — a [`Shadower.Cutover`](#shadowercutover) blocks on a
+  of its own is open** — a [`Shadower.Cutover`](#the-shadow-table-methods-shadower) blocks on a
   [`host.CatchUp`](#hostcatchup) answer, so a reader that stopped would deadlock.
 - A line that cannot be framed ends the session after one best-effort `{"id":null,...}` parse error,
   with no attempt to recover and read the next one.
@@ -147,7 +147,7 @@ Compiles one operation to statements, without a database.
 
 An operation the driver emulates against a database rather than compiles fails with the
 `NeedsSessionError` the registry carries ([§9](#9-errors)); the host then opens a session and calls
-[`Expander.Expand`](#expanderexpand). An operation the driver cannot perform fails with
+[`Expander.Expand`](#the-optional-methods). An operation the driver cannot perform fails with
 `UnsupportedError`.
 
 ### `Driver.Open`
@@ -168,7 +168,7 @@ all of it from memory.
 | `conn` | the opaque handle every later session call carries ([§6](#6-handles)). |
 | `serverVersion` | what `Conn.ServerVersion` reports, served from memory. |
 | `catalog` | the database `Cataloged.Catalog` names, present only where the session implements it. |
-| `capabilities` | the `capability.Facts` the session's capability set holds — its driver, server, whether DDL is transactional, and whether the server permits log-based capture. A per-operation verdict is resolved later with [`Set.Resolve`](#setresolve). |
+| `capabilities` | the `capability.Facts` the session's capability set holds — its driver, server, whether DDL is transactional, and whether the server permits log-based capture. A per-operation verdict is resolved later with [`Set.Resolve`](#the-required-methods). |
 | `interfaces` | the session-level optional interfaces this session implements, by unqualified Go name: any of `Expander`, `Assessor`, `Rewriter`, `Chunker`, `Repairer`, `InvalidIndexReader`, `Sizer`, `LagReader`, `CaptureKeeper`, `Cataloged`, `Shadower`. |
 | `stores.history`, `stores.seeds` | the optional interfaces each of the session's two history stores implements, by unqualified Go name: any of `Checkpointer`, `Releaser`, `Shadows`. |
 
@@ -345,7 +345,7 @@ record is written in and still answers [`host.CatchUp`](#hostcatchup) from the s
 
 ### `host.CatchUp`
 
-Sent by a plugin while a [`Shadower.Cutover`](#shadowercutover) is open: it asks the host to apply
+Sent by a plugin while a [`Shadower.Cutover`](#the-shadow-table-methods-shadower) is open: it asks the host to apply
 every change the log holds up to now, under the cutover's brief lock. `catchUp` is the opaque id the
 host passed in the `Cutover` call.
 

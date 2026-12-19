@@ -106,7 +106,7 @@ help:
 	@echo "  tools             install pinned dev tools into ./bin, and the SDK's npm deps"
 	@echo "  fmt vet tidy      formatting, vet, and go mod tidy across both modules"
 	@echo "  check             lint + test, the CLAUDE.md §10 gate"
-	@echo "  docs              build the documentation site into docs/.vitepress/dist (dead links fail it)"
+	@echo "  docs              build the documentation site into docs/.vitepress/dist (dead links and anchors fail it)"
 	@echo "  docs-dev          serve the documentation site locally, rebuilding as pages change"
 	@echo "  clean             remove build output and tear down containers"
 	@echo ""
@@ -183,6 +183,8 @@ test:
 	@cd $(NPMCLI) && node --test
 	@echo "==> node --test  (actions/plan-comment)"
 	@cd actions/plan-comment && node --test
+	@echo "==> node --test  (docs/.vitepress)"
+	@cd docs/.vitepress && node --test
 	@echo "==> $(PYTHON) -m unittest  ($(PYDIR))"
 	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info < (3, 11))' || \
 		{ echo "the Python SDK needs Python 3.11 or newer; point PYTHON at one (make test PYTHON=python3.11)"; exit 1; }

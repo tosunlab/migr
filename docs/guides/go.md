@@ -261,7 +261,7 @@ func init() {
 ```
 
 The phases are `Expand`, `Backfill`, `Swap` and `Contract`. The
-[zero-downtime guide](../zero-downtime.md#_6-changing-a-column-across-deploys) explains the deploy
+[zero-downtime guide](../zero-downtime.md#6-changing-a-column-across-deploys) explains the deploy
 sequence and `--release`.
 
 ## Large tables
@@ -274,7 +274,7 @@ func (IndexPeople) Online() migr.Strategy { return migr.ShadowTable }
 ```
 
 The [driver pages](../drivers/postgres.md#shadow-tables) list what each server needs, and the
-[zero-downtime guide](../zero-downtime.md#_4-shadow-table-migrations) covers the whole workflow.
+[zero-downtime guide](../zero-downtime.md#4-shadow-table-migrations) covers the whole workflow.
 
 ## Testing
 

@@ -54,7 +54,7 @@ so the cost stays at its worst. migr never asks for that grant.
 
 A migration declaring `online: shadow_table` is performed through a copy of the table, kept current
 by reading the server's **binary log** in row format, and swapped in by rename after you confirm it
-(see the [zero-downtime guide](../zero-downtime.md#_5-the-cutover)). The log position is recorded:
+(see the [zero-downtime guide](../zero-downtime.md#5-the-cutover)). The log position is recorded:
 - as a GTID set where the server records GTIDs, and as a file and offset where it doesn't;
 - on MariaDB, as its own `domain-server-sequence` GTID.
 

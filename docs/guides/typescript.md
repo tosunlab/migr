@@ -244,7 +244,7 @@ export default replaceColumn("users", "email", t.string(255)).with(t.string(320)
 ```
 
 The phases are `expand`, `backfill`, `swap` and `contract`, applied a deploy apart. The
-[zero-downtime guide](../zero-downtime.md#_6-changing-a-column-across-deploys) explains the sequence
+[zero-downtime guide](../zero-downtime.md#6-changing-a-column-across-deploys) explains the sequence
 and `--release`.
 
 ## Large tables
