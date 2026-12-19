@@ -88,14 +88,21 @@ type worked struct {
 	rows int
 	// drawn is the sequence the writers draw from, empty where they write rows.
 	drawn string
+	// readers and writers are how many clients read and how many write or draw.
+	readers, writers int
 }
 
-// startLoad begins eight readers and eight writers, each on its own sequence of keys.
+// loaded is the load a case's table is worked by: eight readers and eight writers.
+func loaded(table string, rows int) worked {
+	return worked{table: table, rows: rows, readers: readers, writers: writers}
+}
+
+// startLoad begins the readers and writers a worked table names, each on its own sequence of keys.
 func startLoad(ctx context.Context, load Load, w worked, clock func() time.Duration) *running {
 	ctx, stop := context.WithCancel(ctx)
 	r := &running{clock: clock, flying: map[int]sample{}, stop: stop}
 
-	for client := range readers + writers {
+	for client := range w.readers + w.writers {
 		r.wg.Go(func() {
 			r.client(ctx, load, w, client)
 		})
@@ -112,7 +119,7 @@ func (r *running) client(ctx context.Context, load Load, w worked, client int) {
 
 		r.begin(client, query)
 		err := send(context.WithoutCancel(ctx))
-		r.end(client, client >= readers && w.drawn == "" && err == nil)
+		r.end(client, client >= w.readers && w.drawn == "" && err == nil)
 
 		if err != nil && ctx.Err() == nil && !load.Gone(err) {
 			r.fail(fmt.Errorf("%s: %w", query, err))
@@ -127,10 +134,10 @@ func (r *running) client(ctx context.Context, load Load, w worked, client int) {
 	}
 }
 
-// queryOf returns a client's next query: a read for the first eight clients, a write or a draw for the rest.
+// queryOf returns a client's next query: a read for the first clients, a write or a draw for the rest.
 func (r *running) queryOf(load Load, w worked, client int, key int64) (string, func(context.Context) error) {
 	switch {
-	case client < readers:
+	case client < w.readers:
 		return fmt.Sprintf("a read of %s by key %d", w.table, key), func(ctx context.Context) error {
 			return load.Read(ctx, w.table, key)
 		}
@@ -189,35 +196,47 @@ func (r *running) worst(from, to time.Duration) (time.Duration, string, int) {
 	return worstOf(r.done, r.flying, from, to, r.clock())
 }
 
-// worstOf is worst over given samples, so the judgment of in-flight queries is testable without a load.
-func worstOf(done []sample, flying map[int]sample, from, to, now time.Duration) (time.Duration, string, int) {
-	var (
-		longest time.Duration
-		which   string
-		count   int
-	)
+// window returns every query that overlapped a window, one in flight ending now.
+func (r *running) window(from, to time.Duration) []sample {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
-	consider := func(s sample, end time.Duration) {
-		if end < from || s.start > to {
-			return
-		}
+	return windowOf(r.done, r.flying, from, to, r.clock())
+}
 
-		count++
-
-		if wait := end - s.start; wait > longest {
-			longest, which = wait, s.query
-		}
-	}
+// windowOf is window over given samples, so what a window holds is testable without a load.
+func windowOf(done []sample, flying map[int]sample, from, to, now time.Duration) []sample {
+	var in []sample
 
 	for _, s := range done {
-		consider(s, s.end)
+		if s.end >= from && s.start <= to {
+			in = append(in, s)
+		}
 	}
 
 	for _, s := range flying {
-		consider(s, now)
+		if s.start <= to {
+			s.end = now
+			in = append(in, s)
+		}
 	}
 
-	return longest, which, count
+	return in
+}
+
+// worstOf is worst over given samples, so the judgment of in-flight queries is testable without a load.
+func worstOf(done []sample, flying map[int]sample, from, to, now time.Duration) (time.Duration, string, int) {
+	in := windowOf(done, flying, from, to, now)
+
+	var longest sample
+
+	for _, s := range in {
+		if s.end-s.start > longest.end-longest.start {
+			longest = s
+		}
+	}
+
+	return longest.end - longest.start, longest.query, len(in)
 }
 
 // halt stops every client and returns the failures the load met and how many writes committed.

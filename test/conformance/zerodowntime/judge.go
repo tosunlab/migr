@@ -22,6 +22,8 @@ type measured struct {
 	Query string
 	// Queries is how many client queries ran in the window, which a load that did nothing would make zero.
 	Queries int
+	// Held is the client query a stall explains least of, whose unexplained wait a promise of no wait is held to.
+	Held held
 }
 
 // verdict is what the judgment made of one direction.
@@ -32,7 +34,7 @@ type verdict struct {
 	Note string
 }
 
-// judge holds one direction to its declared cost: a promise of no wait must keep every query inside the budget.
+// judge holds one direction to its declared cost: a promise of no wait must keep every wait no stall explains inside the budget.
 func judge(m measured, budget time.Duration) verdict {
 	where := fmt.Sprintf("%s %s, declared %s", m.Case, m.Direction, m.Declared)
 
@@ -49,11 +51,14 @@ func judge(m measured, budget time.Duration) verdict {
 		}
 
 		return verdict{Note: fmt.Sprintf("%s, and a client query waited %s: honest", where, m.Worst)}
-	case m.Worst > budget:
-		return verdict{Failed: fmt.Sprintf("%s, and a client query waited %s, past the %s budget: %s",
-			where, m.Worst, budget, m.Query)}
+	case m.Held.unexplained() > budget:
+		return verdict{Failed: fmt.Sprintf("%s, and a client query waited %s, %s past the longest stall a witness "+
+			"saw over the same interval (%s), against a %s budget: %s",
+			where, m.Held.waited, m.Held.unexplained(), m.Held.stall, budget, m.Held.query)}
 	default:
-		return verdict{Note: fmt.Sprintf("%s, and the worst client query took %s: kept", where, m.Worst)}
+		return verdict{Note: fmt.Sprintf("%s, and the worst client query took %s, the longest wait no stall "+
+			"explains %s (%s waited %s, a witness %s): kept",
+			where, m.Worst, m.Held.unexplained(), m.Held.query, m.Held.waited, m.Held.stall)}
 	}
 }
 

@@ -94,7 +94,7 @@ func (s Suite) Run(t *testing.T) {
 
 	r := &run{s: s, budget: budget, ty: ty, reached: map[ir.Kind]bool{},
 		n: names{main: s.Prefix + "_m", side: s.Prefix + "_s", other: s.Prefix + "_o",
-			counter: s.Prefix + "_c", extension: extensionOf(s)}}
+			counter: s.Prefix + "_c", extension: extensionOf(s), witness: s.Prefix + "_w"}}
 
 	r.prepare(t)
 
@@ -159,16 +159,16 @@ func unreached(reached map[ir.Kind]bool) []ir.Kind {
 	return missing
 }
 
-// prepare creates and seeds the loaded table, then holds the server's own noise floor to the budget.
+// prepare creates and seeds the loaded table and the witness, then holds the server's own noise floor to the budget.
 func (r *run) prepare(t *testing.T) {
 	t.Helper()
 
 	ctx := t.Context()
-	if err := r.s.Load.Drop(ctx, r.n.main); err != nil {
-		t.Fatalf("dropping a previous run's table: %v", err)
+	if err := r.s.Load.Drop(ctx, r.n.main, r.n.witness); err != nil {
+		t.Fatalf("dropping a previous run's tables: %v", err)
 	}
 
-	t.Cleanup(func() { _ = r.s.Load.Drop(context.WithoutCancel(ctx), r.n.main) })
+	t.Cleanup(func() { _ = r.s.Load.Drop(context.WithoutCancel(ctx), r.n.main, r.n.witness) })
 
 	conn := r.s.Open(t, r.s.Prefix+"_base")
 	r.create(t, conn, tableOf(r.n.main, r.ty, true))
@@ -179,7 +179,13 @@ func (r *run) prepare(t *testing.T) {
 		t.Fatalf("seeding %s with %d rows: %v", r.n.main, r.s.seeded(), err)
 	}
 
-	load := startLoad(ctx, r.s.Load, worked{table: r.n.main, rows: r.s.seeded()}, sinceEpoch)
+	r.create(t, conn, tableOf(r.n.witness, r.ty, true))
+
+	if err := r.s.Load.Seed(ctx, r.n.witness, WitnessRows); err != nil {
+		t.Fatalf("seeding the witness %s: %v", r.n.witness, err)
+	}
+
+	load := startLoad(ctx, r.s.Load, loaded(r.n.main, r.s.seeded()), sinceEpoch)
 
 	time.Sleep(settle)
 
@@ -513,7 +519,7 @@ func (r *run) measure(t *testing.T, conn driver.Conn, opts engine.Options, sc sc
 	return true
 }
 
-// underLoad runs one direction while the load works the case's table, and measures the clients' worst wait.
+// underLoad runs one direction while the load works the case's table and the witnesses theirs, and measures the clients' waits.
 func (r *run) underLoad(t *testing.T, sc scenario, dir ir.Direction, conn driver.Conn, opts engine.Options,
 ) (measured, []error, error) {
 	rows := SeededRows
@@ -521,12 +527,13 @@ func (r *run) underLoad(t *testing.T, sc scenario, dir ir.Direction, conn driver
 		rows = SideRows
 	}
 
-	w := worked{table: sc.loaded(r.n), rows: rows}
+	w := loaded(sc.loaded(r.n), rows)
 	if sc.drawn {
 		w.drawn = r.n.counter
 	}
 
 	load := startLoad(t.Context(), r.s.Load, w, sinceEpoch)
+	witnesses := startLoad(t.Context(), r.s.Load, witnessed(r.n.witness), sinceEpoch)
 
 	time.Sleep(warmUp)
 
@@ -546,13 +553,16 @@ func (r *run) underLoad(t *testing.T, sc scenario, dir ir.Direction, conn driver
 	to := sinceEpoch()
 
 	worst, query, count := load.worst(from, to)
+	held := attribute(load.window(from, to), witnesses.window(from, to))
 	failures, written := load.halt()
+	witnessFailures, _ := witnesses.halt()
 
 	if err == nil && sc.online {
 		r.checkNoWriteLost(t, rows, written)
 	}
 
-	return measured{Case: sc.name, Direction: dir, Worst: worst, Query: query, Queries: count}, failures, err
+	return measured{Case: sc.name, Direction: dir, Worst: worst, Query: query, Queries: count, Held: held},
+		append(failures, witnessFailures...), err
 }
 
 // apply runs a case up, holding an unattended shadow case to cutting over by itself within unattendedBound.
