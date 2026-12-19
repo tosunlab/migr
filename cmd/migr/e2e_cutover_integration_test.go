@@ -15,6 +15,8 @@ import (
 
 	"github.com/tosunlab/migr/internal/driver"
 	"github.com/tosunlab/migr/internal/driver/postgres"
+
+	"github.com/tosunlab/migr/internal/selfexec"
 )
 
 // cutoverTable keeps the runs a restarted hold leaves apart from every other shadow suite's.
@@ -38,7 +40,7 @@ func startHolder(t *testing.T, config string) *holder {
 	t.Helper()
 
 	h := &holder{cmd: exec.Command(os.Args[0], "--config", config, "up"), done: make(chan error, 1)}
-	h.cmd.Env = append(os.Environ(), asBinary+"=1")
+	h.cmd.Env = selfexec.Environ(asBinary + "=1")
 	h.cmd.Stdout, h.cmd.Stderr = &h.out, &h.out
 
 	if err := h.cmd.Start(); err != nil {

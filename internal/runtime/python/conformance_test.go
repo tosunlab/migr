@@ -13,6 +13,8 @@ import (
 
 	"github.com/tosunlab/migr/internal/runtime"
 	conformance "github.com/tosunlab/migr/test/conformance/runtime"
+
+	"github.com/tosunlab/migr/internal/selfexec"
 )
 
 // The Python SDK held to the fixtures no language owns.
@@ -111,7 +113,7 @@ func TestAMachineThatCannotRunTheSuiteFailsRatherThanSkipping(t *testing.T) {
 	}
 
 	run := exec.Command(os.Args[0], "-test.run=^"+suiteTest+"$", "-test.v")
-	run.Env = append(os.Environ(), "PATH="+t.TempDir(), reexec+"=1")
+	run.Env = selfexec.Environ("PATH="+t.TempDir(), reexec+"=1")
 
 	said, err := run.CombinedOutput()
 

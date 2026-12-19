@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/tosunlab/migr/internal/driver"
+
+	"github.com/tosunlab/migr/internal/selfexec"
 )
 
 // leave writes a record into the lock file beside a database, which is what a dead holder leaves.
@@ -55,7 +57,7 @@ func recordOf(t *testing.T, written record) string {
 // helperProcess is this test binary run as a bare process that exits or sleeps, which every platform can start.
 func helperProcess(mode string) *stdexec.Cmd {
 	cmd := stdexec.Command(os.Args[0])
-	cmd.Env = append(os.Environ(), asProcess+"="+mode)
+	cmd.Env = selfexec.Environ(asProcess + "=" + mode)
 
 	return cmd
 }
@@ -306,7 +308,7 @@ func holder(t *testing.T, database string) *stdexec.Cmd {
 	t.Helper()
 
 	child := stdexec.Command(os.Args[0], "-test.run=TestHoldTheLockForAParent")
-	child.Env = append(os.Environ(), holdEnv+"="+database)
+	child.Env = selfexec.Environ(holdEnv + "=" + database)
 
 	output, err := child.StdoutPipe()
 	if err != nil {

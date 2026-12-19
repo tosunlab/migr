@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tosunlab/migr/internal/selfexec"
 )
 
 // endlessMigration is a statement that would run for minutes, so only an interrupt ends it in a test.
@@ -33,7 +35,7 @@ func interrupted(t *testing.T, config string) ending {
 	t.Helper()
 
 	cmd := exec.Command(os.Args[0], "--config", config, "up", "-v")
-	cmd.Env = append(os.Environ(), asBinary+"=1")
+	cmd.Env = selfexec.Environ(asBinary + "=1")
 
 	stderr, err := cmd.StderrPipe()
 	if err != nil {

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tosunlab/migr/internal/selfexec"
 )
 
 // A chunked migration killed with SIGKILL partway and carried on by the next migr up, untagged
@@ -224,7 +226,7 @@ func killedAfter(t *testing.T, config string, chunks int) []string {
 	t.Helper()
 
 	cmd := exec.Command(os.Args[0], "--config", config, "up", "-v")
-	cmd.Env = append(os.Environ(), asBinary+"=1")
+	cmd.Env = selfexec.Environ(asBinary + "=1")
 
 	stderr, err := cmd.StderrPipe()
 	if err != nil {

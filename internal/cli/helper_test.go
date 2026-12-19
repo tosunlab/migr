@@ -19,6 +19,8 @@ import (
 	"github.com/tosunlab/migr/internal/runtime/protocol"
 	"github.com/tosunlab/migr/internal/source/golang"
 	"github.com/tosunlab/migr/internal/source/typescript"
+
+	"github.com/tosunlab/migr/internal/selfexec"
 )
 
 // scriptVar names the behavior this binary plays when it is re-executed as a runtime.
@@ -711,7 +713,7 @@ func (a *scriptedAdapter) Command(_ context.Context, p runtime.Project) (runtime
 	return runtime.Command{
 		Path: os.Args[0],
 		Args: []string{"-test.run=TestMain"},
-		Env:  append(os.Environ(), scriptVar+"="+a.act, declareVar+"="+a.declares),
+		Env:  selfexec.Environ(scriptVar+"="+a.act, declareVar+"="+a.declares),
 		Dir:  p.Root,
 	}, nil
 }
