@@ -121,14 +121,22 @@ func nullableKeyProblem(after schema.Table) string {
 	return ""
 }
 
+// An index or unique constraint whose drop is refused stays in place, so one of the same name in the
+// target schema cannot be added beside it: the add would fail on the name the kept one still holds.
+// The add is held back with the drop's reason, as a primary key's halves hold each other back.
+
 // alignIndexes emits the indexes one table differs by, matched as a set.
 func (d *differ) alignIndexes(before, after schema.Table) {
+	kept := map[string]string{}
+
 	for _, index := range before.Indexes {
 		if hasEqual(after.Indexes, index, schema.Index.Equal) {
 			continue
 		}
 
-		d.dropIndex(after.Name, index)
+		if problem := d.dropIndex(after.Name, index); problem != "" {
+			kept[index.Name] = problem
+		}
 	}
 
 	for _, index := range after.Indexes {
@@ -136,8 +144,20 @@ func (d *differ) alignIndexes(before, after schema.Table) {
 			continue
 		}
 
+		if problem, held := kept[index.Name]; held {
+			d.refuse(ir.KindAddIndex, index.Name, replacedProblem(problem))
+
+			continue
+		}
+
 		d.addIndex(after.Name, index)
 	}
+}
+
+// replacedProblem is why an add is held back when the element of its name it replaces cannot be dropped.
+func replacedProblem(dropping string) string {
+	return "the one of this name it replaces cannot be dropped, so it is kept and this add is held back: " +
+		dropping
 }
 
 // addIndex emits an index the target schema holds and this one does not.
@@ -158,12 +178,12 @@ func (d *differ) addIndex(table string, index schema.Index) {
 		Where: def.Where, Unique: def.Unique})
 }
 
-// dropIndex emits an index this schema holds and the target does not, recording what it covered.
-func (d *differ) dropIndex(table string, index schema.Index) {
+// dropIndex emits an index this schema holds and the target does not, or refuses it and returns why.
+func (d *differ) dropIndex(table string, index schema.Index) string {
 	if problem := indexProblem(index); problem != "" {
 		d.refuse(ir.KindDropIndex, index.Name, problem)
 
-		return
+		return problem
 	}
 
 	def := irIndexDef(index)
@@ -172,6 +192,8 @@ func (d *differ) dropIndex(table string, index schema.Index) {
 	}
 
 	d.emit(ir.DropIndex{Table: table, Name: index.Name, From: &def})
+
+	return ""
 }
 
 // beforeRenames returns an index definition with its column parts named as they were before this diff's column renames.
@@ -213,16 +235,26 @@ func (d *differ) beforeRenames(table string, def ir.IndexDef) ir.IndexDef {
 
 // alignUniques emits the unique constraints one table differs by, matched as a set.
 func (d *differ) alignUniques(before, after schema.Table) {
+	kept := map[string]string{}
+
 	for _, unique := range before.Uniques {
 		if hasEqual(after.Uniques, unique, schema.Unique.Equal) {
 			continue
 		}
 
-		d.dropUnique(after.Name, unique)
+		if problem := d.dropUnique(after.Name, unique); problem != "" {
+			kept[unique.Name] = problem
+		}
 	}
 
 	for _, unique := range after.Uniques {
 		if hasEqual(before.Uniques, unique, schema.Unique.Equal) {
+			continue
+		}
+
+		if problem, held := kept[unique.Name]; held {
+			d.refuse(ir.KindAddUnique, unique.Name, replacedProblem(problem))
+
 			continue
 		}
 
@@ -246,16 +278,18 @@ func (d *differ) addUnique(table string, unique schema.Unique) {
 	d.emit(ir.AddUnique{Table: table, Name: unique.Name, Columns: unique.Columns})
 }
 
-// dropUnique emits a unique constraint this schema holds and the target does not.
-func (d *differ) dropUnique(table string, unique schema.Unique) {
+// dropUnique emits a unique constraint this schema holds and the target does not, or refuses it and returns why.
+func (d *differ) dropUnique(table string, unique schema.Unique) string {
 	if problem := uniqueProblem(unique); problem != "" {
 		d.refuse(ir.KindDropUnique, unique.Name, problem)
 
-		return
+		return problem
 	}
 
 	d.emit(ir.DropUnique{Table: table, Name: unique.Name,
 		From: &ir.ColumnsDef{Columns: unique.Columns}})
+
+	return ""
 }
 
 // alignChecks emits the check constraints one table differs by, matched as a set.
