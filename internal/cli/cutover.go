@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/tosunlab/migr/internal/driver"
 	"github.com/tosunlab/migr/internal/engine"
 	"github.com/tosunlab/migr/internal/history"
 	"github.com/tosunlab/migr/internal/migration"
@@ -198,7 +199,7 @@ func (s *session) confirmCutover(ctx context.Context, found []migration.Migratio
 		return confirmed, nil
 	}
 
-	store, remembers := s.conn.History().(history.Shadows)
+	store, remembers := driver.As[history.Shadows](s.conn.History())
 	if !remembers {
 		return nil, remedy.With(fmt.Errorf("this session's history cannot record a cutover "+
 			"confirmation for %s", describeCutover(row)), "this is a bug in the driver, whose history "+

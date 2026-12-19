@@ -21,7 +21,7 @@ type invalidIndex struct {
 
 // invalidIndexesOf reads the INVALID indexes a session's namespace holds, none where the engine has no such state.
 func invalidIndexesOf(ctx context.Context, conn driver.Conn) ([]invalidIndex, error) {
-	reader, reads := conn.(driver.InvalidIndexReader)
+	reader, reads := driver.As[driver.InvalidIndexReader](conn)
 	if !reads {
 		return nil, nil
 	}

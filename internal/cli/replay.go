@@ -198,7 +198,7 @@ func (t *target) disposable(opts *options, devURL string) (*target, string, erro
 		return nil, "", err
 	}
 
-	scratcher, scratches := d.(driver.Scratcher)
+	scratcher, scratches := driver.As[driver.Scratcher](d)
 	if !scratches {
 		return nil, "", NewExitError(ExitValidation, remedy.With(fmt.Errorf("%w: %s", errDevNoScratch,
 			t.db.Driver), "pass --dev-url the DSN of an empty database on a server like the one you deploy to"))

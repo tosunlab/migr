@@ -144,7 +144,7 @@ func (e *executor) chunking() (driver.Chunker, history.Checkpointer, error) {
 			"time; set safety.chunk_rows to 0 to run each as one statement", ErrCannotChunk)
 	}
 
-	store, remembers := e.store.(history.Checkpointer)
+	store, remembers := driver.As[history.Checkpointer](e.store)
 	if !remembers {
 		return nil, nil, fmt.Errorf("%w: this session's history cannot record how far a chunked "+
 			"operation got; set safety.chunk_rows to 0 to run each as one statement", ErrCannotChunk)
@@ -420,7 +420,7 @@ func (e *executor) chunkFailure(ctx context.Context, run *chunkRun, cause error)
 
 // checkpoints reads every checkpoint this session's history remembers, and none where it remembers none.
 func (e *executor) checkpoints(ctx context.Context) ([]history.Checkpoint, error) {
-	store, remembers := e.store.(history.Checkpointer)
+	store, remembers := driver.As[history.Checkpointer](e.store)
 	if !remembers {
 		return nil, nil
 	}

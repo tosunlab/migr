@@ -20,8 +20,10 @@ profile.cov
 # Dependency directories (remove the comment below to include it)
 # vendor/
 
-# Go workspace file
-go.work
+# plugins/go.work is committed on purpose (issue #50): plugins/sqlite depends on sdk/driver and the
+# root before either is tagged, and the workspace resolves them locally without replace directives,
+# so a released plugin installs from its tag. It lives under plugins/ so it governs nothing else:
+# the examples are standalone modules. go.work.sum stays ignored: every member is local.
 go.work.sum
 
 # env file
@@ -35,6 +37,7 @@ go.work.sum
 # Anchored to the root: an unanchored bin/ also ignored npm/cli/bin/, so @migr/cli's launcher was
 # never committed and CI found no npm/cli/bin/migr.js.
 /bin/
+/migr
 dist/
 /completions/
 docs/.vitepress/cache/

@@ -258,7 +258,7 @@ func (e *executor) assert(ctx context.Context, st history.Status, ask Repair,
 
 // settle appends the resolution and clears any checkpoint or shadow state, so nothing carries on from it.
 func (e *executor) settle(ctx context.Context, st history.Status, rec history.Record, reason string) error {
-	store, remembers := e.store.(history.Checkpointer)
+	store, remembers := driver.As[history.Checkpointer](e.store)
 	if !remembers {
 		if err := e.recordRelease(ctx); err != nil {
 			return err

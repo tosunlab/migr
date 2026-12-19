@@ -143,7 +143,7 @@ func (s Suite) checkEmulated(op ir.Operation, label string, verdict capability.V
 			label, verdict))
 	}
 
-	if _, expands := s.Conn.(driver.Expander); !expands {
+	if _, expands := driver.As[driver.Expander](s.Conn); !expands {
 		problems = append(problems, label+": the driver compiles this operation against a session "+
 			"and its session is no driver.Expander, so nothing can produce the statements the "+
 			"declaration promises")

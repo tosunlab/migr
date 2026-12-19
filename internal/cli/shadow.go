@@ -16,7 +16,7 @@ import (
 // shadowing gives a run what a shadow-table migration changes its table through, and what it logs.
 func (t *target) shadowing(options engine.Options, d driver.Driver, conn driver.Conn,
 	opts *options) engine.Options {
-	if shadower, shadows := conn.(driver.Shadower); shadows {
+	if shadower, shadows := driver.As[driver.Shadower](conn); shadows {
 		options.Shadower = shadower
 	}
 
@@ -35,7 +35,7 @@ func (t *target) shadowing(options engine.Options, d driver.Driver, conn driver.
 
 // shadowsOf reports whether a session performs shadow-table migration.
 func shadowsOf(conn driver.Conn) bool {
-	_, shadows := conn.(driver.Shadower)
+	_, shadows := driver.As[driver.Shadower](conn)
 
 	return shadows
 }

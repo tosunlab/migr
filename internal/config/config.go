@@ -64,7 +64,14 @@ type Database struct {
 	Replicas []Secret `yaml:"replicas" json:"replicas,omitempty"`
 	// Tenants makes this entry a template, expanded into one target per tenant with each {tenant} replaced.
 	Tenants []string `yaml:"tenants" json:"tenants,omitempty"`
+	// Plugin is the driver plugin binary this target runs, required when driver is plugin and refused otherwise.
+	Plugin string `yaml:"plugin" json:"plugin,omitempty"`
+	// PluginArgs are the arguments the plugin binary is started with, where it takes any.
+	PluginArgs []string `yaml:"plugin_args" json:"plugin_args,omitempty"`
 }
+
+// PluginDriver is the driver value that runs a driver plugin as a subprocess.
+const PluginDriver = "plugin"
 
 // History configures where applied migrations are recorded.
 type History struct {

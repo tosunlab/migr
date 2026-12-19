@@ -125,7 +125,7 @@ type ReleasedCapture struct {
 // releaseOrphans releases every orphaned resource this project left, before anything else runs.
 func (e *executor) releaseOrphans(ctx context.Context, report history.Report,
 	states []history.ShadowState) ([]ReleasedCapture, error) {
-	keeper, keeps := e.conn.(driver.CaptureKeeper)
+	keeper, keeps := driver.As[driver.CaptureKeeper](e.conn)
 	if !keeps {
 		return nil, nil
 	}

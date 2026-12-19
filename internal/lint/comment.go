@@ -45,10 +45,15 @@ func (f Finding) String() string {
 
 // Check walks every given path and reports the comment-rule violations found below them.
 func Check(paths ...string) ([]Finding, error) {
+	known, err := collectIfaces(paths...)
+	if err != nil {
+		return nil, err
+	}
+
 	var findings []Finding
 
 	for _, root := range paths {
-		found, err := checkTree(root)
+		found, err := checkTree(root, known)
 		if err != nil {
 			return nil, err
 		}
@@ -75,7 +80,7 @@ func CheckFile(path string) ([]Finding, error) {
 }
 
 // checkTree walks one root directory and collects findings from every Go file below it.
-func checkTree(root string) ([]Finding, error) {
+func checkTree(root string, known knownIfaces) ([]Finding, error) {
 	var findings []Finding
 
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
@@ -96,7 +101,13 @@ func checkTree(root string) ([]Finding, error) {
 			return err
 		}
 
+		asserts, err := assertionFindings(path, known)
+		if err != nil {
+			return err
+		}
+
 		findings = append(findings, found...)
+		findings = append(findings, asserts...)
 
 		return nil
 	})

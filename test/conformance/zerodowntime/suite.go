@@ -343,7 +343,7 @@ func unattended(t *testing.T, opts engine.Options) engine.Options {
 func (r *run) confirmWhenHeld(t *testing.T, historyTable, version string) {
 	t.Helper()
 
-	store, shadows := r.s.Open(t, historyTable).History().(history.Shadows)
+	store, shadows := driver.As[history.Shadows](r.s.Open(t, historyTable).History())
 	if !shadows {
 		t.Fatalf("%s keeps no shadow-table state", r.s.Driver.Name())
 	}
@@ -377,7 +377,7 @@ func (r *run) confirmWhenHeld(t *testing.T, historyTable, version string) {
 func (r *run) rewrites(t *testing.T, change ir.Operations) bool {
 	t.Helper()
 
-	rewriter, rewrites := r.s.Open(t, r.s.Prefix+"_probe").(driver.Rewriter)
+	rewriter, rewrites := driver.As[driver.Rewriter](r.s.Open(t, r.s.Prefix+"_probe"))
 	if !rewrites {
 		return false
 	}

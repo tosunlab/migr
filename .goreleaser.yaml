@@ -143,10 +143,12 @@ homebrew_casks:
         end
       end
 
-# sdk/go is a module of its own, tagged sdk/go/vX.Y.Z; none of those is a release of this binary.
+# sdk/go and sdk/driver are modules of their own, tagged sdk/<name>/vX.Y.Z, and so is the reference
+# plugin plugins/sqlite (plugins/sqlite/vX.Y.Z); none of those is a release of this binary.
 git:
   ignore_tags:
     - "sdk/*"
+    - "plugins/*"
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"

@@ -184,7 +184,7 @@ func (s *session) retirees(ctx context.Context, found []migration.Migration, now
 
 // sizeOf reads what a table holds where the session can say, and why not where it cannot.
 func (s *session) sizeOf(ctx context.Context, table string) (*int64, string, bool) {
-	sizer, sizes := s.conn.(driver.Sizer)
+	sizer, sizes := driver.As[driver.Sizer](s.conn)
 	if !sizes {
 		return nil, "this driver cannot read a table's size", false
 	}

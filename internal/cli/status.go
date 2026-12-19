@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/tosunlab/migr/internal/driver"
 	"github.com/tosunlab/migr/internal/history"
 	"github.com/tosunlab/migr/internal/ir"
 	"github.com/tosunlab/migr/internal/migration"
@@ -88,7 +89,7 @@ func runStatus(cmd *cobra.Command, opts *options) (err error) {
 
 // checkpointsOf reads how far every chunked migration got, where the history remembers it at all.
 func checkpointsOf(ctx context.Context, store history.Store) ([]history.Checkpoint, error) {
-	remembering, remembers := store.(history.Checkpointer)
+	remembering, remembers := driver.As[history.Checkpointer](store)
 	if !remembers {
 		return nil, nil
 	}

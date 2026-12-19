@@ -124,6 +124,10 @@ linters:
             - "**/*.go"
             - "!**/cmd/migr/**"
             - "!**/internal/driver/postgres/**"
+            - "!**/internal/driver/plugin/**"
+            - "!**/internal/driver/serve/**"
+            - "!**/internal/driver/wire/**"
+            - "!**/test/conformance/plugin/**"
           allow:
             - github.com/tosunlab/migr/internal/runtime/protocol
             - github.com/tosunlab/migr/internal/runtime/host
@@ -158,6 +162,49 @@ linters:
                 only cmd/migr may import a concrete language runtime; a driver reaches
                 none at all (CLAUDE.md invariant #1)
 
+
+        # The driver-plugin boundary (issue #50): the host proxy internal/driver/plugin, the
+        # plugin-side server internal/driver/serve, the shared codec internal/driver/wire, and the
+        # public harness test/conformance/plugin (the entry point a plugin author imports to run both
+        # suites over a subprocess). They are the part of core that legitimately composes the driver
+        # packages -- wire and serve import each other, the proxy imports wire, and the harness builds
+        # the proxy -- so the blanket deny above would stop them importing their own family. They are
+        # exempted there and held here instead: invariants #1 and #2 still bind, so none may import a
+        # concrete driver (it reaches one only as a subprocess it starts) or a concrete language runtime.
+        plugin:
+          list-mode: lax
+          files:
+            - "**/internal/driver/plugin/**"
+            - "**/internal/driver/serve/**"
+            - "**/internal/driver/wire/**"
+            - "**/test/conformance/plugin/**"
+            - "!**/internal/driver/plugin/inprocess*_test.go"
+          deny:
+            - pkg: github.com/tosunlab/migr/internal/driver/postgres
+              desc: the plugin boundary is driver-agnostic; it reaches a driver only as a subprocess (CLAUDE.md invariant #2)
+            - pkg: github.com/tosunlab/migr/internal/driver/mysql
+              desc: the plugin boundary is driver-agnostic; it reaches a driver only as a subprocess (CLAUDE.md invariant #2)
+            - pkg: github.com/tosunlab/migr/internal/driver/sqlite
+              desc: the plugin boundary is driver-agnostic; it reaches a driver only as a subprocess (CLAUDE.md invariant #2)
+            - pkg: github.com/tosunlab/migr/internal/runtime/
+              desc: >-
+                only cmd/migr may import a concrete language runtime; the plugin boundary reaches
+                none at all (CLAUDE.md invariant #1)
+
+        # The proxy's in-process proof (internal/driver/plugin/inprocess*_test.go) serves a real,
+        # in-tree driver -- SQLite over an io.Pipe, PostgreSQL behind the integration tag -- to the
+        # proxy, to run both conformance suites without a subprocess. Serving a concrete driver is the
+        # whole point of this proof, as it is for cmd/migr, so these test files are exempted from the
+        # driver deny the rest of the plugin boundary is held to. The subprocess proof lives in the
+        # plugin's own module (plugins/sqlite) and reaches a driver only as a built binary. A language
+        # runtime is still denied here -- a driver reaches none.
+        plugininprocess:
+          list-mode: lax
+          files:
+            - "**/internal/driver/plugin/inprocess*_test.go"
+          deny:
+            - pkg: github.com/tosunlab/migr/internal/runtime/
+              desc: a driver reaches no concrete language runtime (CLAUDE.md invariant #1)
 
         # Invariant #1 again, for a shape it did not anticipate. internal/source/sql
         # is a concrete implementation of engine.Source, so core must not name it --
