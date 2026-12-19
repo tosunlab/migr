@@ -96,7 +96,7 @@ func ZeroDowntime(t *testing.T, p Plugin, opts ZeroDowntimeOptions) {
 	suite.Run(t)
 }
 
-// newDriver builds the host proxy over the plugin binary, recording its runs in the given table.
+// newDriver builds the host proxy over the plugin binary, recording its runs in the given table, and stops its process when the test ends.
 func newDriver(t *testing.T, p Plugin, historyTable string) driver.Driver {
 	t.Helper()
 
@@ -111,6 +111,17 @@ func newDriver(t *testing.T, p Plugin, historyTable string) driver.Driver {
 	if err != nil {
 		t.Fatalf("building the plugin proxy: %v", err)
 	}
+
+	t.Cleanup(func() {
+		closer, ok := d.(interface{ Close(context.Context) error })
+		if !ok {
+			t.Fatalf("the plugin proxy %T cannot be closed", d)
+		}
+
+		if err := closer.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("stopping the plugin: %v", err)
+		}
+	})
 
 	return d
 }
