@@ -610,7 +610,7 @@ func (p *proxy) hostNotify(method string, params json.RawMessage) {
 		attrs = append(attrs, k, v)
 	}
 
-	p.logger().Log(context.Background(), slogLevel(lp.Level), lp.Message, attrs...)
+	p.logger().Log(context.Background(), slogLevel(lp.Level), clip(lp.Message), attrs...)
 }
 
 // slogLevel maps a plugin's log level name to a slog level, defaulting to info for an unknown one.

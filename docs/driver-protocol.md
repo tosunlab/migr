@@ -365,6 +365,8 @@ and answers. A failure answers with the catch-up's error.
 
 A structured log line, a notification with no id. `level` is `debug`, `info`, `warn` or `error`;
 every value in `fields` is a string. A plugin may instead write to stderr, which the host forwards.
+Either way the host logs at most the first 4096 bytes of a message or stderr line, cut on a UTF-8
+character boundary, followed by a count of the bytes it left out; it never buffers the rest.
 
 ---
 

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tosunlab/migr/internal/capability"
 	"github.com/tosunlab/migr/internal/driver"
@@ -83,9 +84,83 @@ func TestACanceledCallWaitsForThePluginToStop(t *testing.T) {
 
 // Bug 8: a stderr line longer than the old scanner budget does not stop the host reading later lines.
 func TestForwardStderrKeepsReadingPastALongLine(t *testing.T) {
-	p := newProxy(driver.Options{}, "x")
+	p, records := capturedProxy(t)
 
-	input := strings.Repeat("a", 2<<20) + "\nmarker\n"
+	forward(t, p, strings.Repeat("a", 2<<20)+"\nmarker\n")
+
+	got := records()
+	if len(got) != 2 || got[1] != "marker" {
+		t.Fatalf("forwardStderr stopped reading after a long line, so the plugin would block on its pipe: %d records", len(got))
+	}
+
+	want := strings.Repeat("a", maxLogLine) + "… (2093056 more bytes not logged)"
+	if got[0] != want {
+		t.Errorf("the long line was logged as %d bytes, want the first %d and a count of the rest", len(got[0]), maxLogLine)
+	}
+}
+
+// A line cut inside a multi-byte character keeps only whole characters, so the log stays valid UTF-8.
+func TestALongStderrLineIsCutOnACharacterBoundary(t *testing.T) {
+	p, records := capturedProxy(t)
+
+	forward(t, p, strings.Repeat("€", 2000)+"\r\n")
+
+	got := records()
+	if len(got) != 1 {
+		t.Fatalf("want one record, got %d", len(got))
+	}
+
+	want := strings.Repeat("€", maxLogLine/3) + "… (1905 more bytes not logged)"
+	if got[0] != want || !utf8.ValidString(got[0]) {
+		t.Errorf("logged %q…, want %d whole characters and a count of the 1905 bytes cut", got[0][:12], maxLogLine/3)
+	}
+}
+
+// A host.log message is held to the same bound as a stderr line, since either lands in the operator's log.
+func TestALongHostLogMessageIsClipped(t *testing.T) {
+	p, records := capturedProxy(t)
+
+	params, err := json.Marshal(wire.LogParams{Level: "info", Message: strings.Repeat("b", maxLogLine+10)})
+	if err != nil {
+		t.Fatalf("encoding the log params: %v", err)
+	}
+
+	p.hostNotify(wire.MethodLog, params)
+
+	got := records()
+	if want := strings.Repeat("b", maxLogLine) + "… (10 more bytes not logged)"; len(got) != 1 || got[0] != want {
+		t.Errorf("host.log message not clipped to %d bytes with a count: %d records", maxLogLine, len(got))
+	}
+}
+
+// capturedProxy returns a proxy whose log goes to memory, and a func returning each record's message.
+func capturedProxy(t *testing.T) (*proxy, func() []string) {
+	t.Helper()
+
+	var buf bytes.Buffer
+
+	p := newProxy(driver.Options{}, "x")
+	p.SetLogger(slog.New(slog.NewJSONHandler(&buf, nil)))
+
+	return p, func() []string {
+		var messages []string
+
+		for line := range strings.Lines(buf.String()) {
+			var record struct{ Msg string }
+			if err := json.Unmarshal([]byte(line), &record); err != nil {
+				t.Fatalf("decoding a log record: %v", err)
+			}
+
+			messages = append(messages, record.Msg)
+		}
+
+		return messages
+	}
+}
+
+// forward runs forwardStderr over input to its end, failing the test if it does not finish.
+func forward(t *testing.T, p *proxy, input string) {
+	t.Helper()
 
 	done := make(chan struct{})
 	go func() {
@@ -96,11 +171,7 @@ func TestForwardStderrKeepsReadingPastALongLine(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("forwardStderr hung on a line over the scanner budget")
-	}
-
-	if !strings.Contains(p.stderr.tail(), "marker") {
-		t.Fatal("forwardStderr stopped reading after a long line, so the plugin would block on its pipe")
+		t.Fatal("forwardStderr hung on a long line")
 	}
 }
 

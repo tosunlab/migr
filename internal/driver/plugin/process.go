@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tosunlab/migr/internal/remedy"
 )
@@ -21,6 +23,9 @@ const driverPathVar = "MIGR_DRIVER_PATH"
 
 // stderrLines is how many of a plugin's last log lines the proxy keeps for a death report.
 const stderrLines = 20
+
+// maxLogLine is the most of one plugin log line the host keeps; the rest is counted, never buffered.
+const maxLogLine = 4096
 
 // errNoPlugin marks a database that chose driver: plugin and named no plugin, which is a config error.
 var errNoPlugin = errors.New("driver: plugin needs a plugin binary, and plugin is not set")
@@ -236,19 +241,79 @@ func ignoreKill(err error) error {
 
 // forwardStderr copies a plugin's stderr to the host's logger, keeping the last lines for a death report.
 func (p *proxy) forwardStderr(r io.Reader) {
-	reader := bufio.NewReader(r)
+	reader := bufio.NewReaderSize(r, maxLogLine)
 
 	for {
-		line, err := reader.ReadString('\n')
+		line, cut, err := readLogLine(reader)
 
-		if trimmed := strings.TrimRight(line, "\r\n"); trimmed != "" {
-			p.logStderr(trimmed)
+		if line != "" || cut > 0 {
+			p.logStderr(clipped(line, cut))
 		}
 
 		if err != nil {
 			return
 		}
 	}
+}
+
+// readLogLine reads one line, keeping at most maxLogLine bytes of it and counting the bytes it skips.
+func readLogLine(reader *bufio.Reader) (line string, cut int, err error) {
+	var kept []byte
+
+	for {
+		chunk, readErr := reader.ReadSlice('\n')
+		if readErr == nil {
+			chunk = bytes.TrimRight(chunk, "\r\n")
+		}
+
+		n := min(len(chunk), maxLogLine-len(kept))
+		kept = append(kept, chunk[:n]...)
+		cut += len(chunk) - n
+
+		if !errors.Is(readErr, bufio.ErrBufferFull) {
+			if cut > 0 {
+				n := whole(kept)
+				cut += len(kept) - n
+				kept = kept[:n]
+			}
+
+			return string(bytes.TrimRight(kept, "\r")), cut, readErr
+		}
+	}
+}
+
+// whole returns the length of b without the incomplete UTF-8 character a cut may have left at its end.
+func whole(b []byte) int {
+	start := len(b) - 1
+	for start > 0 && !utf8.RuneStart(b[start]) {
+		start--
+	}
+
+	if start >= 0 && !utf8.FullRune(b[start:]) {
+		return start
+	}
+
+	return len(b)
+}
+
+// clip bounds a plugin's log message to maxLogLine bytes, noting how many it cut.
+func clip(message string) string {
+	if len(message) <= maxLogLine {
+		return message
+	}
+
+	n := whole([]byte(message[:maxLogLine]))
+
+	return clipped(message[:n], len(message)-n)
+}
+
+// clipped returns a log line with a note of how many bytes were cut from its end, and the line alone for none.
+func clipped(line string, cut int) string {
+	if cut == 0 {
+		return line
+	}
+
+	return fmt.Sprintf("%s… (%d more bytes not logged)", line, cut)
 }
 
 // logStderr records one of a plugin's stderr lines, keeping it for a death report and logging it.
