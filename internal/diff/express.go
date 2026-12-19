@@ -147,6 +147,7 @@ func irColumn(column schema.Column) ir.Column {
 		Default:   irDefault(column.Default),
 		Comment:   textOf(column.Comment),
 		Generated: irGenerated(column.Generated),
+		Identity:  column.Identity,
 	}
 }
 

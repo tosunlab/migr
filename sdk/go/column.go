@@ -107,6 +107,8 @@ type Column struct {
 	Comment *string `json:"comment,omitempty"`
 	// Generated is how the column's value is computed, omitted when the column holds its own value.
 	Generated *Generated `json:"generated,omitempty"`
+	// Identity is how the column numbers itself, omitted when the column holds its own value.
+	Identity Identity `json:"identity,omitempty"`
 }
 
 // check reports a column that names itself with no name, or carries no usable type.
@@ -133,6 +135,10 @@ func (c Column) check() error {
 
 	if c.Generated != nil && c.Default != nil {
 		return fmt.Errorf("column %q: %w", c.Name, errGeneratedDefault)
+	}
+
+	if err := c.checkIdentity(); err != nil {
+		return fmt.Errorf("column %q: %w", c.Name, err)
 	}
 
 	return nil

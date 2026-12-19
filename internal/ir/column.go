@@ -84,6 +84,7 @@ type Column struct {
 	Default   *Default    `json:"default,omitempty"`
 	Comment   *string     `json:"comment,omitempty"`
 	Generated *Generated  `json:"generated,omitempty"`
+	Identity  Identity    `json:"identity,omitempty"`
 }
 
 // Validate reports whether the column names itself and carries a usable type.
@@ -110,6 +111,10 @@ func (c Column) Validate() error {
 
 	if c.Generated != nil && c.Default != nil {
 		return fmt.Errorf("column %q: %w", c.Name, errGeneratedDefault)
+	}
+
+	if err := checkIdentity(c); err != nil {
+		return fmt.Errorf("column %q: %w", c.Name, err)
 	}
 
 	return nil

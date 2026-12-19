@@ -145,6 +145,8 @@ type redefinition struct {
 	clause string
 	// comment is the column's comment, empty where the column is to carry none.
 	comment string
+	// autoIncrement restates AUTO_INCREMENT, which a redefinition drops unless it says so, counter and all.
+	autoIncrement bool
 }
 
 // render renders the full redefinition MySQL spells a column change as.
@@ -156,6 +158,10 @@ func (r redefinition) render() string {
 	}
 
 	definition += " " + nullability(r.nullable)
+
+	if r.autoIncrement {
+		definition += " AUTO_INCREMENT"
+	}
 
 	if r.clause != "" {
 		definition += " " + r.clause

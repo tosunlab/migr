@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/tosunlab/migr/internal/driver"
 	"github.com/tosunlab/migr/internal/history"
+	"github.com/tosunlab/migr/internal/ir"
 )
 
 func TestAShadowStateIsRecordedBesideTheHistoryAndASaveKeepsItsConfirmation(t *testing.T) {
@@ -95,6 +97,60 @@ func TestAShadowOfATableWithAStoredGeneratedColumnCarriesItAndSkipsWritingIt(t *
 
 	t.Log("CREATE TABLE ... LIKE INCLUDING ALL carries the generated column onto the shadow, which")
 	t.Log("the copy and the replay never write -- PostgreSQL computes it, as it does on the original.")
+}
+
+func TestAShadowOfAnIdentityKeyTableKeepsNumberingAfterCutover(t *testing.T) {
+	eachMajor(t, func(t *testing.T, session *pgConn) {
+		const n = 5
+
+		apply(t, session, ir.Operations{
+			ir.CreateTable{Table: "orders", Columns: []ir.Column{
+				{Name: "id", Type: probeType(t, "int64"), Identity: ir.IdentityByDefault},
+				{Name: "label", Type: probeType(t, "string(40)")},
+			}, PrimaryKey: []string{"id"}},
+		})
+
+		exec(t, session, `INSERT INTO "orders" (label) SELECT 'row ' || g FROM generate_series(1, `+
+			strconv.Itoa(n)+`) g`)
+
+		shadow := driver.Shadow{Table: "orders", Shadow: "_orders_new", Retired: "_orders_old",
+			Key: []string{"id"}}
+
+		stmts, err := session.CreateShadow(t.Context(), shadow)
+		if err != nil {
+			t.Fatalf("CreateShadow: %v", err)
+		}
+
+		for _, stmt := range stmts {
+			if err := session.Exec(t.Context(), stmt); err != nil {
+				t.Fatalf("%s: %v", stmt.SQL, err)
+			}
+		}
+
+		if err := session.Transact(t.Context(), func(ctx context.Context) error {
+			if _, err := session.CopyChunk(ctx, shadow, nil, 1000); err != nil {
+				return err
+			}
+
+			return session.Cutover(ctx, shadow, func(context.Context) error { return nil })
+		}); err != nil {
+			t.Fatalf("copying and cutting over: %v", err)
+		}
+
+		var next int64
+		if err := session.conn.QueryRow(t.Context(),
+			`INSERT INTO "orders" (label) VALUES ('after cutover') RETURNING id`).Scan(&next); err != nil {
+			t.Fatalf("a default insert after cutover collided: %v", err)
+		}
+
+		if next <= n {
+			t.Errorf("after cutover a default insert got id %d, want one past the copied max of %d: "+
+				"the shadow's identity sequence was not carried across", next, n)
+		}
+	})
+
+	t.Log("The cutover swaps the shadow in and sets its identity sequence to where the original's")
+	t.Log("stood, so numbering continues rather than restarting at 1 and colliding with a copied id.")
 }
 
 func TestEachServerDeclaresLogicalDecodingAsItIsConfigured(t *testing.T) {

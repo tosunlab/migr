@@ -230,6 +230,12 @@ func statedAlterColumn(op ir.AlterColumn, live *schema.Snapshot) []string {
 			"it and add it back as it should be", op.Column)}
 	}
 
+	if column.Identity != "" {
+		if problem := ir.UnfitForIdentity(op); problem != "" {
+			return []string{fmt.Sprintf("column %q is an identity %s: %s", op.Column, column.Identity, problem)}
+		}
+	}
+
 	if op.From == nil {
 		return nil
 	}
@@ -274,8 +280,29 @@ func describeColumn(recorded ir.Column, live schema.Column) []string {
 
 	found = append(found, describeComment("column "+recorded.Name, recorded.Comment, live.Comment)...)
 	found = append(found, describeGenerated(recorded, live)...)
+	found = append(found, describeIdentity(recorded, live)...)
 
 	return append(found, describeDefault(recorded.Default, live.Default)...)
+}
+
+// describeIdentity reports a recorded column whose identity the live one contradicts.
+func describeIdentity(recorded ir.Column, live schema.Column) []string {
+	if recorded.Identity == live.Identity {
+		return nil
+	}
+
+	return []string{fmt.Sprintf("its recorded definition says column %q has %s and this schema holds "+
+		"it with %s, so rebuilding it from that record would not put back what was there", recorded.Name,
+		identityOf(recorded.Identity), identityOf(live.Identity))}
+}
+
+// identityOf names how a column numbers itself, or that it does not.
+func identityOf(identity schema.Identity) string {
+	if identity == "" {
+		return "no identity"
+	}
+
+	return "identity " + string(identity)
 }
 
 // describeGenerated reports a recorded column whose generation the live one contradicts in kind, its text being the engine's own.
@@ -477,21 +504,25 @@ func statedDataCopy(op ir.DataCopy, live *schema.Snapshot) []string {
 		found = append(append(found, read...), written...)
 
 		if written == nil {
-			found = append(found, computed(target)...)
+			found = append(found, unwritable(target)...)
 		}
 	}
 
 	return found
 }
 
-// computed reports a write into a generated column, which every engine refuses.
-func computed(column schema.Column) []string {
-	if column.Generated == nil {
-		return nil
+// unwritable reports a write into a column the engine fills alone: a generated one, or an identity always.
+func unwritable(column schema.Column) []string {
+	switch {
+	case column.Generated != nil:
+		return []string{fmt.Sprintf("column %q is generated, so the engine computes it and refuses "+
+			"any write into it", column.Name)}
+	case column.Identity == schema.IdentityAlways:
+		return []string{fmt.Sprintf("column %q is an identity always, so the engine assigns every "+
+			"value and refuses any write into it", column.Name)}
 	}
 
-	return []string{fmt.Sprintf("column %q is generated, so the engine computes it and refuses "+
-		"any write into it", column.Name)}
+	return nil
 }
 
 // statedWrite reports a column a data write names that is not there, or is not the type it says.
@@ -501,7 +532,7 @@ func statedWrite(live *schema.Snapshot, table, column string, stated schema.Type
 		return missing
 	}
 
-	return append(computed(held), describeType(stated, held)...)
+	return append(unwritable(held), describeType(stated, held)...)
 }
 
 // statedDataTransform reports a transform's target as statedWrite does, and a source that is not there.

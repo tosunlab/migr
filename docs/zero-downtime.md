@@ -99,6 +99,8 @@ row describes, and is judged at that row.
 | Operation | Support | Declared cost | Cost as migr runs it | Zero-downtime |
 |---|---|---|---|---|
 | create_table | native | `lock_free` | `lock_free` | yes |
+| create_table, identity | native | `lock_free` | `lock_free` | yes |
+| create_table, identity always | native | `lock_free` | `lock_free` | yes |
 | drop_table | native | `long_exclusive` | `long_exclusive` | **no** |
 | rename_table | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, nullable, no default | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -106,6 +108,7 @@ row describes, and is judged at that row.
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | unsupported | — | — | — |
+| add_column, identity added | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, enum | emulated (owned enum type) | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_column | native | `brief_exclusive` | `brief_exclusive` | yes |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -174,6 +177,8 @@ Refused on this server:
 | Operation | Support | Declared cost | Cost as migr runs it | Zero-downtime |
 |---|---|---|---|---|
 | create_table | native | `lock_free` | `lock_free` | yes |
+| create_table, identity | native | `lock_free` | `lock_free` | yes |
+| create_table, identity always | unsupported | — | — | — |
 | drop_table | native | `long_exclusive` | `long_exclusive` | **no** |
 | rename_table | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, nullable, no default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
@@ -181,6 +186,7 @@ Refused on this server:
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
+| add_column, identity added | unsupported | — | — | — |
 | add_column, enum | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite, and the column is in no index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -224,7 +230,9 @@ Refused on this server:
 
 Refused on this server:
 
+- **create_table, identity always**: identity column "id" is declared ALWAYS, which refuses an insert that gives its own value -- a promise only PostgreSQL enforces. MySQL and MariaDB keep whatever value an insert hands an AUTO_INCREMENT column and have nothing that refuses one, so ALWAYS here would be a guarantee this engine does not make. Declare it BY DEFAULT, or enforce it in the application
 - **add_column, default evaluated per row (uuid)**: column "nickname" is added with a uuid default, which MySQL writes into every existing row and therefore refuses outright with error 1674 while it writes a binary log: the value would differ on a replica. This server has log_bin on. A new table may declare the same default, and so may a later alter_column, so adding the column without one and setting it afterwards is two operations that do work -- or generate the value in the application
+- **add_column, identity added**: column "number" is added as an identity, which MySQL spells AUTO_INCREMENT and refuses (error 1075) unless the column is defined as a key in the same statement -- and ADD COLUMN names no key. Create the table with the identity column leading its primary key, or add the plain column, add an index that leads it, then set AUTO_INCREMENT with a raw operation: migr diff will not add an identity to an existing column, so no non-raw operation does that step
 - **add_index, partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
 - **add_index, unique partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
 - **create_sequence**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
@@ -256,6 +264,8 @@ Refused on this server:
 | Operation | Support | Declared cost | Cost as migr runs it | Zero-downtime |
 |---|---|---|---|---|
 | create_table | native | `lock_free` | `lock_free` | yes |
+| create_table, identity | native | `lock_free` | `lock_free` | yes |
+| create_table, identity always | unsupported | — | — | — |
 | drop_table | native | `long_exclusive` | `long_exclusive` | **no** |
 | rename_table | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, nullable, no default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
@@ -263,6 +273,7 @@ Refused on this server:
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and is not partitioned -- MariaDB rebuilds every partition for a generated column | `table_rewrite` | where the table allows |
+| add_column, identity added | unsupported | — | — | — |
 | add_column, enum | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -306,6 +317,8 @@ Refused on this server:
 
 Refused on this server:
 
+- **create_table, identity always**: identity column "id" is declared ALWAYS, which refuses an insert that gives its own value -- a promise only PostgreSQL enforces. MySQL and MariaDB keep whatever value an insert hands an AUTO_INCREMENT column and have nothing that refuses one, so ALWAYS here would be a guarantee this engine does not make. Declare it BY DEFAULT, or enforce it in the application
+- **add_column, identity added**: column "number" is added as an identity, which MySQL spells AUTO_INCREMENT and refuses (error 1075) unless the column is defined as a key in the same statement -- and ADD COLUMN names no key. Create the table with the identity column leading its primary key, or add the plain column, add an index that leads it, then set AUTO_INCREMENT with a raw operation: migr diff will not add an identity to an existing column, so no non-raw operation does that step
 - **add_index, partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
 - **add_index, expression**: index "idx_users_id_email" keys on an expression, which MySQL builds as a functional key part and MariaDB has no form of: it indexes an expression only through a generated column, a different shape the operation set has no field for
 - **add_index, unique partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
@@ -326,6 +339,8 @@ Refused on this server:
 | Operation | Support | Declared cost | Cost as migr runs it | Zero-downtime |
 |---|---|---|---|---|
 | create_table | native | `brief_exclusive` | `brief_exclusive` | yes |
+| create_table, identity | native | `brief_exclusive` | `brief_exclusive` | yes |
+| create_table, identity always | unsupported | — | — | — |
 | drop_table | native | `long_exclusive` | `long_exclusive` | **no** |
 | rename_table | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, nullable, no default | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -333,6 +348,7 @@ Refused on this server:
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
 | add_column, generated stored | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `brief_exclusive` | `brief_exclusive` | yes |
+| add_column, identity added | unsupported | — | — | — |
 | add_column, enum | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_column | native | `table_rewrite` | `table_rewrite` | **no** |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -376,7 +392,9 @@ Refused on this server:
 
 Refused on this server:
 
+- **create_table, identity always**: SQLite cannot enforce an always identity: a rowid with AUTOINCREMENT keeps any value an insert gives and refuses none, so a column declared to assign every value would silently accept one the migration says it must generate. PostgreSQL alone enforces always -- here declare the identity by_default, or generate the value yourself
 - **add_column, default evaluated per row (uuid)**: column "nickname" defaults to uuid(), and SQLite links no UUID function: the extension that provides one is not compiled into this library. The hex(randomblob()) idiom would write a generator into the schema rather than name one, so this driver refuses instead -- generate the value in the application, or use string(36)
+- **add_column, identity added**: SQLite cannot add an identity column to a table that already exists: a rowid alias with AUTOINCREMENT can only be declared in CREATE TABLE, and ALTER TABLE ADD COLUMN adds no PRIMARY KEY column at all. Create the identity with the table, or rebuild it
 - **set_comment**: SQLite stores no comment on a table or a column: its catalog keeps a table's CREATE statement and nothing beside it, so a comment written into that text would be read back as nothing and the next diff would propose it again
 - **create_sequence**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from
 - **create_sequence, defaults**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from

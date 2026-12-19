@@ -1,0 +1,12 @@
+{
+  "up": [
+    {"op":"create_table","table":"tickets","columns":[{"name":"id","type":"int64","nullable":false,"identity":"by_default"},{"name":"title","type":"string(255)","nullable":false}],"primary_key":["id"]},
+    {"op":"create_table","table":"events","columns":[{"name":"id","type":"int64","nullable":false,"identity":"always"},{"name":"label","type":"string(255)","nullable":false}],"primary_key":["id"]},
+    {"op":"add_column","table":"tickets","column":{"name":"reference","type":"int64","nullable":false,"identity":"by_default"}}
+  ],
+  "down": [
+    {"op":"drop_column","table":"tickets","column":"reference","from":{"name":"reference","type":"int64","nullable":false,"identity":"by_default"}},
+    {"op":"drop_table","table":"events","from":{"columns":[{"name":"id","type":"int64","nullable":false,"identity":"always"},{"name":"label","type":"string(255)","nullable":false}],"primary_key":["id"]}},
+    {"op":"drop_table","table":"tickets","from":{"columns":[{"name":"id","type":"int64","nullable":false,"identity":"by_default"},{"name":"title","type":"string(255)","nullable":false}],"primary_key":["id"]}}
+  ]
+}

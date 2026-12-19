@@ -5,6 +5,8 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/tosunlab/migr/sdk/driver/driver"
 )
@@ -36,6 +38,10 @@ type existing struct {
 	indexes []string
 	// triggers are the CREATE TRIGGER statements, restored after the rows come back (see doc.go).
 	triggers []string
+	// sequence is the AUTOINCREMENT high-water mark the table kept, carried so no rowid is reused.
+	sequence int64
+	// numbered reports whether the table had a counter in sqlite_sequence to carry across.
+	numbered bool
 }
 
 // readExisting gathers what a rebuild of one table needs, refusing a table it cannot rebuild.
@@ -64,8 +70,41 @@ func readExisting(ctx context.Context, c *sqliteConn, table string) (existing, e
 		return existing{}, err
 	}
 
-	return existing{definition: definition, columns: columns,
-		indexes: indexes, triggers: triggers}, nil
+	numbered, sequence, err := readSequence(ctx, c, table, sql)
+	if err != nil {
+		return existing{}, err
+	}
+
+	return existing{definition: definition, columns: columns, indexes: indexes,
+		triggers: triggers, sequence: sequence, numbered: numbered}, nil
+}
+
+// sequenceQuery reads the AUTOINCREMENT counter one table kept, which lives in sqlite_sequence by name.
+const sequenceQuery = `SELECT seq FROM sqlite_sequence WHERE name = ?`
+
+// readSequence returns the AUTOINCREMENT high-water mark a table kept, and whether it kept one at all (see doc.go).
+func readSequence(ctx context.Context, c *sqliteConn, table, sql string) (bool, int64, error) {
+	if !declaresWords(sql, "AUTOINCREMENT") {
+		return false, 0, nil
+	}
+
+	rows, err := c.scan(ctx, sequenceQuery, table)
+	if err != nil {
+		return false, 0, err
+	}
+
+	if len(rows.Values) == 0 {
+		return false, 0, nil
+	}
+
+	seq, err := strconv.ParseInt(strings.TrimSpace(valueOf(rows.Values[0][0])), 10, 64)
+	if err != nil {
+		return false, 0, &RebuildError{Table: table, Detail: fmt.Sprintf("sqlite_sequence holds "+
+			"%q for it, which is not a counter this driver can carry across a rebuild",
+			valueOf(rows.Values[0][0]))}
+	}
+
+	return true, seq, nil
 }
 
 // readTable returns the CREATE TABLE statement SQLite recorded, refusing a table it has none for.

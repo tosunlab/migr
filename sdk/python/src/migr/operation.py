@@ -466,6 +466,7 @@ _COLUMN: Shape = (
     opt("default", _DEFAULT_S),
     opt("comment"),
     opt("generated", _GENERATED_S),
+    opt("identity"),
 )
 """_COLUMN is the shape of docs/ir.md §6.1, whose nullable is emitted even when false."""
 _COLUMN_S = Struct(_COLUMN, Column)
@@ -752,6 +753,25 @@ def carries_generated(op: Operation) -> bool:
 
     if op.op == "drop_column":
         return op.from_ is not None and op.from_.generated is not None
+
+    return False
+
+
+def carries_identity(op: Operation) -> bool:
+    """carries_identity reports whether an operation carries an identity column (irVersion 4)."""
+    if op.op == "create_table":
+        return any(column.identity is not None for column in op.columns)
+
+    if op.op == "add_column":
+        return op.column.identity is not None
+
+    if op.op == "drop_table":
+        return op.from_ is not None and any(
+            column.identity is not None for column in op.from_.columns
+        )
+
+    if op.op == "drop_column":
+        return op.from_ is not None and op.from_.identity is not None
 
     return False
 

@@ -438,7 +438,6 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 			at   string
 			says string
 		}{
-			{"column:id", "AUTO_INCREMENT"},
 			{"column:shouty", "collation"},
 			{"index:idx_prefix", "prefix"},
 			{"index:idx_desc", "descending order"},
@@ -456,6 +455,12 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 		}
 
 		read := tableIn(t, introspect(t, c), table)
+		if id := columnIn(t, read, "id"); id.Identity != schema.IdentityByDefault || id.Beyond != nil {
+			t.Errorf("a self-numbering column read back as %+v, want identity by_default and no "+
+				"finding: AUTO_INCREMENT is an operation the set now carries, not an unrepresentable "+
+				"attribute", id)
+		}
+
 		if body := columnIn(t, read, "body"); body.Beyond != nil {
 			t.Errorf("a column whose collation is its table's own is marked %v", body.Beyond)
 			t.Log("Every text column on this engine has a collation, inherited from the table, so")

@@ -40,7 +40,13 @@ import { checkAll } from "./check.ts";
 import { OperationError } from "./error.ts";
 import { since } from "./kind.ts";
 import type { CreateTable, Operation } from "./operation.ts";
-import { carriesComment, carriesGenerated, documentOf, extendedIndex } from "./operation.ts";
+import {
+  carriesComment,
+  carriesGenerated,
+  carriesIdentity,
+  documentOf,
+  extendedIndex,
+} from "./operation.ts";
 import {
   HOST_CAPABILITY_GET,
   HOST_DB_EXEC,
@@ -188,6 +194,10 @@ function raisedTo4(op: Operation): string {
 
   if (carriesGenerated(op)) {
     return "a generated column";
+  }
+
+  if (carriesIdentity(op)) {
+    return "an identity column";
   }
 
   return "";

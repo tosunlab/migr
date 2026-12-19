@@ -8,6 +8,7 @@ import (
 	lib "github.com/go-sql-driver/mysql"
 
 	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // reported builds the error the library reports for one server error number.
@@ -114,10 +115,6 @@ func TestACatalogRowCarryingAnAttributeARedefinitionWouldLoseIsRefused(t *testin
 		found existingColumn
 		says  string
 	}{
-		"auto_increment": {
-			found: existingColumn{declared: "int", data: "int", extra: "auto_increment"},
-			says:  "auto_increment",
-		},
 		"an ON UPDATE clause on MySQL": {
 			found: existingColumn{declared: "datetime(6)", data: "datetime",
 				extra: "on update CURRENT_TIMESTAMP(6)"},
@@ -194,6 +191,120 @@ func TestAColumnThisDriverCouldHaveCreatedIsRestatedRatherThanRefused(t *testing
 			}
 		})
 	}
+}
+
+func TestASelfNumberingColumnKeepsItsAutoIncrementAcrossAnIntegerTypeChange(t *testing.T) {
+	found := existingColumn{declared: "int", data: "int", autoIncrement: true}
+	op := ir.AlterColumn{Table: "tickets", Column: "id", Type: typePointer(t, "int64")}
+
+	if err := checkRestatableColumn(op.Table, op.Column, found); err != nil {
+		t.Fatalf("a self-numbering column was refused before restating: %v", err)
+	}
+
+	restated, err := restate(op, found)
+	if err != nil {
+		t.Fatalf("restate refused a kept counter: %v", err)
+	}
+
+	got := restated.render()
+
+	want := "ALTER TABLE `tickets` MODIFY COLUMN `id` bigint NOT NULL AUTO_INCREMENT"
+	if got != want {
+		t.Errorf("restated\n%s\nwant\n%s", got, want)
+	}
+
+	t.Log("The redefinition MySQL spells a column change as drops every attribute it does not restate,")
+	t.Log("so AUTO_INCREMENT -- and the table's counter with it -- is restated here or lost.")
+}
+
+func TestAnAlterationThatCouldNotKeepTheCounterIsRefused(t *testing.T) {
+	found := existingColumn{declared: "int", data: "int", autoIncrement: true}
+
+	for name, op := range map[string]ir.AlterColumn{
+		"a change to a non-integer type": {Table: "t", Column: "id",
+			Type: typePointer(t, "string(32)")},
+		"making it nullable":  {Table: "t", Column: "id", Nullable: boolPointer(true)},
+		"giving it a default": {Table: "t", Column: "id", Default: ir.Literal("1")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := restate(op, found); !errors.Is(err, ErrRedefine) {
+				t.Fatalf("the alteration was accepted, or refused with %v", err)
+			}
+		})
+	}
+
+	t.Log("MySQL keeps the counter only across a change that leaves the column an integer it can number:")
+	t.Log("a NOT NULL one with no default. Anything else would drop it, so the driver refuses first.")
+}
+
+func TestTheAutoIncrementMarkerIsReadOutOfExtraOnItsOwn(t *testing.T) {
+	for extra, auto := range map[string]bool{
+		"auto_increment":                 true,
+		"AUTO_INCREMENT":                 true,
+		"":                               false,
+		"on update CURRENT_TIMESTAMP(6)": false,
+	} {
+		if carriesAutoIncrement(extra) != auto {
+			t.Errorf("carriesAutoIncrement(%q) = %v, want %v", extra, !auto, auto)
+		}
+	}
+
+	if got := beyondAutoIncrement("auto_increment"); got != "" {
+		t.Errorf("beyondAutoIncrement left %q, want empty", got)
+	}
+
+	if got := beyondAutoIncrement("on update CURRENT_TIMESTAMP(6)"); got != "on update CURRENT_TIMESTAMP(6)" {
+		t.Errorf("beyondAutoIncrement dropped a real attribute: %q", got)
+	}
+
+	t.Log("The marker is lifted into its own field so a plain self-numbering column is restatable, where")
+	t.Log("a genuinely unrestatable attribute left in EXTRA still fails the redefinition closed.")
+}
+
+func TestIdentityIsReadBackFromTheAutoIncrementMarker(t *testing.T) {
+	integer := exactColumnType(t, "int64", "bigint")
+	floating := exactColumnType(t, "float64", "float")
+
+	for name, c := range map[string]struct {
+		extra string
+		typ   schema.ColumnType
+		want  ir.Identity
+		mark  bool
+	}{
+		"an integer auto column": {extra: "auto_increment", typ: integer, want: ir.IdentityByDefault},
+		"an upper-cased marker":  {extra: "AUTO_INCREMENT", typ: integer, want: ir.IdentityByDefault},
+		"a float auto column":    {extra: "auto_increment", typ: floating, mark: true},
+		"a plain column":         {extra: "", typ: integer},
+		"an on-update column":    {extra: "on update CURRENT_TIMESTAMP(6)", typ: integer},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, mark := identityOf(c.extra, c.typ)
+
+			if got != c.want {
+				t.Errorf("identityOf read %q, want %q", got, c.want)
+			}
+
+			if mark != c.mark {
+				t.Errorf("identityOf marked %v, want %v", mark, c.mark)
+			}
+		})
+	}
+
+	t.Log("Neither MySQL nor MariaDB enforces ALWAYS, so an integer AUTO_INCREMENT column reads back BY")
+	t.Log("DEFAULT. A float, double or decimal one MySQL also numbers has no identity the IR carries, so")
+	t.Log("it is marked unrepresentable instead of read as an identity the differ could not rebuild.")
+}
+
+// exactColumnType builds a column type that names a logical type exactly, as the catalog read would.
+func exactColumnType(t *testing.T, spelling, native string) schema.ColumnType {
+	t.Helper()
+
+	typed, err := schema.ExactType(*typePointer(t, spelling), native)
+	if err != nil {
+		t.Fatalf("building a column type for %q: %v", spelling, err)
+	}
+
+	return typed
 }
 
 func TestDefaultGeneratedIsStrippedSoItIsNotMistakenForAnAttribute(t *testing.T) {

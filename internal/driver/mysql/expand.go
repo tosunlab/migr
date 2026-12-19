@@ -8,6 +8,7 @@ import (
 
 	"github.com/tosunlab/migr/internal/driver"
 	"github.com/tosunlab/migr/internal/ir"
+	"github.com/tosunlab/migr/internal/schema"
 )
 
 // columnQuery reads everything a redefinition must restate, and the two fields that say it cannot.
@@ -55,7 +56,7 @@ type existingColumn struct {
 	data string
 	// nullable is whether the column accepts null today.
 	nullable bool
-	// extra carries every attribute a redefinition would silently drop, and is empty otherwise.
+	// extra carries every attribute a redefinition would silently drop but AUTO_INCREMENT, and is empty otherwise.
 	extra string
 	// collation is what the column compares under, empty for a type that carries none.
 	collation string
@@ -63,6 +64,8 @@ type existingColumn struct {
 	hasDefault bool
 	// comment is the column's own comment, which a redefinition must restate or silently drop.
 	comment string
+	// autoIncrement is whether the column numbers itself, which a redefinition must restate to keep.
+	autoIncrement bool
 }
 
 // Expand returns the statements one emulated operation becomes against this database.
@@ -177,14 +180,32 @@ func (c *mysqlConn) scanColumn(rows *sql.Rows, table, column string) (existingCo
 	}
 
 	return existingColumn{
-		declared:   declared,
-		data:       data,
-		nullable:   nullable == nullableYes,
-		extra:      unrestatableExtra(extra),
-		collation:  coll,
-		hasDefault: c.carriesDefault(recorded),
-		comment:    comment,
+		declared:      declared,
+		data:          data,
+		nullable:      nullable == nullableYes,
+		extra:         beyondAutoIncrement(unrestatableExtra(extra)),
+		collation:     coll,
+		hasDefault:    c.carriesDefault(recorded),
+		comment:       comment,
+		autoIncrement: carriesAutoIncrement(extra),
 	}, true, nil
+}
+
+// carriesAutoIncrement reports a column the catalog records as numbering itself.
+func carriesAutoIncrement(extra string) bool {
+	return strings.Contains(strings.ToLower(extra), autoIncrementExtra)
+}
+
+// beyondAutoIncrement reports what EXTRA says once the one marker a redefinition restates by itself is removed.
+func beyondAutoIncrement(extra string) string {
+	lower := strings.ToLower(extra)
+
+	at := strings.Index(lower, autoIncrementExtra)
+	if at < 0 {
+		return strings.TrimSpace(extra)
+	}
+
+	return strings.TrimSpace(extra[:at] + extra[at+len(autoIncrementExtra):])
 }
 
 // unrestatableExtra reports what EXTRA says once the marker describing the default is removed.
@@ -216,8 +237,10 @@ func (c *mysqlConn) checkRestatable(ctx context.Context, table, column string,
 func checkRestatableColumn(table, column string, found existingColumn) error {
 	if found.extra != "" {
 		return cannotRestate(table, column, fmt.Sprintf("the catalog records %q for it, which a "+
-			"redefinition restates nothing of: auto_increment, an ON UPDATE clause, and a generated "+
-			"column's VIRTUAL or STORED marker all appear here, and each would be dropped",
+			"redefinition restates nothing of: an ON UPDATE clause and a generated column's VIRTUAL "+
+			"or STORED marker both appear here, and each would be dropped. AUTO_INCREMENT is the one "+
+			"marker a redefinition does restate, so it is lifted out before this check and never "+
+			"reaches here",
 			found.extra))
 	}
 
@@ -331,6 +354,14 @@ func restate(op ir.AlterColumn, found existingColumn) (redefinition, error) {
 		out.nullable = *op.Nullable
 	}
 
+	if found.autoIncrement {
+		if err := keepsAutoIncrement(op); err != nil {
+			return redefinition{}, err
+		}
+
+		out.autoIncrement = true
+	}
+
 	clause, err := restatedDefault(op, found)
 	if err != nil {
 		return redefinition{}, err
@@ -341,6 +372,26 @@ func restate(op ir.AlterColumn, found existingColumn) (redefinition, error) {
 	return out, nil
 }
 
+// keepsAutoIncrement refuses an alteration of a self-numbering column that MySQL could not carry the counter across.
+func keepsAutoIncrement(op ir.AlterColumn) error {
+	if op.Type != nil && !schema.NumbersItself(op.Type.Kind()) {
+		return cannotRestate(op.Table, op.Column, fmt.Sprintf("it numbers itself with AUTO_INCREMENT, "+
+			"which MySQL keeps only across a change between integer types, and %s is not one", *op.Type))
+	}
+
+	if op.Nullable != nil && *op.Nullable {
+		return cannotRestate(op.Table, op.Column, "it numbers itself with AUTO_INCREMENT, which MySQL "+
+			"requires a column to be NOT NULL to carry: making it nullable would drop the counter")
+	}
+
+	if op.Default != nil {
+		return cannotRestate(op.Table, op.Column, "it numbers itself with AUTO_INCREMENT, which takes "+
+			"its value from a counter and so carries no default: setting one would drop the counter")
+	}
+
+	return nil
+}
+
 // restateComment restates a column with its new comment, every other attribute kept as the catalog holds it.
 func restateComment(op ir.SetComment, found existingColumn) (redefinition, error) {
 	if found.hasDefault {
@@ -348,12 +399,13 @@ func restateComment(op ir.SetComment, found existingColumn) (redefinition, error
 	}
 
 	return redefinition{
-		table:    op.Table,
-		column:   op.Column,
-		declared: found.declared,
-		collate:  found.collation != "",
-		nullable: found.nullable,
-		comment:  derefComment(op.Comment),
+		table:         op.Table,
+		column:        op.Column,
+		declared:      found.declared,
+		collate:       found.collation != "",
+		nullable:      found.nullable,
+		comment:       derefComment(op.Comment),
+		autoIncrement: found.autoIncrement,
 	}, nil
 }
 

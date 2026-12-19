@@ -500,7 +500,6 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 	}{
 		{"column:untyped", "no type at all"},
 		{"column:shouty", "COLLATE"},
-		{"column:id", "AUTOINCREMENT"},
 		{"index:idx_desc", "descending order"},
 		{"table:", "WITHOUT ROWID"},
 		{"foreign_key:fk_deferred", "DEFERRABLE"},
@@ -518,6 +517,12 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 	}
 
 	beyond := tableIn(t, snapshot, "beyond")
+
+	if id := columnIn(t, beyond, "id"); id.Identity != schema.IdentityByDefault || id.Nullable || id.Beyond != nil {
+		t.Errorf("the AUTOINCREMENT key reads back as %+v, want identity by_default, NOT NULL and "+
+			"nothing beyond: a rowid alias never holds NULL and its counter is a shape now expressed", id)
+	}
+
 	shapes := make(map[string]schema.Index, len(beyond.Indexes))
 	for _, index := range beyond.Indexes {
 		shapes[index.Name] = index

@@ -41,6 +41,12 @@ Storage = str
 STORAGES: tuple[str, ...] = ("stored", "virtual")
 """STORAGES lists the two storages a generated column has, in the order docs/ir.md states them."""
 
+Identity = str
+"""Identity is how a column numbers itself: by_default keeps a value an insert gives, always refuses one."""
+
+IDENTITIES: tuple[str, ...] = ("by_default", "always")
+"""IDENTITIES lists the two identities a column can carry, in the order docs/ir.md states them."""
+
 
 @dataclass
 class Default:
@@ -68,6 +74,7 @@ class Column:
     default: Optional[Default] = None
     comment: Optional[str] = None
     generated: Optional[Generated] = None
+    identity: Optional[Identity] = None
 
 
 def literal(value: str) -> Default:

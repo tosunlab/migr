@@ -110,6 +110,10 @@ func columnLinks(column ir.Column) []Call {
 		links = append(links, generatedCall(column.Generated))
 	}
 
+	if column.Identity != "" {
+		links = append(links, identityCall(column.Identity))
+	}
+
 	return links
 }
 
@@ -120,6 +124,15 @@ func generatedCall(generated *ir.Generated) Call {
 	}
 
 	return call("GeneratedStored", Literal(generated.Expression))
+}
+
+// identityCall names the chain call an identity column is: always, or by_default, over no argument.
+func identityCall(identity ir.Identity) Call {
+	if identity == ir.IdentityAlways {
+		return call("IdentityAlways")
+	}
+
+	return call("Identity")
 }
 
 // dropTable writes a table's removal, recording the definition its own inverse rebuilds it from.
@@ -146,6 +159,10 @@ func addColumn(op ir.AddColumn) Chain {
 
 	if op.Column.Generated != nil {
 		links = append(links, generatedCall(op.Column.Generated))
+	}
+
+	if op.Column.Identity != "" {
+		links = append(links, identityCall(op.Column.Identity))
 	}
 
 	return table(op.Table, links...)
@@ -550,6 +567,10 @@ func columnFields(column ir.Column) []Field {
 
 	if column.Generated != nil {
 		fields = append(fields, Field{Member: "Generated", Value: generatedRecord(column.Generated)})
+	}
+
+	if column.Identity != "" {
+		fields = append(fields, Field{Member: "Identity", Value: Literal(string(column.Identity))})
 	}
 
 	return fields

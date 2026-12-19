@@ -28,7 +28,7 @@ func judgeNotNullWithoutDefault(s Subject) []Finding {
 	for _, op := range s.Up.Numbered(ir.Up) {
 		added, adding := op.Op.(ir.AddColumn)
 		if !adding || added.Column.Nullable || added.Column.Default != nil || added.Column.Generated != nil ||
-			created[added.Table] {
+			added.Column.Identity != "" || created[added.Table] {
 			continue
 		}
 

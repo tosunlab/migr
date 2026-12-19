@@ -43,6 +43,12 @@ export type Storage = "stored" | "virtual";
 /** STORAGES lists the two storages a generated column has, in the order docs/ir.md states them. */
 export const STORAGES = ["stored", "virtual"] as const satisfies readonly Storage[];
 
+/** Identity is how a column numbers itself: by_default keeps a value an insert gives, always refuses one. */
+export type Identity = "by_default" | "always";
+
+/** IDENTITIES lists the two identities a column can carry, in the order docs/ir.md states them. */
+export const IDENTITIES = ["by_default", "always"] as const satisfies readonly Identity[];
+
 /** Generated is how a column's value is computed: engine SQL, and where it is kept. */
 export interface Generated {
   /** The engine SQL the value is computed by, embedded verbatim. */
@@ -65,6 +71,8 @@ export interface Column {
   comment?: string;
   /** How the column's value is computed, omitted when the column holds its own value. */
   generated?: Generated;
+  /** How the column numbers itself, omitted when the column holds its own value. */
+  identity?: Identity;
 }
 
 /** literal returns a default holding the given constant, which the IR always carries as a string. */

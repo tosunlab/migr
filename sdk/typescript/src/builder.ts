@@ -191,6 +191,10 @@ export interface ColumnChange extends TableChain {
   generatedStored(expression: string): ColumnChange;
   /** Computes the column from engine SQL on every read and keeps nothing. */
   generatedVirtual(expression: string): ColumnChange;
+  /** Numbers the column from a counter, keeping a value an insert gives and assigning one it omits. */
+  identity(): ColumnChange;
+  /** Numbers the column from a counter and refuses a value an insert gives, which PostgreSQL alone enforces. */
+  identityAlways(): ColumnChange;
 }
 
 /** AlterChange is a change to an existing column, and what it may record about the prior state. */
@@ -249,6 +253,10 @@ export interface NewColumn extends NewTable {
   generatedStored(expression: string): NewColumn;
   /** Computes the column from engine SQL on every read and keeps nothing. */
   generatedVirtual(expression: string): NewColumn;
+  /** Numbers the column from a counter, keeping a value an insert gives and assigning one it omits. */
+  identity(): NewColumn;
+  /** Numbers the column from a counter and refuses a value an insert gives, which PostgreSQL alone enforces. */
+  identityAlways(): NewColumn;
 }
 
 /** ViewChain is a change to a view, built up and then applied in one call. */
@@ -598,6 +606,16 @@ function columnChange(chain: TableChain, column: Column): ColumnChange {
 
       return change;
     },
+    identity: (): ColumnChange => {
+      column.identity = "by_default";
+
+      return change;
+    },
+    identityAlways: (): ColumnChange => {
+      column.identity = "always";
+
+      return change;
+    },
   });
 
   return change;
@@ -731,6 +749,16 @@ function newColumn(chain: NewTable, column: Column): NewColumn {
     },
     generatedVirtual: (expression: string): NewColumn => {
       column.generated = { expression, storage: "virtual" };
+
+      return change;
+    },
+    identity: (): NewColumn => {
+      column.identity = "by_default";
+
+      return change;
+    },
+    identityAlways: (): NewColumn => {
+      column.identity = "always";
 
       return change;
     },

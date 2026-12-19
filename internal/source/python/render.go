@@ -157,7 +157,7 @@ func (w *writer) written(chain source.Chain) (string, error) {
 func qualifier(method string) bool {
 	switch method {
 	case "Null", "NotNull", "Default", "DropDefault", "Type", "Commented", "Where", "Unique",
-		"GeneratedStored", "GeneratedVirtual":
+		"GeneratedStored", "GeneratedVirtual", "Identity", "IdentityAlways":
 		return true
 	default:
 		return false

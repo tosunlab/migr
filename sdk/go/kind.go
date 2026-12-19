@@ -111,6 +111,8 @@ func raisedTo4(op Operation) string {
 		return "keys, where or unique"
 	case carriesGenerated(op):
 		return "a generated column"
+	case carriesIdentity(op):
+		return "an identity column"
 	}
 
 	return ""

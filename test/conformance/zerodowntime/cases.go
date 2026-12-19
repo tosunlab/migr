@@ -153,6 +153,11 @@ func schemaScenarios() []scenario {
 			return one(ir.CreateTable{Table: n.other, Columns: []ir.Column{{Name: "id", Type: ty.int64},
 				{Name: "v", Type: ty.int32, Nullable: true}}, PrimaryKey: []string{"id"}})
 		}},
+		{name: "create_table_identity", change: func(n names, ty types, _ Load, _ string) ir.Operations {
+			return one(ir.CreateTable{Table: n.other, Columns: []ir.Column{
+				{Name: "id", Type: ty.int64, Identity: ir.IdentityByDefault},
+				{Name: "v", Type: ty.int32, Nullable: true}}, PrimaryKey: []string{"id"}})
+		}},
 		{name: "rename_table", side: true, change: func(n names, _ types, _ Load, _ string) ir.Operations {
 			return one(ir.RenameTable{From: n.side, To: n.other})
 		}},
@@ -166,6 +171,10 @@ func schemaScenarios() []scenario {
 		{name: "add_column_generated_virtual", change: func(n names, ty types, _ Load, _ string) ir.Operations {
 			return one(ir.AddColumn{Table: n.main, Column: ir.Column{Name: "zd_tripled", Type: ty.int64,
 				Nullable: true, Generated: &ir.Generated{Expression: "id * 3", Storage: ir.StorageVirtual}}})
+		}},
+		{name: "add_column_identity", change: func(n names, ty types, _ Load, _ string) ir.Operations {
+			return one(ir.AddColumn{Table: n.main, Column: ir.Column{Name: "zd_number", Type: ty.int64,
+				Identity: ir.IdentityByDefault}})
 		}},
 		{name: "add_column_enum", change: func(n names, ty types, _ Load, _ string) ir.Operations {
 			return one(ir.AddColumn{Table: n.main, Column: ir.Column{Name: "zd_state", Type: ty.stateAB, Nullable: true}})

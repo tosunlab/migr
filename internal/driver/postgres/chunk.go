@@ -174,11 +174,26 @@ func (c *pgConn) Chunk(ctx context.Context, s driver.Slice) (out driver.Sliced, 
 		return driver.Sliced{}, err
 	}
 
+	if err := c.advanceChunkedIdentities(ctx, s.Op); err != nil {
+		return driver.Sliced{}, err
+	}
+
 	if !found {
 		return driver.Sliced{Written: written, Last: s.After, Done: true}, nil
 	}
 
 	return driver.Sliced{Written: written, Last: bound}, nil
+}
+
+// advanceChunkedIdentities leaves each written column's identity sequence past the values this chunk committed, in its own transaction, after every chunk so a paced or interrupted run never leaves ids above the counter.
+func (c *pgConn) advanceChunkedIdentities(ctx context.Context, op ir.Operation) error {
+	for _, stmt := range advanceWrittenIdentities(op) {
+		if err := c.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // chunkBound reads the key of the last row a chunk covers, and reports none when fewer rows remain.

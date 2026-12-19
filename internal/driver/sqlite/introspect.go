@@ -152,6 +152,7 @@ func (c *sqliteConn) readTable(ctx context.Context, found object) (schema.Table,
 		return schema.Table{}, err
 	}
 
+	tightenRowidAlias(columns, key, rowidTable(found.recorded))
 	table.Columns, table.PrimaryKey = columns, namedKey(key, declared)
 	table.Checks = checksOf(declared, columns)
 
@@ -307,6 +308,7 @@ func buildColumn(name, declared, recorded string, nullable bool, hidden int,
 	}
 
 	generated, scanned := generatedOf(hidden, own)
+	identity := identityOf(own)
 
 	return schema.Column{
 		Name:      name,
@@ -314,8 +316,36 @@ func buildColumn(name, declared, recorded string, nullable bool, hidden int,
 		Nullable:  nullable,
 		Default:   literalDefault(recorded),
 		Generated: generated,
-		Beyond:    marked(columnFindings(declared, hidden, own, scanned)),
+		Identity:  identity,
+		Beyond:    marked(columnFindings(declared, hidden, own, scanned, identity != "")),
 	}, nil
+}
+
+// rowidTable reports whether a recorded definition keeps a rowid, which every table but a WITHOUT ROWID one does.
+func rowidTable(recorded string) bool {
+	return !declaresWords(closingOf(recorded), "WITHOUT", "ROWID")
+}
+
+// tightenRowidAlias marks the sole INTEGER primary-key column of a rowid table NOT NULL, since a rowid alias never holds NULL.
+func tightenRowidAlias(columns []schema.Column, key []keyColumn, rowid bool) {
+	if !rowid || len(key) != 1 {
+		return
+	}
+
+	for i := range columns {
+		if columns[i].Name == key[0].name && strings.EqualFold(columns[i].Type.Native(), "INTEGER") {
+			columns[i].Nullable = false
+		}
+	}
+}
+
+// identityOf reads a column back as an identity where its definition declares the rowid's AUTOINCREMENT.
+func identityOf(own item) schema.Identity {
+	if declaresWords(own.text, "AUTOINCREMENT") {
+		return schema.IdentityByDefault
+	}
+
+	return ""
 }
 
 // generatedOf reads a generated column's expression from its recorded definition, and whether the scan succeeded.
@@ -346,7 +376,7 @@ func generatedStorage(hidden int) (stored, generated bool) {
 }
 
 // columnFindings lists what this column carries that no operation can express.
-func columnFindings(declared string, hidden int, own item, scanned bool) []string {
+func columnFindings(declared string, hidden int, own item, scanned, identity bool) []string {
 	var found []string
 
 	switch hidden {
@@ -365,14 +395,18 @@ func columnFindings(declared string, hidden int, own item, scanned bool) []strin
 			noDeclaredType+" affinity and no logical type names it")
 	}
 
-	return append(found, declaredFindings(own)...)
+	return append(found, declaredFindings(own, identity)...)
 }
 
-// declaredFindings lists what a column's own recorded definition declares that nothing can carry.
-func declaredFindings(own item) []string {
+// declaredFindings lists what a column's recorded definition declares that nothing carries, an identity's AUTOINCREMENT aside.
+func declaredFindings(own item, identity bool) []string {
 	var found []string
 
 	for _, keyword := range []string{"COLLATE", "AUTOINCREMENT"} {
+		if identity && keyword == "AUTOINCREMENT" {
+			continue
+		}
+
 		if declaresWords(own.text, keyword) {
 			found = append(found, "its definition declares "+keyword+
 				", which no operation can carry")

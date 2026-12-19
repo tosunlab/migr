@@ -286,7 +286,9 @@ type Column struct {
 	Comment string `json:"comment,omitempty"`
 	// Generated is how the engine computes the column, absent for one that is written.
 	Generated *Generated `json:"generated,omitempty"`
-	// Beyond marks a column no operation can express -- an identity, a collation, an engine's own kind.
+	// Identity is how the column numbers itself, empty for one that does not.
+	Identity Identity `json:"identity,omitempty"`
+	// Beyond marks a column no operation can express -- a serial, a collation, an engine's own kind.
 	Beyond *Unrepresented `json:"beyond,omitempty"`
 }
 
@@ -349,6 +351,11 @@ func (c Column) Validate() error {
 		return fmt.Errorf("column %q is generated from no expression", c.Name)
 	}
 
+	if c.Identity != "" && !c.Identity.Valid() {
+		return fmt.Errorf("column %q has identity %q, which is neither %q nor %q", c.Name, c.Identity,
+			IdentityByDefault, IdentityAlways)
+	}
+
 	return nil
 }
 
@@ -360,6 +367,7 @@ func (c Column) Equal(other Column) bool {
 		c.Default.Equal(other.Default) &&
 		c.Comment == other.Comment &&
 		c.Generated.Equal(other.Generated) &&
+		c.Identity == other.Identity &&
 		c.Beyond.Equal(other.Beyond)
 }
 

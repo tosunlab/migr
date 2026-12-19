@@ -28,6 +28,27 @@ func (f Function) Valid() bool {
 	return slices.Contains(functions, f)
 }
 
+// Identity is how a column numbers itself: the engine assigns each new row the next value of a counter it keeps.
+type Identity string
+
+// The two identities, named as PostgreSQL's GENERATED ... AS IDENTITY spells them.
+const (
+	// IdentityByDefault assigns a value to an insert that gives none, and keeps one it is given.
+	IdentityByDefault Identity = "by_default"
+	// IdentityAlways assigns every value and refuses one an insert gives, which PostgreSQL alone enforces.
+	IdentityAlways Identity = "always"
+)
+
+// Valid reports whether an identity is one of the two this vocabulary names.
+func (i Identity) Valid() bool {
+	return i == IdentityByDefault || i == IdentityAlways
+}
+
+// NumbersItself reports whether a column of this kind can be an identity: the integers alone.
+func NumbersItself(kind Kind) bool {
+	return kind == KindInt16 || kind == KindInt32 || kind == KindInt64
+}
+
 // ReferentialAction is what a foreign key does when its referenced row changes.
 type ReferentialAction string
 

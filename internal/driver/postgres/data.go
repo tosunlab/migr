@@ -20,7 +20,7 @@ func compileDataCopy(op ir.DataCopy) ([]driver.Statement, error) {
 		return nil, refuse(op, problem)
 	}
 
-	return one(copyHead(op)), nil
+	return append(one(copyHead(op)), advanceWrittenIdentities(op)...), nil
 }
 
 // copyHead renders the insert a copy is, up to the clause a chunk narrows it by.
@@ -99,7 +99,57 @@ func compileDataTransform(op ir.DataTransform) ([]driver.Statement, error) {
 		return nil, refuse(op, problem)
 	}
 
-	return one(transformHead(op)), nil
+	return append(one(transformHead(op)), advanceWrittenIdentities(op)...), nil
+}
+
+// writtenColumns names the table a data operation writes to and the columns it writes, for the ones that set values.
+func writtenColumns(op ir.Operation) (string, []string) {
+	switch o := op.(type) {
+	case ir.DataCopy:
+		columns := make([]string, len(o.Columns))
+		for i, pair := range o.Columns {
+			columns[i] = pair.To
+		}
+
+		return o.To, columns
+	case ir.DataTransform:
+		return o.Table, []string{o.Column}
+	default:
+		return "", nil
+	}
+}
+
+// advanceWrittenIdentities is the statements that leave each written column's identity sequence past the values written, none where it wrote nowhere.
+func advanceWrittenIdentities(op ir.Operation) []driver.Statement {
+	table, columns := writtenColumns(op)
+	if len(columns) == 0 {
+		return nil
+	}
+
+	return one(advanceIdentity(table, columns))
+}
+
+// advanceIdentity renders the block advancing each written column's identity sequence to its written maximum only where that leads the counter, reading the maximum after the column is known to own a sequence.
+func advanceIdentity(table string, columns []string) string {
+	literals := make([]string, len(columns))
+	for i, column := range columns {
+		literals[i] = quoteLiteral(column)
+	}
+
+	body := "DECLARE seq text; mx bigint; cur bigint; tbl text := " + quoteLiteral(table) + "; col text;\n" +
+		"BEGIN\n" +
+		"  FOREACH col IN ARRAY ARRAY[" + strings.Join(literals, ", ") + "] LOOP\n" +
+		"    seq := pg_get_serial_sequence(quote_ident(tbl), col);\n" +
+		"    IF seq IS NULL THEN CONTINUE; END IF;\n" +
+		"    EXECUTE format('SELECT max(%I) FROM %I', col, tbl) INTO mx;\n" +
+		"    IF mx IS NULL THEN CONTINUE; END IF;\n" +
+		"    SELECT COALESCE(pg_sequence_last_value(seq::regclass), s.seqmin - 1) INTO cur\n" +
+		"      FROM pg_sequence s WHERE s.seqrelid = seq::regclass;\n" +
+		"    IF mx > cur THEN PERFORM setval(seq::regclass, mx); END IF;\n" +
+		"  END LOOP;\n" +
+		"END"
+
+	return "DO " + quoteLiteral(body)
 }
 
 // checkDataTransform reports why PostgreSQL cannot carry a transform's target or the column it reads.

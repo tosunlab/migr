@@ -127,7 +127,61 @@ func checkCreateTable(op ir.CreateTable) string {
 		return problem
 	}
 
+	if problem := checkIdentityColumns(op); problem != "" {
+		return problem
+	}
+
 	return checkInlineKey(op)
+}
+
+// alwaysIdentityReason refuses an ALWAYS identity, which only PostgreSQL enforces and neither MySQL nor MariaDB does.
+const alwaysIdentityReason = "identity column %q is declared ALWAYS, which refuses an insert that " +
+	"gives its own value -- a promise only PostgreSQL enforces. MySQL and MariaDB keep whatever " +
+	"value an insert hands an AUTO_INCREMENT column and have nothing that refuses one, so ALWAYS " +
+	"here would be a guarantee this engine does not make. Declare it BY DEFAULT, or enforce it in " +
+	"the application"
+
+// oneIdentityReason refuses a second identity column, which InnoDB numbers one of per table (error 1075).
+const oneIdentityReason = "table %q declares %d identity columns, and InnoDB numbers one column per " +
+	"table: there can be only one AUTO_INCREMENT column and it must lead a key (error 1075). Number " +
+	"one column and derive the others, or give the application the second counter"
+
+// leadKeyReason refuses an identity column that does not lead the primary key, which InnoDB requires (error 1075).
+const leadKeyReason = "identity column %q must be the first column of the primary key: InnoDB requires " +
+	"an AUTO_INCREMENT column to lead a key (error 1075) and create_table declares no other index " +
+	"for it to lead. Put %q first in the primary key"
+
+// checkIdentityColumns reports an identity table MySQL will not build: an ALWAYS one, a second counter, or one not leading the key.
+func checkIdentityColumns(op ir.CreateTable) string {
+	identity := ""
+	count := 0
+
+	for _, column := range op.Columns {
+		if column.Identity == "" {
+			continue
+		}
+
+		if column.Identity == ir.IdentityAlways {
+			return fmt.Sprintf(alwaysIdentityReason, column.Name)
+		}
+
+		identity = column.Name
+		count++
+	}
+
+	if count == 0 {
+		return ""
+	}
+
+	if count > 1 {
+		return fmt.Sprintf(oneIdentityReason, op.Table, count)
+	}
+
+	if len(op.PrimaryKey) == 0 || op.PrimaryKey[0] != identity {
+		return fmt.Sprintf(leadKeyReason, identity, identity)
+	}
+
+	return ""
 }
 
 // checkInlineKey reports a primary key MySQL will not build, which only this operation carries the types for.

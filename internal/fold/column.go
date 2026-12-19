@@ -30,6 +30,7 @@ func projected(column ir.Column) (schema.Column, string) {
 		Default:   projectedDefault(column.Default),
 		Comment:   textOf(column.Comment),
 		Generated: projectedGenerated(column.Generated),
+		Identity:  column.Identity,
 	}, ""
 }
 
@@ -335,6 +336,12 @@ func (f *folder) alterColumn(at int32, op ir.AlterColumn) {
 
 // altered returns one column with what an alteration states about it changed, and nothing else.
 func altered(held schema.Column, op ir.AlterColumn) (schema.Column, string) {
+	if held.Identity != "" {
+		if problem := ir.UnfitForIdentity(op); problem != "" {
+			return schema.Column{}, fmt.Sprintf("column %q is an identity %s: %s", op.Column, held.Identity, problem)
+		}
+	}
+
 	if op.Type != nil {
 		typ, err := schema.ExactType(*op.Type, op.Type.String())
 		if err != nil {

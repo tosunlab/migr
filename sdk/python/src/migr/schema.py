@@ -38,6 +38,7 @@ from .operation import (
     Operation,
     carries_comment,
     carries_generated,
+    carries_identity,
     document_of,
     extended_index,
 )
@@ -147,6 +148,9 @@ def _raised_to_4(op: Operation) -> str:
 
     if carries_generated(op):
         return "a generated column"
+
+    if carries_identity(op):
+        return "an identity column"
 
     return ""
 

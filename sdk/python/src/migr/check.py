@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Optional, Sequence
 
-from migr.column import ACTIONS, FUNCTIONS, STORAGES, Action, Column, Default, Generated
+from migr.column import ACTIONS, FUNCTIONS, IDENTITIES, STORAGES, Action, Column, Default, Generated
 from migr.define import ColumnState, ExtensionDef, IndexDef, IndexKey, SequenceDef, TableDef
 from migr.error import OperationError
 from migr.operation import TRANSFORMS, Operation
@@ -463,6 +463,35 @@ def _check_column_body(column: Column) -> None:
 
     if column.generated is not None and column.default is not None:
         raise OperationError("a generated column computes its value, so it takes no default")
+
+    _check_identity(column)
+
+
+def _check_identity(column: Column) -> None:
+    """_check_identity reports an identity that is unknown, or that numbers a column no engine numbers."""
+    if column.identity is None:
+        return
+
+    if column.identity not in IDENTITIES:
+        raise OperationError(
+            f'identity {_quote(column.identity)} is neither "by_default" nor "always"'
+        )
+
+    if column.type not in ("int16", "int32", "int64"):
+        raise OperationError(
+            f"identity numbers an int16, int32 or int64 column, and this one is {column.type}"
+        )
+
+    if column.nullable is True:
+        raise OperationError("an identity column always holds a value, so it cannot be nullable")
+
+    if column.default is not None:
+        raise OperationError(
+            "an identity column takes its value from its counter, so it takes no default"
+        )
+
+    if column.generated is not None:
+        raise OperationError("a column is either generated or an identity, not both")
 
 
 def _check_generated(generated: Optional[Generated]) -> None:
