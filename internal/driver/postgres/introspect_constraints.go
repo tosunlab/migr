@@ -40,6 +40,8 @@ type pending struct {
 	referenced []string
 	// definition is this engine's own rendering, which is where a check's condition comes from.
 	definition string
+	// included names the INCLUDE columns of a primary key's or unique constraint's index, empty where it has none.
+	included string
 }
 
 // readConstraints reads every table's constraints, keyed on the table that holds them.
@@ -86,7 +88,7 @@ func (c *pgConn) scanConstraint(rows interface {
 	)
 
 	if err := rows.Scan(&table, &found.name, &found.contype, &found.deferrable, &found.parent,
-		&found.onDelete, &found.onUpdate, &column, &referenced, &found.definition); err != nil {
+		&found.onDelete, &found.onUpdate, &column, &referenced, &found.definition, &found.included); err != nil {
 		return "", nil, c.failedProbe("the constraints", err)
 	}
 
@@ -135,9 +137,10 @@ func resolveConstraints(grouped map[string][]*pending) (map[string]*constrained,
 func (h *constrained) add(one *pending) error {
 	switch one.contype {
 	case contypePrimaryKey:
-		h.key = &schema.PrimaryKey{Name: one.name, Columns: one.columns}
+		h.key = &schema.PrimaryKey{Name: one.name, Columns: one.columns, Beyond: marked(includeFinding(one.included))}
 	case contypeUnique:
-		h.uniques = append(h.uniques, schema.Unique{Name: one.name, Columns: one.columns})
+		h.uniques = append(h.uniques, schema.Unique{Name: one.name, Columns: one.columns,
+			Beyond: marked(includeFinding(one.included))})
 	case contypeCheck:
 		h.checks = append(h.checks, schema.Check{Name: one.name,
 			Expression: checkCondition(one.definition)})
@@ -232,6 +235,8 @@ type waiting struct {
 	nullsNotDistinct bool
 	// invalid reports an index PostgreSQL marked INVALID, which every write maintains and no query uses.
 	invalid bool
+	// included names its INCLUDE columns, which it stores but keys nothing on, empty where it has none.
+	included string
 }
 
 // extended reports whether the index needs more than a plain column key to describe it.
@@ -296,7 +301,7 @@ func (c *pgConn) scanIndex(rows interface {
 
 	if err := rows.Scan(&table, &found.name, &found.unique, &found.where, &isExpression,
 		&column, &expression, &found.descending, &found.invalid, &found.method, &nullsFirst,
-		&opclass, &collation, &found.nullsNotDistinct); err != nil {
+		&opclass, &collation, &found.nullsNotDistinct, &found.included); err != nil {
 		return "", nil, c.failedProbe("the indexes", err)
 	}
 
@@ -407,6 +412,8 @@ func indexFindings(one *waiting) []string {
 			"can carry")
 	}
 
+	findings = append(findings, includeFinding(one.included)...)
+
 	if one.invalid {
 		findings = append(findings, "PostgreSQL marks it INVALID -- a concurrent build or drop that "+
 			"failed -- so every write maintains it and no query uses it; REINDEX INDEX CONCURRENTLY "+
@@ -414,4 +421,14 @@ func indexFindings(one *waiting) []string {
 	}
 
 	return findings
+}
+
+// includeFinding says an index stores INCLUDE columns, which no operation carries, and nothing where it has none.
+func includeFinding(included string) []string {
+	if included == "" {
+		return nil
+	}
+
+	return []string{"it carries INCLUDE (" + included + "), columns its index stores without keying " +
+		"on them, which no operation can carry"}
 }

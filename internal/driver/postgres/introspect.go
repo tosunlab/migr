@@ -34,6 +34,12 @@ SELECT e.extname, e.extversion
  WHERE n.nspname = current_schema()
  ORDER BY e.extname`
 
+// includedColumns names index x's INCLUDE columns, the indkey positions past indnkeyatts, comma-separated and empty where it has none.
+const includedColumns = `array_to_string(ARRAY(
+         SELECT ia.attname FROM unnest(x.indkey::int2[]) WITH ORDINALITY AS ik(attnum, ord)
+           JOIN pg_attribute ia ON ia.attrelid = x.indrelid AND ia.attnum = ik.attnum
+          WHERE ik.ord > x.indnkeyatts ORDER BY ik.ord), ', ')`
+
 // The four probes one snapshot is built from, each over the namespace the session is pointed at.
 //
 // current_schema() rather than Options.Schema: migr.yaml need not name one, and an unset schema
@@ -71,11 +77,12 @@ SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
 SELECT t.relname, c.conname, c.contype::text, c.condeferrable,
        coalesce(f.relname, ''), c.confdeltype::text, c.confupdtype::text,
        coalesce(a.attname, ''), coalesce(fa.attname, ''),
-       coalesce(pg_get_constraintdef(c.oid), '')
+       coalesce(pg_get_constraintdef(c.oid), ''), coalesce(` + includedColumns + `, '')
   FROM pg_constraint c
   JOIN pg_class t ON t.oid = c.conrelid
   JOIN pg_namespace n ON n.oid = t.relnamespace
   LEFT JOIN pg_class f ON f.oid = c.confrelid
+  LEFT JOIN pg_index x ON x.indexrelid = c.conindid AND c.contype IN ('p', 'u')
   LEFT JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord) ON true
   LEFT JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
   LEFT JOIN pg_attribute fa ON fa.attrelid = c.confrelid AND fa.attnum = c.confkey[k.ord]
@@ -89,7 +96,7 @@ SELECT t.relname, i.relname, x.indisunique,
        CASE WHEN x.indkey[s] = 0 THEN pg_get_indexdef(x.indexrelid, (s + 1)::int, true) ELSE '' END,
        (x.indoption[s] & 1) = 1, NOT x.indisvalid,
        am.amname, (x.indoption[s] & 2) = 2,
-       coalesce(oc.opcname, ''), coalesce(ic.collname, ''), x.indnullsnotdistinct
+       coalesce(oc.opcname, ''), coalesce(ic.collname, ''), x.indnullsnotdistinct, ` + includedColumns + `
   FROM pg_index x
   JOIN pg_class i ON i.oid = x.indexrelid
   JOIN pg_class t ON t.oid = x.indrelid
@@ -100,6 +107,7 @@ SELECT t.relname, i.relname, x.indisunique,
   LEFT JOIN pg_opclass oc ON oc.oid = x.indclass[s] AND NOT oc.opcdefault
   LEFT JOIN pg_collation ic ON ic.oid = x.indcollation[s] AND ic.collname <> 'default'
  WHERE n.nspname = current_schema() AND t.relname NOT IN ($1, $2, $3, $4, $5, $6, $7, $8)
+   AND s < x.indnkeyatts
    AND NOT EXISTS (SELECT 1 FROM pg_constraint o
                     WHERE o.conindid = x.indexrelid AND o.conrelid = x.indrelid
                       AND o.contype IN ('p', 'u', 'x'))

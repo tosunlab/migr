@@ -169,6 +169,18 @@ and names the `ALTER EXTENSION … UPDATE` you run yourself, so a version jump i
   reads), behind readers and ahead of writers, until it reports the dependency or its lock wait times
   out and the engine retries.
 
+## What the catalog can't say
+
+An index, unique constraint or primary key with a shape no operation carries reads back with its key
+and a marker. `migr diff` then never drops or rebuilds it as something it isn't: an identical one on
+both sides is no change, and any other change to it is refused with the marker's reason. The shapes:
+
+- `INCLUDE` columns: they never enter the key, so `CREATE INDEX "i" ON "t" ("a") INCLUDE ("b")`
+  reads back as an index on `a`, marked with the columns it includes;
+- an access method other than `btree`, a non-default operator class or collation, a descending
+  column, or NULLs ordered against the default for their direction;
+- `NULLS NOT DISTINCT` on a unique index.
+
 ## What it costs: capabilities and lock impact
 
 *Declared cost* is the driver's verdict for the operation. *Cost as migr runs it* is what a session
