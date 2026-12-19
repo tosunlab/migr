@@ -3,6 +3,10 @@
 // It inserts a user and reads it back, in a loop, until it is stopped, with the SQL the version it
 // was started as uses. Every failed query is counted, and the process exits 1 if there was one, so
 // a walkthrough that changed the schema under a version that could not cope with it fails.
+//
+// A stop ends the loop but never a query: the one in flight runs to its answer, so once the process
+// has exited every write it began is committed or failed, and none can land after the next deploy's
+// migration has run (issue #101), as a rolling deploy's drained instance should behave.
 package main
 
 import (
@@ -73,18 +77,18 @@ func run(version int, pause time.Duration) error {
 		return fmt.Errorf("there is no version %d", version)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	stopped, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	conn, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	conn, err := pgx.Connect(stopped, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		return fmt.Errorf("connecting: %w", err)
 	}
-	defer conn.Close(context.WithoutCancel(ctx))
+	defer conn.Close(context.WithoutCancel(stopped))
 
 	var t tally
 
-	serve(ctx, conn, sql, int64(version+1)*1_000_000_000, pause, &t)
+	serve(stopped, conn, sql, int64(version+1)*1_000_000_000, pause, &t)
 
 	fmt.Printf("app v%d: %d queries, %d failed\n", version, t.queries.Load(), t.failed.Load())
 
@@ -95,13 +99,15 @@ func run(version int, pause time.Duration) error {
 	return nil
 }
 
-// serve writes and reads one user after another, ids counting up from base, until ctx ends.
-func serve(ctx context.Context, conn *pgx.Conn, sql queries, base int64, pause time.Duration, t *tally) {
-	for id := base; ctx.Err() == nil; id++ {
-		once(ctx, conn, sql, id, t)
+// serve writes and reads one user after another, ids counting up from base, until stopped ends, never interrupting a query.
+func serve(stopped context.Context, conn *pgx.Conn, sql queries, base int64, pause time.Duration, t *tally) {
+	work := context.WithoutCancel(stopped)
+
+	for id := base; stopped.Err() == nil; id++ {
+		once(work, conn, sql, id, t)
 
 		select {
-		case <-ctx.Done():
+		case <-stopped.Done():
 		case <-time.After(pause):
 		}
 	}
@@ -111,13 +117,13 @@ func serve(ctx context.Context, conn *pgx.Conn, sql queries, base int64, pause t
 func once(ctx context.Context, conn *pgx.Conn, sql queries, id int64, t *tally) {
 	email := fmt.Sprintf("user%d@example.com", id)
 
-	if !count(ctx, t, exec(ctx, conn, sql.insert, id, fmt.Sprintf("user %d", id), email)) {
+	if !count(t, exec(ctx, conn, sql.insert, id, fmt.Sprintf("user %d", id), email)) {
 		return
 	}
 
 	var got string
 
-	if count(ctx, t, conn.QueryRow(ctx, sql.read, id).Scan(&got)) && got != email {
+	if count(t, conn.QueryRow(ctx, sql.read, id).Scan(&got)) && got != email {
 		t.failed.Add(1)
 		fmt.Fprintf(os.Stderr, "app: user %d reads back %q, want %q\n", id, got, email)
 	}
@@ -130,18 +136,16 @@ func exec(ctx context.Context, conn *pgx.Conn, statement string, args ...any) er
 	return err
 }
 
-// count records one query and reports whether it succeeded, a stop in its middle not being a failure.
-func count(ctx context.Context, t *tally, err error) bool {
+// count records one query and reports whether it succeeded.
+func count(t *tally, err error) bool {
 	t.queries.Add(1)
 
 	if err == nil {
 		return true
 	}
 
-	if ctx.Err() == nil {
-		t.failed.Add(1)
-		fmt.Fprintf(os.Stderr, "app: %v\n", err)
-	}
+	t.failed.Add(1)
+	fmt.Fprintf(os.Stderr, "app: %v\n", err)
 
 	return false
 }
