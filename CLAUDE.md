@@ -160,7 +160,7 @@ make test-conformance    # tag conformance; needs Node
 make test-zerodowntime   # tag zerodowntime; every operation under load (slow; ZD_* vars narrow it)
 make test-examples       # runs examples/ end to end
 make golden-update       # regenerate goldens + generated lock tables; read the diff
-make docs                # build the docs site; dead links fail
+make docs                # build the docs site; dead links and dead #anchors fail (GitHub-style slugs)
 make tools fmt vet tidy clean release-check release-snapshot
 ```
 

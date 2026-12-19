@@ -1,7 +1,10 @@
 // The documentation site (M14-T5): VitePress over docs/ as it stands, so the specification
 // tests and the generated lock tables keep reading the files the site publishes.
+import fs from "node:fs";
 import path from "node:path";
-import { defineConfig } from "vitepress";
+import { createMarkdownRenderer, defineConfig, type SiteConfig } from "vitepress";
+import { assertAnchors, headingIds, type Outside } from "./anchors.ts";
+import { slugify } from "./slug.ts";
 
 const repository = "https://github.com/tosunlab/migr";
 
@@ -20,6 +23,27 @@ function outbound(href: string, page: string): string | undefined {
   return `${repository}/blob/main/${resolved}${hash ? `#${hash}` : ""}`;
 }
 
+// repositoryFiles answers the heading ids of a Markdown file outside docs/ that a page links to on
+// GitHub, rendering it with the site's own slugs, which are GitHub's.
+async function repositoryFiles(site: SiteConfig): Promise<Outside> {
+  const md = await createMarkdownRenderer(site.srcDir, site.markdown, site.site.base, site.logger);
+  const prefix = `${repository}/blob/main/`;
+  const rendered = new Map<string, Set<string>>();
+  return (url) => {
+    const href = url.origin + url.pathname;
+    if (!href.startsWith(prefix) || !href.endsWith(".md")) {
+      return undefined;
+    }
+
+    const file = path.join(site.srcDir, "..", decodeURIComponent(href.slice(prefix.length)));
+    if (!rendered.has(file)) {
+      rendered.set(file, fs.existsSync(file) ? headingIds(md.render(fs.readFileSync(file, "utf8"))) : new Set());
+    }
+
+    return rendered.get(file);
+  };
+}
+
 // literal reports HTML these pages mean as text: a placeholder such as <version> in prose, which Vue
 // would otherwise read as an element never closed. Comments, the lock tables' markers, stay HTML.
 function literal(html: string): boolean {
@@ -33,7 +57,11 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: false,
   srcExclude: ["**/node_modules/**"],
+  async buildEnd(site) {
+    assertAnchors(site.outDir, site.site.base, await repositoryFiles(site));
+  },
   markdown: {
+    anchor: { slugify },
     config(md) {
       const code = md.renderer.rules.code_inline!;
       md.renderer.rules.code_inline = (tokens, i, options, env, self) =>

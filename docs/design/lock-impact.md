@@ -63,7 +63,7 @@ from a newer peer — outranks even a declared `unknown` and satisfies no ceilin
 said `unknown` made a statement and earns the opt-out, a bug earns nothing.
 
 See the generated per-engine cost tables in
-[zero-downtime §2](../zero-downtime.md#_2-what-each-operation-costs); a test fails when a table and a
+[zero-downtime §2](../zero-downtime.md#2-what-each-operation-costs); a test fails when a table and a
 driver's declaration disagree, so what you read there is the verdict `migr plan` prints.
 
 ## A verdict is a safe upper bound
@@ -173,7 +173,7 @@ declared statement and is judged there.
 `safety.max_lock_impact` is the ceiling. A step whose `Lock()` exceeds it is refused by `migr plan`
 and `migr validate --require-safe` with exit code **5** (see the
 [exit-code matrix](../zero-downtime.md#exit-codes-a-pipeline-should-branch-on) and the gating guide at
-[zero-downtime §7](../zero-downtime.md#_7-gating-ci-on-lock-cost)). The comparison refuses when it
+[zero-downtime §7](../zero-downtime.md#7-gating-ci-on-lock-cost)). The comparison refuses when it
 cannot tell: a verdict is within a ceiling only when the ceiling is a recognized value and the
 verdict's severity is at most the ceiling's.
 

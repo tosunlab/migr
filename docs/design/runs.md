@@ -224,7 +224,7 @@ rollback and a resume are never held. On an engine whose DDL commits as it goes,
 swap carries a note that the swap is two commits — read from `TransactionalDDL`, never from a
 driver's name. See [internal/engine/gate.go](../../internal/engine/gate.go). The operator-facing view
 of this sequence is in
-[the zero-downtime guide](../zero-downtime.md#_6-changing-a-column-across-deploys).
+[the zero-downtime guide](../zero-downtime.md#6-changing-a-column-across-deploys).
 
 ## Planning reads no clock
 
@@ -237,7 +237,7 @@ duration excludes the commit; a clock that steps backward is clamped to zero rat
 migration that worked. The same discipline supplies the retry jitter as an injected function. The one
 place the run asks a migration what it does — `Emit` — carries a `Mode`, so a preview and the run it
 describes walk the same pipeline and differ only in whether `host.db.exec` is recorded or executed
-(see [the protocol's plan mode](../protocol.md#_6-plan-mode)).
+(see [the protocol's plan mode](../protocol.md#6-plan-mode)).
 
 ## Where it lives
 

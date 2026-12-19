@@ -288,7 +288,7 @@ builder also carries `.was_null()`, `.was_default(...)`, `.rename_to(...)`, `.de
 `.through(fn)` for a rename or a value conversion. A module that assigns `migration` defines none of
 the `up`/`down`/`irreversible` names, and one that defines them assigns no `migration`; either mix is
 refused when the module loads. The
-[zero-downtime guide](../zero-downtime.md#_6-changing-a-column-across-deploys) explains the sequence
+[zero-downtime guide](../zero-downtime.md#6-changing-a-column-across-deploys) explains the sequence
 and `--release`.
 
 ## Large tables

@@ -5,7 +5,7 @@ empty copy with the change already applied, keeps that copy current from the ser
 replication log, and swaps it in under a brief lock once an operator confirms. It covers why the
 feed is the replication log and never a trigger, what each recorded stage means, how the copy and
 the captured changes commute, and how a killed run resumes. The operator-facing guide to the same
-feature is the [zero-downtime guide, section 4](../zero-downtime.md#_4-shadow-table-migrations); this
+feature is the [zero-downtime guide, section 4](../zero-downtime.md#4-shadow-table-migrations); this
 page is the reasoning under it.
 
 ## Why the replication log, not triggers
@@ -142,7 +142,7 @@ one irreversible moment, so it happens when a person says so.
 The hold records its lag at least every `ShadowHeartbeat` (5 s), so a reader can tell a held copy
 from an abandoned one: a reading older than that is reported as *no run is holding it*. The exact
 exit codes and operator commands are in the
-[zero-downtime guide, section 5](../zero-downtime.md#_5-the-cutover).
+[zero-downtime guide, section 5](../zero-downtime.md#5-the-cutover).
 
 ## The cutover
 
@@ -184,7 +184,7 @@ one existing keyed table. After the table's key is read and before the stream op
 `Shadower.Admits` is asked whether it can carry that specific table, so a table the engine cannot
 carry is refused with nothing created. The precise refusal matrices — server settings, table shapes,
 and which operations a shadow carries — are in the
-[zero-downtime guide, section 4](../zero-downtime.md#_4-shadow-table-migrations).
+[zero-downtime guide, section 4](../zero-downtime.md#4-shadow-table-migrations).
 
 | Engine | Feed | Resource it keeps | Notable refusals |
 |---|---|---|---|
@@ -231,5 +231,5 @@ its stream and drops its copy by the recorded names, so it never leaves a slot r
   [internal/driver/mysql/doc.go](../../internal/driver/mysql/doc.go),
   [internal/driver/sqlite/doc.go](../../internal/driver/sqlite/doc.go) — each engine's capture,
   shadow and cutover (or its refusal).
-- Operator guide: [zero-downtime, sections 4–5](../zero-downtime.md#_4-shadow-table-migrations).
+- Operator guide: [zero-downtime, sections 4–5](../zero-downtime.md#4-shadow-table-migrations).
   Related design pages: [the driver contract](./drivers.md), [the run model](./runs.md).
