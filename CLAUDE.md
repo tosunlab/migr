@@ -58,6 +58,7 @@ internal/
   notify/ metrics/   webhooks (hold, cutover, failure) and the Prometheus endpoint a long run serves
   visual/            migr graph renderings (text, Mermaid, DOT)
   lint/              go/ast checks: comment rules, optional-interface assertions (use driver.As)
+  selfexec/          the environment a test binary gives a copy of itself it runs as a child
   driver/            Driver/Conn contracts, registry, driver.As, drivertest (golden harness)
     postgres/ mysql/ sqlite/
     wire/ serve/     plugin protocol codec and the plugin-side server (copied into sdk/driver)

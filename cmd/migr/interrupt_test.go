@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"testing"
 	"time"
+
+	"github.com/tosunlab/migr/internal/selfexec"
 )
 
 // asWedged is the variable that makes this test binary a command whose cleanup ignores the interrupt.
@@ -47,7 +49,7 @@ func line(t *testing.T, lines *bufio.Scanner, want string) {
 
 func TestASecondInterruptEndsACommandWedgedInItsCleanup(t *testing.T) {
 	cmd := exec.Command(os.Args[0])
-	cmd.Env = append(os.Environ(), asWedged+"=1")
+	cmd.Env = selfexec.Environ(asWedged + "=1")
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

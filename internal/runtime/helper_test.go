@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/tosunlab/migr/internal/runtime/protocol"
+
+	"github.com/tosunlab/migr/internal/selfexec"
 )
 
 // scriptVar names the environment variable a re-executed test binary reads its script out of.
@@ -145,7 +147,7 @@ func forever() {
 // fork leaves a grandchild in this process group with nothing but a signal able to end it.
 func (f *fake) fork() {
 	child := exec.Command(os.Args[0])
-	child.Env = append(os.Environ(), scriptVar+"="+actOrphan)
+	child.Env = selfexec.Environ(scriptVar + "=" + actOrphan)
 	child.Stdin = nil
 
 	if err := child.Start(); err != nil {
@@ -387,7 +389,7 @@ func (r *fakeRuntime) Command(_ context.Context, p Project) (Command, error) {
 	return Command{
 		Path: path,
 		Args: []string{"-test.run=TestMain"},
-		Env:  append(os.Environ(), scriptVar+"="+r.act),
+		Env:  selfexec.Environ(scriptVar + "=" + r.act),
 		Dir:  p.Root,
 	}, nil
 }
