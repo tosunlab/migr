@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -62,13 +63,18 @@ SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
        coalesce(pg_get_expr(d.adbin, d.adrelid), ''), a.attgenerated::text, a.attidentity::text,
        coalesce(co.collname, ''), coalesce(col_description(a.attrelid, a.attnum), ''),
        CASE WHEN tp.typtype = 'e' THEN (SELECT array_agg(e.enumlabel ORDER BY e.enumsortorder)
-            FROM pg_enum e WHERE e.enumtypid = a.atttypid) END
+            FROM pg_enum e WHERE e.enumtypid = a.atttypid) END,
+       iseq.seqstart, iseq.seqincrement, iseq.seqmin, iseq.seqmax, iseq.seqcache, iseq.seqcycle
   FROM pg_attribute a
   JOIN pg_class c ON c.oid = a.attrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   JOIN pg_type tp ON tp.oid = a.atttypid
   LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
   LEFT JOIN pg_collation co ON co.oid = a.attcollation AND co.collname <> 'default'
+  LEFT JOIN pg_depend idep ON idep.classid = 'pg_class'::regclass AND idep.deptype = 'i'
+        AND idep.refclassid = 'pg_class'::regclass AND idep.refobjid = a.attrelid
+        AND idep.refobjsubid = a.attnum
+  LEFT JOIN pg_sequence iseq ON iseq.seqrelid = idep.objid
  WHERE n.nspname = current_schema() AND a.attnum > 0 AND NOT a.attisdropped
    AND c.relkind IN ('r', 'p') AND c.relname NOT IN ($1, $2, $3, $4, $5, $6, $7, $8)
  ORDER BY c.relname, a.attnum`
@@ -386,15 +392,17 @@ func (c *pgConn) readColumns(ctx context.Context) (map[string][]schema.Column, e
 			table, name, native, recorded, generated, identity, collation, comment string
 			notNull                                                                bool
 			enumLabels                                                             []string
+			seq                                                                    identitySequence
 		)
 
 		if err := rows.Scan(&table, &name, &native, &notNull, &recorded, &generated, &identity,
-			&collation, &comment, &enumLabels); err != nil {
+			&collation, &comment, &enumLabels, &seq.start, &seq.increment, &seq.min, &seq.max,
+			&seq.cache, &seq.cycle); err != nil {
 			return nil, c.failedProbe("the columns", err)
 		}
 
 		column, err := columnOf(name, native, recorded, generated, identity, collation, !notNull,
-			enumLabels)
+			enumLabels, seq)
 		if err != nil {
 			return nil, err
 		}
@@ -406,9 +414,15 @@ func (c *pgConn) readColumns(ctx context.Context) (map[string][]schema.Column, e
 	return held, c.finished(rows, "the columns")
 }
 
+// identitySequence is the options of the sequence an identity column owns, each nil for a column that owns none.
+type identitySequence struct {
+	start, increment, min, max, cache *int64
+	cycle                             *bool
+}
+
 // columnOf reads one catalog row back as a column, marking what no operation can express.
 func columnOf(name, native, recorded, generated, identity, collation string,
-	nullable bool, enumLabels []string,
+	nullable bool, enumLabels []string, seq identitySequence,
 ) (schema.Column, error) {
 	typed, enumFinding, err := columnTypeOf(native, enumLabels)
 	if err != nil {
@@ -419,15 +433,96 @@ func columnOf(name, native, recorded, generated, identity, collation string,
 
 	if generated == generatedStored {
 		column.Generated = &schema.Generated{Expression: recorded, Stored: true}
-		column.Beyond = marked(appendFinding(columnFindings("", generated, identity, collation), enumFinding))
+		column.Beyond = marked(appendFinding(columnFindings("", generated, collation), enumFinding))
 
 		return column, nil
 	}
 
+	column.Identity = identityOf(identity)
 	column.Default = columnDefault(recorded)
-	column.Beyond = marked(appendFinding(columnFindings(recorded, generated, identity, collation), enumFinding))
+
+	logical, _ := typed.Logical()
+	findings := appendFinding(columnFindings(recorded, generated, collation), enumFinding)
+	findings = appendFinding(findings, identitySequenceFinding(logical.Kind(), seq))
+	column.Beyond = marked(findings)
 
 	return column, nil
+}
+
+// identitySequenceFinding reports an identity whose owned sequence carries options no GENERATED ... AS IDENTITY would create by default.
+func identitySequenceFinding(kind schema.Kind, seq identitySequence) string {
+	if seq.start == nil {
+		return ""
+	}
+
+	differences := nonDefaultSequenceOptions(kind, seq)
+	if len(differences) == 0 {
+		return ""
+	}
+
+	return "its identity counts with non-default sequence options (" + strings.Join(differences, ", ") +
+		"), which no operation can carry"
+}
+
+// nonDefaultSequenceOptions names each sequence option of an identity that differs from what a default identity creates for its integer width.
+func nonDefaultSequenceOptions(kind schema.Kind, seq identitySequence) []string {
+	var differences []string
+
+	if *seq.start != 1 {
+		differences = append(differences, "start "+strconv.FormatInt(*seq.start, 10))
+	}
+
+	if *seq.increment != 1 {
+		differences = append(differences, "increment "+strconv.FormatInt(*seq.increment, 10))
+	}
+
+	if *seq.min != 1 {
+		differences = append(differences, "minimum "+strconv.FormatInt(*seq.min, 10))
+	}
+
+	if *seq.max != identityMax(kind) {
+		differences = append(differences, "maximum "+strconv.FormatInt(*seq.max, 10))
+	}
+
+	if *seq.cache != 1 {
+		differences = append(differences, "cache "+strconv.FormatInt(*seq.cache, 10))
+	}
+
+	if *seq.cycle {
+		differences = append(differences, "cycle")
+	}
+
+	return differences
+}
+
+// identityMax is the maximum a default identity sequence counts to, the top of the column's integer width.
+func identityMax(kind schema.Kind) int64 {
+	switch kind {
+	case schema.KindInt16:
+		return math.MaxInt16
+	case schema.KindInt32:
+		return math.MaxInt32
+	default:
+		return math.MaxInt64
+	}
+}
+
+// The attidentity PostgreSQL records for a column that numbers itself, by default or always, empty otherwise.
+const (
+	attidentityByDefault = "d"
+	attidentityAlways    = "a"
+)
+
+// identityOf reads a column's attidentity back as how it numbers itself, empty where it does not.
+func identityOf(attidentity string) schema.Identity {
+	switch attidentity {
+	case attidentityByDefault:
+		return schema.IdentityByDefault
+	case attidentityAlways:
+		return schema.IdentityAlways
+	default:
+		return ""
+	}
 }
 
 // columnTypeOf reads a column's type back, an enum from its labels and everything else from its spelling.
@@ -464,17 +559,12 @@ func appendFinding(findings []string, finding string) []string {
 const generatedStored = "s"
 
 // columnFindings lists what one column carries that no operation can express.
-func columnFindings(recorded, generated, identity, collation string) []string {
+func columnFindings(recorded, generated, collation string) []string {
 	var findings []string
 
 	if strings.TrimSpace(generated) != "" && generated != generatedStored {
 		findings = append(findings, "PostgreSQL records it as a generated column, which no "+
 			"operation can create -- the catalog reports it as an ordinary column with a default")
-	}
-
-	if strings.TrimSpace(identity) != "" {
-		findings = append(findings, "PostgreSQL records it as an identity column, which no "+
-			"operation can create")
 	}
 
 	if collation != "" {

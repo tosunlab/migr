@@ -410,6 +410,16 @@ class ColumnChange(_Change):
         self._column.generated = Generated(expression=expression, storage="virtual")
         return self
 
+    def identity(self) -> "ColumnChange":
+        """Numbers the column from a counter, keeping a value an insert gives and assigning one it omits."""
+        self._column.identity = "by_default"
+        return self
+
+    def identity_always(self) -> "ColumnChange":
+        """Numbers the column from a counter and refuses a value an insert gives, which PostgreSQL alone enforces."""
+        self._column.identity = "always"
+        return self
+
 
 class AlterChange(_Change):
     """AlterChange is a change to an existing column, and what it may record about the prior state."""
@@ -552,6 +562,16 @@ class NewColumn(NewTable):
     def generated_virtual(self, expression: str) -> "NewColumn":
         """Computes the column from engine SQL on every read and keeps nothing."""
         self._column.generated = Generated(expression=expression, storage="virtual")
+        return self
+
+    def identity(self) -> "NewColumn":
+        """Numbers the column from a counter, keeping a value an insert gives and assigning one it omits."""
+        self._column.identity = "by_default"
+        return self
+
+    def identity_always(self) -> "NewColumn":
+        """Numbers the column from a counter and refuses a value an insert gives, which PostgreSQL alone enforces."""
+        self._column.identity = "always"
         return self
 
 

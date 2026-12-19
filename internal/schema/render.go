@@ -117,6 +117,10 @@ func renderedColumn(column Column) string {
 		rendered += " generated " + storageOf(column.Generated) + " " + quoted(column.Generated.Expression)
 	}
 
+	if column.Identity != "" {
+		rendered += " identity " + string(column.Identity)
+	}
+
 	return commented(rendered, column.Comment)
 }
 

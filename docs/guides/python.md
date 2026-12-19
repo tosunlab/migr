@@ -112,6 +112,28 @@ It takes no default, and no migration can write into it or alter it in place: ch
 dropping it and adding it back. PostgreSQL 16 and 17 have no virtual generated columns, and adding a
 stored one rewrites the table on PostgreSQL, MySQL and SQLite, which its lock verdict says.
 
+## Identity columns
+
+An identity column numbers itself from a counter the database keeps. `.identity()` keeps a value an
+insert gives and assigns one it omits; `.identity_always()` assigns every value and refuses one an
+insert gives. It numbers a `t.int16()`, `t.int32()` or `t.int64()` column only, always holds a value,
+and takes no default:
+
+```python
+from migr import t
+
+
+def up(s):
+    s.create_table("tickets").column("id", t.int64()).identity().column(
+        "title", t.string(255)
+    ).primary_key("id").apply()
+```
+
+Only PostgreSQL accepts `.identity_always()`; MySQL, MariaDB and SQLite refuse it with the reason.
+MySQL and MariaDB need the identity column to lead the primary key, and SQLite needs it to be an int64 that is the
+table's sole primary-key column. Adding an identity column to an existing table works on PostgreSQL
+only.
+
 ## Sequences
 
 A stand-alone sequence is a named counter your application draws numbers from, such as invoice

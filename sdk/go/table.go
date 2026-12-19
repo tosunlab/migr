@@ -305,6 +305,20 @@ func (c *ColumnChange) GeneratedVirtual(expression string) *ColumnChange {
 	return c
 }
 
+// Identity numbers the column from a counter, keeping a value an insert gives and assigning one it omits.
+func (c *ColumnChange) Identity() *ColumnChange {
+	c.column.Identity = IdentityByDefault
+
+	return c
+}
+
+// IdentityAlways numbers the column from a counter and refuses a value an insert gives, which PostgreSQL alone enforces.
+func (c *ColumnChange) IdentityAlways() *ColumnChange {
+	c.column.Identity = IdentityAlways
+
+	return c
+}
+
 // AlterChange is a change to an existing column, and what it may record about the prior state.
 type AlterChange struct {
 	*Table
@@ -482,6 +496,20 @@ func (c *NewColumn) GeneratedStored(expression string) *NewColumn {
 // GeneratedVirtual computes the column from engine SQL on every read and keeps nothing.
 func (c *NewColumn) GeneratedVirtual(expression string) *NewColumn {
 	c.declared().Generated = &Generated{Expression: expression, Storage: StorageVirtual}
+
+	return c
+}
+
+// Identity numbers the column from a counter, keeping a value an insert gives and assigning one it omits.
+func (c *NewColumn) Identity() *NewColumn {
+	c.declared().Identity = IdentityByDefault
+
+	return c
+}
+
+// IdentityAlways numbers the column from a counter and refuses a value an insert gives, which PostgreSQL alone enforces.
+func (c *NewColumn) IdentityAlways() *NewColumn {
+	c.declared().Identity = IdentityAlways
 
 	return c
 }

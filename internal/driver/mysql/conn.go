@@ -27,6 +27,9 @@ const (
 // errLockWaitTimeout is ER_LOCK_WAIT_TIMEOUT, which both a metadata-lock and a row-lock wait end in.
 const errLockWaitTimeout = 1205
 
+// errWrongAutoKey is ER_WRONG_AUTO_KEY, the one auto column left without a key -- most often a dropped primary key.
+const errWrongAutoKey = 1075
+
 // mysqlConn is one pinned MySQL session, never a pool: the migration lock belongs to a connection.
 type mysqlConn struct {
 	// db is the pool this session drew its one connection from, and closes at the end.
@@ -103,6 +106,13 @@ func explainExec(err error) error {
 			"characters. A v1 operation names the key's columns and not their widths, so this driver "+
 			"cannot add up the bytes before the statement runs", maxKeyBytes, bytesPerCharacter,
 			characterSet, maxKeyBytes/bytesPerCharacter)}
+	case hasNumber(err, errWrongAutoKey):
+		return &IndexKeyError{Number: errWrongAutoKey, Err: err, Detail: "InnoDB keeps an " +
+			"AUTO_INCREMENT column only while it leads a key, so dropping the key that leads it (often " +
+			"the primary key) leaves it unkeyed and the server refuses: whether a key leads the counter " +
+			"is a fact of the table, not of the operation, so this driver cannot refuse it before the " +
+			"statement runs. In an earlier migration add an index that leads the column (a raw " +
+			"operation), or drop AUTO_INCREMENT from it first, then drop the key"}
 	default:
 		return err
 	}

@@ -140,3 +140,13 @@ func TestANotNullGeneratedColumnIsNotTold(t *testing.T) {
 		t.Log("The engine fills every row from the expression, and the advice to add a default is one validation refuses.")
 	}
 }
+
+func TestANotNullIdentityColumnIsNotTold(t *testing.T) {
+	numbered := column(t, "number", "int64")
+	numbered.Identity = ir.IdentityByDefault
+
+	if found := judging(t, NotNullWithoutDefault, upOf(ir.AddColumn{Table: "users", Column: numbered})); len(found) != 0 {
+		t.Errorf("a NOT NULL identity column was reported: %v", found)
+		t.Log("The engine numbers every row it holds, and the advice to add a default is one validation refuses.")
+	}
+}

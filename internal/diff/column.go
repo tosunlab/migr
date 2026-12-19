@@ -36,6 +36,26 @@ func generatedChange(before, after schema.Column) string {
 		"migration of its own"
 }
 
+// identityChange reports a column starting, stopping or changing how it numbers itself, which no operation makes.
+func identityChange(before, after schema.Column) string {
+	if before.Identity == after.Identity {
+		return ""
+	}
+
+	return fmt.Sprintf("it goes from %s to %s, and no operation adds, removes or changes an identity "+
+		"on a column that exists: write that as a raw operation for this engine, in a migration of its own",
+		describeIdentity(before.Identity), describeIdentity(after.Identity))
+}
+
+// describeIdentity names how a column numbers itself, or that it does not.
+func describeIdentity(identity schema.Identity) string {
+	if identity == "" {
+		return "no identity"
+	}
+
+	return "identity " + string(identity)
+}
+
 // alterColumn emits what one matched column differs by, and refuses the attributes it cannot answer.
 func (d *differ) alterColumn(table string, before, after schema.Column) {
 	subject := qualified(table, after.Name)
@@ -46,10 +66,12 @@ func (d *differ) alterColumn(table string, before, after schema.Column) {
 		return
 	}
 
-	if problem := generatedChange(before, after); problem != "" {
-		d.refuse(ir.KindAlterColumn, subject, problem)
+	for _, problem := range []string{generatedChange(before, after), identityChange(before, after)} {
+		if problem != "" {
+			d.refuse(ir.KindAlterColumn, subject, problem)
 
-		return
+			return
+		}
 	}
 
 	op := ir.AlterColumn{Table: table, Column: after.Name, From: &ir.ColumnState{}}

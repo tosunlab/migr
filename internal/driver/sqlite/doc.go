@@ -292,6 +292,24 @@
 // A retype also rewrites the column's own label check, the one labelCheck renders, since that check
 // is what an enum is here: it is dropped from an enum and added to one, and every other check stays.
 //
+// The column text survives byte for byte, but the counter an AUTOINCREMENT column keeps does not: it
+// lives in sqlite_sequence keyed by table name, and the copy back -- an insert of the surviving rows
+// -- leaves it at their maximum, below the high-water mark the deleted rows had pushed it to. So a
+// rebuild reads the mark before it drops the table and sets sqlite_sequence back to it afterwards,
+// which is what AUTOINCREMENT promises: no id it ever handed out is handed out again. A plain RENAME
+// needs none of this, since SQLite moves the sqlite_sequence row to the new name itself.
+//
+// # An identity is the rowid alias, read both ways
+//
+// An identity by_default column is declared INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL and nothing
+// else: that is the one shape SQLite numbers for itself and never reuses. So the compiler allows an
+// identity only when it is the table's sole primary-key column and of type int64, renders it inline
+// with no separate PRIMARY KEY clause, and refuses everything else -- an always identity (a rowid
+// keeps any value an insert gives, so always cannot be enforced), an identity that is not the whole
+// key, a narrower integer, and an identity added to a table that exists (ALTER TABLE adds no key
+// column). Read back, a column whose definition declares AUTOINCREMENT is an identity by_default
+// rather than a finding; a plain INTEGER PRIMARY KEY stays an ordinary int64 key.
+//
 // A rebuild refuses rather than guessing when the table is not there, when its definition cannot be
 // split, when the operation names a constraint or column the definition does not carry, when
 // add_primary_key meets a table that already declares one, and when the shadow name is taken.

@@ -139,10 +139,21 @@ func compileRenameTable(op ir.RenameTable) ([]driver.Statement, error) {
 	return one(alterTable(op.From) + "RENAME TO " + quote(op.To)), nil
 }
 
+// addedIdentityReason refuses an added identity column, which MySQL cannot key in an ADD COLUMN (error 1075).
+const addedIdentityReason = "column %q is added as an identity, which MySQL spells AUTO_INCREMENT and " +
+	"refuses (error 1075) unless the column is defined as a key in the same statement -- and ADD " +
+	"COLUMN names no key. Create the table with the identity column leading its primary key, or add " +
+	"the plain column, add an index that leads it, then set AUTO_INCREMENT with a raw operation: " +
+	"migr diff will not add an identity to an existing column, so no non-raw operation does that step"
+
 // compileAddColumn renders a column added to a table that already exists.
 func compileAddColumn(op ir.AddColumn) ([]driver.Statement, error) {
 	if problem := checkIdentifier("table", op.Table); problem != "" {
 		return nil, refuse(op, problem)
+	}
+
+	if op.Column.Identity != "" {
+		return nil, refuse(op, fmt.Sprintf(addedIdentityReason, op.Column.Name))
 	}
 
 	if problem := checkColumn(op.Column); problem != "" {

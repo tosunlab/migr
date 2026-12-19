@@ -1,0 +1,1 @@
+-- migr:unsupported create_table: SQLite cannot enforce an always identity: a rowid with AUTOINCREMENT keeps any value an insert gives and refuses none, so a column declared to assign every value would silently accept one the migration says it must generate. PostgreSQL alone enforces always -- here declare the identity by_default, or generate the value yourself

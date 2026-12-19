@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/tosunlab/migr/internal/driver"
@@ -97,8 +98,22 @@ func rebuild(table string, found existing, changed tableDefinition) []driver.Sta
 	statements = append(statements, copyRows(table, shadow, columns),
 		"DROP TABLE "+quote(shadow)+terminator)
 	statements = append(statements, found.triggers...)
+	statements = append(statements, carrySequence(table, found)...)
 
 	return compiled(statements)
+}
+
+// carrySequence restores the AUTOINCREMENT counter the copy would otherwise lower, so a rebuild reuses no id (see doc.go).
+func carrySequence(table string, found existing) []string {
+	if !found.numbered {
+		return nil
+	}
+
+	return []string{
+		"DELETE FROM sqlite_sequence WHERE name = " + quoteLiteral(table) + terminator,
+		"INSERT INTO sqlite_sequence (name, seq) VALUES (" + quoteLiteral(table) + ", " +
+			strconv.FormatInt(found.sequence, 10) + ")" + terminator,
+	}
 }
 
 // hold copies the rows into a table of the same columns and no constraints, which no foreign key names and no drop cascades into.

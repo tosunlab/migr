@@ -63,6 +63,11 @@
 // GeneratedStored or GeneratedVirtual, which take the engine SQL and state the storage the IR
 // requires. A generated column computes its value, so combining either with Default fails at Apply.
 //
+// A column being defined is numbered by Identity (keeps a value an insert gives, assigns one it
+// omits) or IdentityAlways (assigns every value; PostgreSQL alone enforces the refusal). An identity
+// numbers an integer column only, always holds a value, and takes no default, so a nullable, non-
+// integer, defaulted or generated identity fails at Apply.
+//
 // The structs the builder produces are exported and can be constructed by hand, and
 // Schema.Apply takes them directly. The builder is sugar over that, never a second path:
 // a chain and the operation written out emit the same bytes.

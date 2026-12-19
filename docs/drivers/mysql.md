@@ -41,6 +41,39 @@ the driver reads the column as it stands and restates everything else. It refuse
 where a redefinition would silently lose something. `alter_column` that only drops a default compiles
 without reading the table.
 
+## Identity columns
+
+A column with `identity: by_default` is an `AUTO_INCREMENT` column: the server numbers each row whose
+insert gives no value, and keeps a value an insert does give. Neither MySQL nor MariaDB enforces an
+`always` identity — each keeps whatever value an insert hands the column — so `identity: always` is
+refused with a reason. Declare it `by_default`, or enforce it in the application. An `AUTO_INCREMENT`
+column reads back as `identity: by_default`; the table-level counter is not part of the snapshot.
+
+InnoDB numbers one `AUTO_INCREMENT` column per table and it must lead a key. So `create_table` accepts
+one identity column, which must be the first column of the primary key; a second identity, or one that
+does not lead the key, is refused with the server's own error 1075. `add_column` names no key in the
+same statement, so it refuses an identity column outright (also 1075): create the table with the column
+keyed, or add the plain column, add an index that leads it, then set `AUTO_INCREMENT` with a `raw`
+operation — `migr diff` never adds an identity to an existing column, so no other operation does that step.
+
+`alter_column` keeps the counter across a change between integer types — the redefinition restates
+`AUTO_INCREMENT`, so the table's next value survives the rewrite (`int` to `bigint` is a `COPY`,
+`table_rewrite`, measured on both servers). A change to a non-integer type, one making the column
+nullable, or one giving it a default is refused, since none of those can carry the counter.
+
+`drop_primary_key` runs directly. MySQL refuses (error 1075) to drop the key that leads an
+`AUTO_INCREMENT` column with no other index to lead it — whether a key does is a fact of the table
+that only the server settles — so the driver surfaces that failure with the column's name and what to
+do (add an index leading the column, as a `raw` operation in an earlier migration, or drop the counter
+first). A key the counter does not depend on is dropped as before.
+
+A migration performed through a shadow table carries the table's `AUTO_INCREMENT` value to the shadow
+before cutover, so no id is handed out twice.
+
+A `float`, `double` or `decimal` column MySQL also numbers has no identity the IR can carry (an
+identity numbers an `int16`, `int32` or `int64`), so it reads back marked unrepresentable rather than
+as an identity `migr diff` could not rebuild.
+
 ## Costs that depend on the table
 
 Which algorithm a server picks can depend on the table itself. A `COMPRESSED` or `FULLTEXT`-indexed
@@ -141,6 +174,8 @@ As compose runs it, with the binary log on.
 | Operation | Support | Declared cost | Cost as migr runs it | Zero-downtime |
 |---|---|---|---|---|
 | create_table | native | `lock_free` | `lock_free` | yes |
+| create_table, identity | native | `lock_free` | `lock_free` | yes |
+| create_table, identity always | unsupported | — | — | — |
 | drop_table | native | `long_exclusive` | `long_exclusive` | **no** |
 | rename_table | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, nullable, no default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
@@ -148,6 +183,7 @@ As compose runs it, with the binary log on.
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
+| add_column, identity added | unsupported | — | — | — |
 | add_column, enum | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and has fewer than 64 instant row versions -- which only a session holding PROCESS can read, so without it this stays a rewrite, and the column is in no index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -191,7 +227,9 @@ As compose runs it, with the binary log on.
 
 Refused on this server:
 
+- **create_table, identity always**: identity column "id" is declared ALWAYS, which refuses an insert that gives its own value -- a promise only PostgreSQL enforces. MySQL and MariaDB keep whatever value an insert hands an AUTO_INCREMENT column and have nothing that refuses one, so ALWAYS here would be a guarantee this engine does not make. Declare it BY DEFAULT, or enforce it in the application
 - **add_column, default evaluated per row (uuid)**: column "nickname" is added with a uuid default, which MySQL writes into every existing row and therefore refuses outright with error 1674 while it writes a binary log: the value would differ on a replica. This server has log_bin on. A new table may declare the same default, and so may a later alter_column, so adding the column without one and setting it afterwards is two operations that do work -- or generate the value in the application
+- **add_column, identity added**: column "number" is added as an identity, which MySQL spells AUTO_INCREMENT and refuses (error 1075) unless the column is defined as a key in the same statement -- and ADD COLUMN names no key. Create the table with the identity column leading its primary key, or add the plain column, add an index that leads it, then set AUTO_INCREMENT with a raw operation: migr diff will not add an identity to an existing column, so no non-raw operation does that step
 - **add_index, partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
 - **add_index, unique partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
 - **create_sequence**: MySQL has no stand-alone sequence: AUTO_INCREMENT counts one column of one table and there is no CREATE SEQUENCE. MariaDB 11.4 has them and this server is MySQL. Use an AUTO_INCREMENT column, or a one-row table whose value a migration advances
@@ -212,6 +250,8 @@ As compose runs it, with the binary log off.
 | Operation | Support | Declared cost | Cost as migr runs it | Zero-downtime |
 |---|---|---|---|---|
 | create_table | native | `lock_free` | `lock_free` | yes |
+| create_table, identity | native | `lock_free` | `lock_free` | yes |
+| create_table, identity always | unsupported | — | — | — |
 | drop_table | native | `long_exclusive` | `long_exclusive` | **no** |
 | rename_table | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, nullable, no default | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
@@ -219,6 +259,7 @@ As compose runs it, with the binary log off.
 | add_column, default evaluated per row (uuid) | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated stored | native | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index, and is not partitioned -- MariaDB rebuilds every partition for a generated column | `table_rewrite` | where the table allows |
+| add_column, identity added | unsupported | — | — | — |
 | add_column, enum | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | drop_column | native | `table_rewrite`, or `brief_exclusive` where the table is not ROW_FORMAT=COMPRESSED and carries no FULLTEXT index | `table_rewrite` | where the table allows |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -262,6 +303,8 @@ As compose runs it, with the binary log off.
 
 Refused on this server:
 
+- **create_table, identity always**: identity column "id" is declared ALWAYS, which refuses an insert that gives its own value -- a promise only PostgreSQL enforces. MySQL and MariaDB keep whatever value an insert hands an AUTO_INCREMENT column and have nothing that refuses one, so ALWAYS here would be a guarantee this engine does not make. Declare it BY DEFAULT, or enforce it in the application
+- **add_column, identity added**: column "number" is added as an identity, which MySQL spells AUTO_INCREMENT and refuses (error 1075) unless the column is defined as a key in the same statement -- and ADD COLUMN names no key. Create the table with the identity column leading its primary key, or add the plain column, add an index that leads it, then set AUTO_INCREMENT with a raw operation: migr diff will not add an identity to an existing column, so no non-raw operation does that step
 - **add_index, partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted
 - **add_index, expression**: index "idx_users_id_email" keys on an expression, which MySQL builds as a functional key part and MariaDB has no form of: it indexes an expression only through a generated column, a different shape the operation set has no field for
 - **add_index, unique partial**: a partial index covers only the rows a WHERE predicate matches, which PostgreSQL and SQLite have and neither MySQL nor MariaDB does: there is no spelling of it that would not silently index every row instead. Filter in the application, or key a separate table that holds only the rows wanted

@@ -227,7 +227,7 @@ func TestAColumnCarryingSomethingARedefinitionWouldLoseIsRefusedAgainstARealServ
 			column string
 			says   string
 		}{
-			{column: "id", says: "auto_increment"},
+			{column: "id", says: "AUTO_INCREMENT"},
 			{column: "t", says: "on update"},
 			{column: "v", says: "generated column"},
 			{column: "legacy", says: "utf8mb4_general_ci"},
@@ -252,10 +252,11 @@ func TestAColumnCarryingSomethingARedefinitionWouldLoseIsRefusedAgainstARealServ
 			})
 		}
 
-		t.Log("Four real columns, four refusals, and each one still exactly as it was. Every one of")
-		t.Log("these would have been silently dropped by a MODIFY that restated only what the")
-		t.Log("operation named -- the auto-increment on a primary key, the ON UPDATE clause, the")
-		t.Log("generation expression, and a collation the operator chose and migr did not.")
+		t.Log("Four real columns, four refusals, and each one still exactly as it was. The ON UPDATE")
+		t.Log("clause, the generation expression, and a collation the operator chose would each have")
+		t.Log("been silently dropped by a MODIFY that restated only what the operation named. The")
+		t.Log("self-numbering column is refused for a different reason: MySQL requires it NOT NULL, so")
+		t.Log("making it nullable would drop the counter -- a type change between integers keeps it.")
 	})
 }
 

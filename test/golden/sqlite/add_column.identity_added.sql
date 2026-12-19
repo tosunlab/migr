@@ -1,0 +1,1 @@
+-- migr:unsupported add_column: SQLite cannot add an identity column to a table that already exists: a rowid alias with AUTOINCREMENT can only be declared in CREATE TABLE, and ALTER TABLE ADD COLUMN adds no PRIMARY KEY column at all. Create the identity with the table, or rebuild it

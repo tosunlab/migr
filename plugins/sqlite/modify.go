@@ -37,11 +37,39 @@ func modify(table string, d tableDefinition, op ir.Operation) (tableDefinition, 
 	case ir.AddPrimaryKey:
 		return addPrimaryKey(table, d, o)
 	case ir.DropPrimaryKey:
-		return dropItem(table, d, o.Name, "PRIMARY")
+		return dropPrimaryKey(table, d, o)
 	default:
 		return tableDefinition{}, &RebuildError{Table: table, Detail: fmt.Sprintf("this driver has "+
 			"no rebuild for %s, and only the operations it declares emulated reach here", op.Kind())}
 	}
+}
+
+// dropPrimaryKey drops a table-level key, refusing an inline identity whose counter is the rowid the key gives.
+func dropPrimaryKey(table string, d tableDefinition, op ir.DropPrimaryKey) (tableDefinition, error) {
+	if column := inlineIdentityColumn(d.items); column != "" {
+		return tableDefinition{}, &RebuildError{Table: table, Detail: fmt.Sprintf("its primary key "+
+			"is the identity column %q, which SQLite numbers through its rowid: the counter exists "+
+			"only while that column is INTEGER PRIMARY KEY AUTOINCREMENT, so dropping the key would "+
+			"drop the identity. Drop the column, or recreate the table without the identity", column)}
+	}
+
+	return dropItem(table, d, op.Name, "PRIMARY")
+}
+
+// inlineIdentityColumn names the column whose own definition is an AUTOINCREMENT primary key, where there is one.
+func inlineIdentityColumn(items []string) string {
+	for _, item := range items {
+		found, isConstraint := classify(item)
+		if isConstraint {
+			continue
+		}
+
+		if hasKeyword(item, "PRIMARY") && hasKeyword(item, "AUTOINCREMENT") {
+			return found.name
+		}
+	}
+
+	return ""
 }
 
 // addPrimaryKey adds a key, refusing a table that already declares one however it declared it.

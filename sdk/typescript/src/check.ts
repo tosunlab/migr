@@ -10,7 +10,7 @@
 // capability model's, against a real schema.
 
 import type { Action, Column, Default, Generated } from "./column.ts";
-import { ACTIONS, FUNCTIONS, STORAGES } from "./column.ts";
+import { ACTIONS, FUNCTIONS, IDENTITIES, STORAGES } from "./column.ts";
 import type {
   ColumnState,
   ExtensionDef,
@@ -520,7 +520,42 @@ function checkColumn(column: Column): void {
     if (column.generated !== undefined && column.default !== undefined) {
       throw new OperationError("a generated column computes its value, so it takes no default");
     }
+
+    checkIdentity(column);
   });
+}
+
+/** checkIdentity reports an identity that is unknown, or that numbers a column no engine numbers. */
+function checkIdentity(column: Column): void {
+  if (column.identity === undefined) {
+    return;
+  }
+
+  if (!IDENTITIES.includes(column.identity)) {
+    throw new OperationError(
+      `identity ${JSON.stringify(column.identity)} is neither "by_default" nor "always"`,
+    );
+  }
+
+  if (column.type !== "int16" && column.type !== "int32" && column.type !== "int64") {
+    throw new OperationError(
+      `identity numbers an int16, int32 or int64 column, and this one is ${column.type}`,
+    );
+  }
+
+  if (column.nullable === true) {
+    throw new OperationError("an identity column always holds a value, so it cannot be nullable");
+  }
+
+  if (column.default !== undefined) {
+    throw new OperationError(
+      "an identity column takes its value from its counter, so it takes no default",
+    );
+  }
+
+  if (column.generated !== undefined) {
+    throw new OperationError("a column is either generated or an identity, not both");
+  }
 }
 
 /** checkGenerated reports a generated column naming no expression, or an unknown storage. */

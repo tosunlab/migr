@@ -680,7 +680,6 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 			at   string
 			says string
 		}{
-			{"column:id", "identity"},
 			{"column:shouty", "collation"},
 			{"index:idx_desc", "descending order"},
 			{"view:counted", "materialized"},
@@ -706,6 +705,11 @@ func TestEverythingTheOperationSetCannotExpressIsMarkedRatherThanOmitted(t *test
 		if gen := columnIn(t, tableIn(t, snapshot, "beyond"), "gen"); gen.Generated == nil ||
 			!gen.Generated.Stored || gen.Beyond != nil {
 			t.Errorf("a stored generated column is representable now, yet reads back as %+v", gen)
+		}
+
+		if id := columnIn(t, tableIn(t, snapshot, "beyond"), "id"); id.Identity != schema.IdentityAlways ||
+			id.Beyond != nil {
+			t.Errorf("an identity column is representable now, yet reads back as %+v", id)
 		}
 
 		for _, key := range tableIn(t, snapshot, "deferred").ForeignKeys {

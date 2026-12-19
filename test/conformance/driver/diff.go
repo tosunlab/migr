@@ -73,6 +73,7 @@ func (s Diff) Run(t *testing.T) {
 	s.checkOnlyColumnReplaced(t)
 	s.checkIndexShapes(t)
 	s.checkGeneratedColumns(t)
+	s.checkIdentityColumns(t)
 	s.checkEnumColumns(t)
 	s.checkSequences(t)
 	s.checkExtensions(t)
@@ -337,7 +338,7 @@ func (s Diff) read(t *testing.T) schema.Snapshot {
 func (s Diff) clear(ctx context.Context) {
 	for _, table := range []string{
 		s.extra(), s.base().child(), s.moved(), s.tree(), s.keyedTable(), s.soleTable(),
-		s.shapedTable(), s.generatedTable(), s.enumTable(),
+		s.shapedTable(), s.generatedTable(), s.identityTable(), s.enumTable(),
 	} {
 		stmts, err := s.Driver.Compile(ir.DropTable{Table: table})
 		if err != nil {

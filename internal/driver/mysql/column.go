@@ -12,6 +12,8 @@ func columnDefinition(c ir.Column) string {
 		definition += " NOT NULL"
 	}
 
+	definition += autoIncrementClause(c.Identity)
+
 	if c.Generated == nil {
 		if clause := defaultClause(c); clause != "" {
 			definition += " " + clause
@@ -21,6 +23,15 @@ func columnDefinition(c ir.Column) string {
 	definition += commentClause(c.Comment)
 
 	return definition
+}
+
+// autoIncrementClause renders how MySQL numbers an identity column, which it spells AUTO_INCREMENT.
+func autoIncrementClause(identity ir.Identity) string {
+	if identity == ir.IdentityByDefault {
+		return " AUTO_INCREMENT"
+	}
+
+	return ""
 }
 
 // generatedClause renders how a column is computed, and nothing for one that is written.

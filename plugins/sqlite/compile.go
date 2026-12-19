@@ -97,8 +97,16 @@ func compileCreateTable(op ir.CreateTable) ([]driver.Statement, error) {
 		return nil, refuse(op, problem)
 	}
 
+	rowidAlias := soleKeyIdentity(op)
+
 	lines := make([]string, 0, len(op.Columns)+1)
 	for _, column := range op.Columns {
+		if column.Name == rowidAlias {
+			lines = append(lines, indent+identityColumn(column))
+
+			continue
+		}
+
 		if slices.Contains(op.PrimaryKey, column.Name) {
 			column.Nullable = false
 		}
@@ -106,11 +114,31 @@ func compileCreateTable(op ir.CreateTable) ([]driver.Statement, error) {
 		lines = append(lines, indent+columnDefinition(column))
 	}
 
-	if len(op.PrimaryKey) > 0 {
+	if len(op.PrimaryKey) > 0 && rowidAlias == "" {
 		lines = append(lines, indent+"PRIMARY KEY ("+quoteAll(op.PrimaryKey)+")")
 	}
 
 	return one("CREATE TABLE " + quote(op.Table) + " (\n" + strings.Join(lines, ",\n") + "\n)"), nil
+}
+
+// soleKeyIdentity names the identity column that is a create_table's whole primary key, where there is one.
+func soleKeyIdentity(op ir.CreateTable) string {
+	if len(op.PrimaryKey) != 1 {
+		return ""
+	}
+
+	for _, column := range op.Columns {
+		if column.Name == op.PrimaryKey[0] && column.Identity == ir.IdentityByDefault {
+			return column.Name
+		}
+	}
+
+	return ""
+}
+
+// identityColumn renders an identity by_default column as SQLite's rowid alias, whose counter never reuses an id.
+func identityColumn(c ir.Column) string {
+	return quote(c.Name) + " INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL"
 }
 
 // checkCreateTable reports why SQLite cannot create a table as the operation declares it.
@@ -123,6 +151,10 @@ func checkCreateTable(op ir.CreateTable) string {
 		if problem := checkColumn(column); problem != "" {
 			return problem
 		}
+	}
+
+	if problem := checkCreateIdentity(op); problem != "" {
+		return problem
 	}
 
 	return checkColumnNames("primary_key", op.PrimaryKey)
@@ -163,6 +195,10 @@ func compileAddColumn(op ir.AddColumn) ([]driver.Statement, error) {
 
 	if problem := checkColumn(op.Column); problem != "" {
 		return nil, refuse(op, problem)
+	}
+
+	if op.Column.Identity != "" {
+		return nil, refuse(op, identityAddColumn)
 	}
 
 	if storedGenerated(op) {

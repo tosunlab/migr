@@ -128,6 +128,28 @@ It takes no default, and no migration can write into it or alter it in place: ch
 it and adding it back. PostgreSQL 16 and 17 have no virtual generated columns, and adding a stored one
 rewrites the table on PostgreSQL, MySQL and SQLite, which its lock verdict says.
 
+## Identity columns
+
+An identity column numbers itself from a counter the database keeps. `Identity()` keeps a value an
+insert gives and assigns one it omits; `IdentityAlways()` assigns every value and refuses one an
+insert gives. It numbers an `Int16`, `Int32` or `Int64` column only, always holds a value, and takes
+no default:
+
+```go
+func (CreateTickets) Up(ctx context.Context, s *migr.Schema) error {
+	return s.CreateTable("tickets").
+		Column("id", migr.Int64()).Identity().
+		Column("title", migr.String(255)).
+		PrimaryKey("id").
+		Apply(ctx)
+}
+```
+
+Only PostgreSQL accepts `IdentityAlways()`; MySQL, MariaDB and SQLite refuse it with the reason.
+MySQL and MariaDB need the identity column to lead the primary key, and SQLite needs it to be an int64 that is the
+table's sole primary-key column. Adding an identity column to an existing table works on PostgreSQL
+only.
+
 ## Sequences
 
 A stand-alone sequence is a named counter your application draws numbers from, such as invoice

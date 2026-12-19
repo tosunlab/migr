@@ -74,7 +74,7 @@ An integer: `1`, `2`, `3` or `4`. Each is a **superset** of the one before it. V
 [`data_copy`](#data_copy), [`data_backfill`](#data_backfill) and
 [`data_transform`](#data_transform); version 3 added [`raw`](#raw)'s `no_transaction`; version 4
 added [`set_comment`](#set_comment), the `comment` a table or column carries, a column's
-`generated`, [`add_index`](#add_index)'s `keys`, `where` and `unique`, the stand-alone sequence
+`generated` and `identity`, [`add_index`](#add_index)'s `keys`, `where` and `unique`, the stand-alone sequence
 operations [`create_sequence`](#create_sequence), [`drop_sequence`](#drop_sequence) and
 [`alter_sequence`](#alter_sequence), and the extension operations
 [`create_extension`](#create_extension) and [`drop_extension`](#drop_extension). So a consumer that
@@ -83,7 +83,7 @@ reads 4 reads every document 1, 2 or 3 can hold.
 **A producer states the oldest version that carries every operation in the document**: `1` for a
 document of schema operations alone, `2` for one holding a data operation, `3` for one holding a
 `raw` that sets `no_transaction`, `4` for one holding `set_comment`, a sequence or extension
-operation, a comment, a generated column, or an index using `keys`, `where` or `unique`. A version is therefore a
+operation, a comment, a generated or identity column, or an index using `keys`, `where` or `unique`. A version is therefore a
 property of an operation's *fields* as well as of its kind. A version-1 document keeps its exact
 bytes, and an engine that reads only 1 keeps reading it. A document stating a version that does
 not carry one of its operations — `irVersion` 1 holding `data_copy`, or `2` holding
@@ -305,6 +305,7 @@ produces an error instead of a stack overflow.
 | `default` | [Default](#62-default) | no | Omitted when there is none. |
 | `comment` | string | no | The column's comment. Omitted when there is none; never empty. `irVersion` 4. |
 | `generated` | object | no | `{"expression": …, "storage": "stored" \| "virtual"}`: the engine computes the column. Omitted for a written one. `irVersion` 4. |
+| `identity` | string | no | `"by_default"` or `"always"`: the column numbers itself. Omitted for one that does not. `irVersion` 4. |
 
 ```jsonc
 { "name": "email", "type": "string(255)", "nullable": false }
@@ -324,6 +325,27 @@ where it keeps it: [`alter_column`](#alter_column) refuses a generated column, a
 dropped and added back instead. PostgreSQL 16 and 17 have no `virtual` generated columns and refuse
 one with a reason; SQLite adds a `stored` one to an existing table by rebuilding it, which its lock
 verdict declares.
+
+```jsonc
+{ "name": "id", "type": "int64", "nullable": false, "identity": "by_default" }
+```
+
+An **identity** column numbers itself: the engine keeps a counter for it and gives each inserted
+row that names no value the counter's next value, never handing one out twice. `by_default` keeps a
+value an insert does give; `always` refuses one, which PostgreSQL alone enforces, so MySQL, MariaDB
+and SQLite refuse an `always` identity with a reason. An identity numbers an `int16`, `int32` or
+`int64` column, is never `nullable`, and carries no `default` and no `generated`; a column breaking
+any of these is refused. The IR allows several identities in a table and one off its key, and each
+engine's limits are its own refusals: MySQL and MariaDB need it to lead the
+[`create_table`](#create_table)'s `primary_key` and allow one per table, and SQLite needs it to be
+an `int64` that is the whole `primary_key`, where it becomes the rowid's `AUTOINCREMENT`. Only PostgreSQL adds one to
+a table that exists, numbering every row it holds. No operation adds, removes or changes an
+identity on a column that exists, so `migr diff` refuses that change and the operation is written
+as [`raw`](#raw); [`alter_column`](#alter_column) may retype one between integer types, and refuses
+to make it nullable or give it a default. A data operation may write into a `by_default` identity,
+after which the counter stands past every value written; it is refused for an `always` one. A
+PostgreSQL `serial` is not an identity — it is a column whose default draws from a separate
+sequence it owns — and is read back as something no operation expresses.
 
 `nullable` is unconditional here because a column is either nullable or not — there is no third
 state. Contrast `alter_column`, where `nullable` is omitted when unset and absent means *leave

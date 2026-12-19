@@ -50,8 +50,14 @@ func impactProbes(t *testing.T) []rewriteProbe {
 		{op: ir.AddColumn{Table: probeTable, Column: ir.Column{
 			Name: "key", Type: probeType(t, "uuid"), Default: ir.Call(ir.FuncUUID),
 		}}, rewrites: true},
+		{op: ir.AddColumn{Table: probeTable, Column: ir.Column{
+			Name: "serialno", Type: probeType(t, "int64"), Identity: ir.IdentityByDefault,
+		}}, rewrites: true},
 		{op: ir.AlterColumn{
 			Table: probeTable, Column: "n", Type: probePointer(probeType(t, "int64")),
+		}, rewrites: true},
+		{op: ir.AlterColumn{
+			Table: probeTable, Column: "serialno", Type: probePointer(probeType(t, "int32")),
 		}, rewrites: true},
 		{op: ir.AlterColumn{
 			Table: probeTable, Column: "email", Type: probePointer(probeType(t, "string(512)")),

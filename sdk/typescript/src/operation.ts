@@ -466,6 +466,7 @@ const COLUMN: Shape = [
   opt("default", DEFAULT),
   opt("comment"),
   opt("generated", GENERATED),
+  opt("identity"),
 ];
 
 /** TABLE_DEF is what a dropped table held, enough to recreate it. */
@@ -647,6 +648,24 @@ export function carriesGenerated(op: Operation): boolean {
       );
     case "drop_column":
       return op.from?.generated !== undefined;
+    default:
+      return false;
+  }
+}
+
+/** carriesIdentity reports whether an operation carries an identity column, which irVersion 4 added. */
+export function carriesIdentity(op: Operation): boolean {
+  switch (op.op) {
+    case "create_table":
+      return op.columns.some((column) => column.identity !== undefined);
+    case "add_column":
+      return op.column.identity !== undefined;
+    case "drop_table":
+      return (
+        op.from !== undefined && op.from.columns.some((column) => column.identity !== undefined)
+      );
+    case "drop_column":
+      return op.from?.identity !== undefined;
     default:
       return false;
   }

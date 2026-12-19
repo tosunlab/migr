@@ -67,6 +67,29 @@ because it opens no database. A migration holding one can't be resumed part way.
   already holds a NULL fails and leaves the table as it was. An `INTEGER PRIMARY KEY` still fills in
   an id when you insert none.
 
+## Auto-increment and identity columns
+
+An identity column is how a migration asks the engine to number a column for itself. SQLite does this
+one way — an `INTEGER PRIMARY KEY AUTOINCREMENT`, the rowid alias whose counter never reuses an id —
+so an `identity: by_default` column is rendered exactly that way, inline, with no separate primary-key
+clause. The compiler allows it **only** when the column is the table's sole primary-key column and of
+type `int64`, and refuses every other case with a reason:
+
+- **`identity: always`** — a rowid keeps any value an insert gives and refuses none, so SQLite can't
+  enforce an always identity. PostgreSQL alone does; here declare it `by_default`.
+- **An identity that isn't the whole key**, or a **narrower integer** than `int64` — neither can be
+  the rowid alias without changing what the column is.
+- **Adding an identity to a table that already exists** — `ALTER TABLE ADD COLUMN` adds no primary-key
+  column, so there is no honest way to add the rowid alias after the fact. Create it with the table.
+
+Read back, a column declared `AUTOINCREMENT` is reported as `identity: by_default`; a plain
+`INTEGER PRIMARY KEY` stays an ordinary `int64` key.
+
+The counter lives in `sqlite_sequence`, separate from the table. A **table rebuild** (see *Emulated
+operations*) re-inserts the surviving rows, which would leave the counter at their maximum and reuse
+ids the deleted rows held, so a rebuild carries the high-water mark across and restores it. A plain
+`rename_table` needs nothing: SQLite moves the counter to the new name itself.
+
 ## What the catalog can't say
 
 - **`int16`, `int32` and `int64`** all declare as `integer`, and **`float32`** as a real, so a column
@@ -81,6 +104,8 @@ because it opens no database. A migration holding one can't be resumed part way.
 | Operation | Support | Declared cost | Cost as migr runs it | Zero-downtime |
 |---|---|---|---|---|
 | create_table | native | `brief_exclusive` | `brief_exclusive` | yes |
+| create_table, identity | native | `brief_exclusive` | `brief_exclusive` | yes |
+| create_table, identity always | unsupported | — | — | — |
 | drop_table | native | `long_exclusive` | `long_exclusive` | **no** |
 | rename_table | native | `brief_exclusive` | `brief_exclusive` | yes |
 | add_column, nullable, no default | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -88,6 +113,7 @@ because it opens no database. A migration holding one can't be resumed part way.
 | add_column, default evaluated per row (uuid) | unsupported | — | — | — |
 | add_column, generated stored | emulated (table rebuild) | `table_rewrite` | `table_rewrite` | **no** |
 | add_column, generated virtual | native | `brief_exclusive` | `brief_exclusive` | yes |
+| add_column, identity added | unsupported | — | — | — |
 | add_column, enum | native | `brief_exclusive` | `brief_exclusive` | yes |
 | drop_column | native | `table_rewrite` | `table_rewrite` | **no** |
 | rename_column | native | `brief_exclusive` | `brief_exclusive` | yes |
@@ -131,7 +157,9 @@ because it opens no database. A migration holding one can't be resumed part way.
 
 Refused on this server:
 
+- **create_table, identity always**: SQLite cannot enforce an always identity: a rowid with AUTOINCREMENT keeps any value an insert gives and refuses none, so a column declared to assign every value would silently accept one the migration says it must generate. PostgreSQL alone enforces always -- here declare the identity by_default, or generate the value yourself
 - **add_column, default evaluated per row (uuid)**: column "nickname" defaults to uuid(), and SQLite links no UUID function: the extension that provides one is not compiled into this library. The hex(randomblob()) idiom would write a generator into the schema rather than name one, so this driver refuses instead -- generate the value in the application, or use string(36)
+- **add_column, identity added**: SQLite cannot add an identity column to a table that already exists: a rowid alias with AUTOINCREMENT can only be declared in CREATE TABLE, and ALTER TABLE ADD COLUMN adds no PRIMARY KEY column at all. Create the identity with the table, or rebuild it
 - **set_comment**: SQLite stores no comment on a table or a column: its catalog keeps a table's CREATE statement and nothing beside it, so a comment written into that text would be read back as nothing and the next diff would propose it again
 - **create_sequence**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from
 - **create_sequence, defaults**: SQLite has no stand-alone sequence: the only counter it keeps is the one AUTOINCREMENT gives a single table's rowid, in sqlite_sequence, which no name addresses and no statement can draw a value from

@@ -329,3 +329,25 @@ func TestTwoColumnsDifferingOnlyInWhatOrWhereTheyComputeAreNotEqualAndDoNotPrint
 		}
 	}
 }
+
+func TestTwoColumnsDifferingOnlyInHowTheyNumberThemselvesAreNotEqualAndDoNotPrintTheSame(t *testing.T) {
+	written := exact(t, "id", "int64", "bigint", false)
+	byDefault, always := written, written
+	byDefault.Identity = IdentityByDefault
+	always.Identity = IdentityAlways
+
+	for name, pair := range map[string][2]Column{
+		"written and numbered":  {written, byDefault},
+		"by default and always": {byDefault, always},
+	} {
+		if pair[0].Equal(pair[1]) {
+			t.Errorf("two columns differing as %s compare equal", name)
+		}
+
+		left := Snapshot{Tables: []Table{{Name: "t", Columns: []Column{pair[0]}}}}
+		right := Snapshot{Tables: []Table{{Name: "t", Columns: []Column{pair[1]}}}}
+		if Render(left) == Render(right) {
+			t.Errorf("two columns differing as %s render the same", name)
+		}
+	}
+}

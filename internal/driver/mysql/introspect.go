@@ -89,6 +89,9 @@ const (
 	sequenceType     = "SEQUENCE"
 )
 
+// autoIncrementExtra is what information_schema puts in a column's EXTRA where it numbers itself.
+const autoIncrementExtra = "auto_increment"
+
 // Introspect reads this session's own database back, less the table migr records its own runs in.
 func (c *mysqlConn) Introspect(ctx context.Context) (*schema.Snapshot, error) {
 	read, err := c.readCatalog(ctx)
@@ -334,6 +337,7 @@ func (c *mysqlConn) readColumnRow(rows *sql.Rows, collations map[string]string,
 	}
 
 	generated, finding := generatedOf(extra, expression, c.version.Variant())
+	identity, markAuto := identityOf(extra, typed)
 
 	return table, schema.Column{
 		Name:      name,
@@ -342,8 +346,22 @@ func (c *mysqlConn) readColumnRow(rows *sql.Rows, collations map[string]string,
 		Default:   columnDefault(recorded, extra, c.version.Variant()),
 		Comment:   comment,
 		Generated: generated,
-		Beyond:    marked(columnFindings(extra, collation, collations[table], finding)),
+		Identity:  identity,
+		Beyond:    marked(columnFindings(collation, collations[table], finding, markAuto)),
 	}, nil
+}
+
+// identityOf reads a self-numbering integer column as BY DEFAULT, and asks for any other self-numbering column (a float, double or decimal MySQL also numbers) to be marked, since no identity the IR carries fits it.
+func identityOf(extra string, t schema.ColumnType) (schema.Identity, bool) {
+	if !strings.Contains(strings.ToLower(extra), autoIncrementExtra) {
+		return "", false
+	}
+
+	if logical, ok := t.Logical(); ok && schema.NumbersItself(logical.Kind()) {
+		return schema.IdentityByDefault, false
+	}
+
+	return "", true
 }
 
 // generatedOf reports how the catalog computes a column, unescaping only MySQL's text and marking either engine's backslash as unreproducible.
@@ -371,16 +389,17 @@ func generatedOf(extra, expression string, variant Variant) (*schema.Generated, 
 // compare unequal to the same column on another engine for a reason nobody declared.
 
 // columnFindings lists what one column carries that no operation can express.
-func columnFindings(extra, collation, table, generated string) []string {
+func columnFindings(collation, table, generated string, markAuto bool) []string {
 	var findings []string
 
 	if generated != "" {
 		findings = append(findings, generated)
 	}
 
-	if strings.Contains(strings.ToLower(extra), "auto_increment") {
-		findings = append(findings, "this server records it as AUTO_INCREMENT, which no operation "+
-			"can carry")
+	if markAuto {
+		findings = append(findings, "this server records it as AUTO_INCREMENT on a column that is "+
+			"not an integer, which no operation can carry: an identity numbers an int16, int32 or "+
+			"int64 column")
 	}
 
 	if collation != "" && collation != table {

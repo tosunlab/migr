@@ -100,7 +100,7 @@ func Since(op Operation) int {
 	return op.Kind().Since()
 }
 
-// fieldsSince4 is the irVersion that first carries comments, generated columns and an index's keys, where and unique.
+// fieldsSince4 is the irVersion that first carries comments, generated and identity columns, and an index's keys, where and unique.
 const fieldsSince4 = 4
 
 // raisedTo4 names what an operation of an older kind carries that irVersion 4 added, or nothing.
@@ -112,6 +112,8 @@ func raisedTo4(op Operation) string {
 		return "keys, where or unique"
 	case carriesGenerated(op):
 		return "a generated column"
+	case carriesIdentity(op):
+		return "an identity column"
 	}
 
 	return ""

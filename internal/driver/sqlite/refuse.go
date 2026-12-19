@@ -38,6 +38,28 @@ const noComments = "SQLite stores no comment on a table or a column: its catalog
 	"CREATE statement and nothing beside it, so a comment written into that text would be read " +
 	"back as nothing and the next diff would propose it again"
 
+// identityAlwaysUnsupported is why SQLite refuses an always identity: its rowid enforces nothing.
+const identityAlwaysUnsupported = "SQLite cannot enforce an always identity: a rowid with " +
+	"AUTOINCREMENT keeps any value an insert gives and refuses none, so a column declared to " +
+	"assign every value would silently accept one the migration says it must generate. PostgreSQL " +
+	"alone enforces always -- here declare the identity by_default, or generate the value yourself"
+
+// identityNotSoleKey is why SQLite refuses an identity that is not a table's whole primary key.
+const identityNotSoleKey = "SQLite numbers an identity through its rowid, which a table has exactly " +
+	"one of and which must be the table's whole primary key: an identity column is declared " +
+	"INTEGER PRIMARY KEY AUTOINCREMENT, and nothing else can carry the counter. Make it the " +
+	"table's sole primary-key column, or drop the identity"
+
+// identityNotInt64 is why SQLite refuses an identity narrower than int64: its rowid is always 64-bit.
+const identityNotInt64 = "SQLite numbers an identity through its rowid, which is always a 64-bit " +
+	"integer: declaring a narrower column INTEGER to reach AUTOINCREMENT would change its type. " +
+	"Declare the identity column as int64"
+
+// identityAddColumn is why SQLite refuses adding an identity column to a table that already exists.
+const identityAddColumn = "SQLite cannot add an identity column to a table that already exists: a " +
+	"rowid alias with AUTOINCREMENT can only be declared in CREATE TABLE, and ALTER TABLE ADD " +
+	"COLUMN adds no PRIMARY KEY column at all. Create the identity with the table, or rebuild it"
+
 // commented reports an operation that would write a comment, which this engine has nowhere to keep.
 func commented(op ir.Operation) bool {
 	switch o := op.(type) {
@@ -113,6 +135,35 @@ func checkColumn(c ir.Column) string {
 	}
 
 	return checkLabelDefault(field, c.Type, c.Default)
+}
+
+// checkCreateIdentity reports why SQLite cannot carry an identity column a create_table declares.
+func checkCreateIdentity(op ir.CreateTable) string {
+	for _, column := range op.Columns {
+		if column.Identity == "" {
+			continue
+		}
+
+		if problem := identityProblem(column, op.PrimaryKey); problem != "" {
+			return problem
+		}
+	}
+
+	return ""
+}
+
+// identityProblem reports why SQLite cannot carry one identity column, given the table's primary key.
+func identityProblem(c ir.Column, key []string) string {
+	switch {
+	case c.Identity == ir.IdentityAlways:
+		return identityAlwaysUnsupported
+	case c.Type.Kind() != schema.KindInt64:
+		return identityNotInt64
+	case len(key) != 1 || key[0] != c.Name:
+		return identityNotSoleKey
+	default:
+		return ""
+	}
 }
 
 // checkGenerated reports engine SQL in a generated column's expression that would not survive being sent.

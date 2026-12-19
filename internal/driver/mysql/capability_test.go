@@ -1,13 +1,71 @@
 package mysql
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/tosunlab/migr/internal/capability"
+	"github.com/tosunlab/migr/internal/driver"
 	"github.com/tosunlab/migr/internal/driver/drivertest"
 	"github.com/tosunlab/migr/internal/ir"
 )
+
+func TestAnIdentityRefusalAgreesBetweenCompileAndTheVerdict(t *testing.T) {
+	set := declaredFor(t, serverVersion{variant: MySQL, major: 8, minor: 0, patch: 46})
+
+	for name, op := range map[string]ir.Operation{
+		"an always identity": ir.CreateTable{Table: "tickets", Columns: []ir.Column{
+			{Name: "id", Type: *typePointer(t, "int64"), Identity: ir.IdentityAlways},
+		}, PrimaryKey: []string{"id"}},
+		"a second identity": ir.CreateTable{Table: "tickets", Columns: []ir.Column{
+			{Name: "id", Type: *typePointer(t, "int64"), Identity: ir.IdentityByDefault},
+			{Name: "code", Type: *typePointer(t, "int64"), Identity: ir.IdentityByDefault},
+		}, PrimaryKey: []string{"id", "code"}},
+		"an identity not leading the key": ir.CreateTable{Table: "tickets", Columns: []ir.Column{
+			{Name: "code", Type: *typePointer(t, "string(10)")},
+			{Name: "id", Type: *typePointer(t, "int64"), Identity: ir.IdentityByDefault},
+		}, PrimaryKey: []string{"code", "id"}},
+		"an added identity": ir.AddColumn{Table: "users", Column: ir.Column{
+			Name: "number", Type: *typePointer(t, "int64"), Identity: ir.IdentityByDefault}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			verdict := set.Resolve(op)
+
+			if verdict.Support() != capability.SupportUnsupported {
+				t.Fatalf("the verdict is not a refusal: %v", verdict.Support())
+			}
+
+			_, err := compile(op)
+
+			var refusal *driver.UnsupportedError
+			if !errors.As(err, &refusal) {
+				t.Fatalf("compile did not refuse: %v", err)
+			}
+
+			if verdict.Reason() != refusal.Reason {
+				t.Errorf("the verdict and the compiler disagree:\nverdict: %s\ncompile: %s",
+					verdict.Reason(), refusal.Reason)
+			}
+		})
+	}
+
+	t.Log("A refusal the verdict reports and the compiler would give must be the same words, or plan")
+	t.Log("and apply tell an operator two different stories about the same identity column.")
+}
+
+func TestAByDefaultIdentityTableIsDeclaredNative(t *testing.T) {
+	set := declaredFor(t, serverVersion{variant: MySQL, major: 8, minor: 0, patch: 46})
+
+	op := ir.CreateTable{Table: "tickets", Columns: []ir.Column{
+		{Name: "id", Type: *typePointer(t, "int64"), Identity: ir.IdentityByDefault},
+		{Name: "title", Type: *typePointer(t, "string(255)")},
+	}, PrimaryKey: []string{"id"}}
+
+	if !set.Resolve(op).Allowed() {
+		t.Error("a BY DEFAULT identity table that leads its key is refused")
+	}
+}
 
 // declaredFor builds the capability set Open would build for one server, with no server present.
 func declaredFor(t *testing.T, version serverVersion) capability.Set {
